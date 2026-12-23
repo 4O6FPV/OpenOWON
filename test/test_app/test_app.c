@@ -401,6 +401,57 @@ static void test_capacitance_charge_slope(void)
     TEST_ASSERT_TRUE(app.overload);
 }
 
+static const char *ask(const char *cmd, uint32_t ms);
+
+/* 5 / 50 mF on both HY3131 clocks: AD1 converts every 246 ms at 4 MHz and
+ * every 200 ms at 4.9152 MHz, and the fit takes the period from the clock
+ * the factory record names. Timed as 246 ms, 200 ms points bend the fit by
+ * an amount that depends on how many there are (on a 4.9152 MHz meter, a
+ * 570 uF part read 594 uF with four points and 754 uF with three). Every
+ * reading counts, not only the last. */
+static void test_capacitance_charge_slope_on_both_clocks(void)
+{
+    static const struct { const char *conf; int range; double c; } k[] = {
+        { "CONF:CAP 5E-3", 5, 1e-3 },     { "CONF:CAP 5E-3", 5, 1.2e-3 },
+        { "CONF:CAP 5E-3", 5, 1.5e-3 },   { "CONF:CAP 5E-3", 5, 2.2e-3 },
+        { "CONF:CAP 5E-3", 5, 4.7e-3 },   { "CONF:CAP 50E-3", 6, 1e-3 },
+        { "CONF:CAP 50E-3", 6, 4.7e-3 },  { "CONF:CAP 50E-3", 6, 18e-3 },
+    };
+    static const uint32_t clk[2] = { MEAS_SYSCLK_4M, MEAS_SYSCLK_4M9152 };
+    char msg[96], bad[96] = "";
+    for (size_t h = 0; h < 2; h++)
+        for (size_t i = 0; i < sizeof k / sizeof k[0]; i++) {
+            meas_cal_t c;
+            meas_cal_defaults(&c);
+            c.sysclk_hz = clk[h];
+            sim_board_init(&c);
+            w = sim_hy3131_world();
+            w->sysclk_hz = clk[h];
+            w->cap = k[i].c;
+            app_init(&app, sim_board_platform());
+            ask(k[i].conf, 50);
+            int n = 0;
+            double worst = 0.0;
+            for (uint32_t t = 0, last = app.samples; t < 30000; t += 50) {
+                sim_board_run(&app, 50);
+                double v;
+                if (app.samples == last) continue;
+                last = app.samples;
+                if (!app_measurement(&app, &v)) continue;    /* none shown yet */
+                n++;
+                double e = v / k[i].c - 1.0;
+                if (fabs(e) > fabs(worst)) worst = e;
+            }
+            snprintf(msg, sizeof msg, "%lu Hz, range %d, %g F: %d readings, worst %+.1f%%",
+                     (unsigned long)clk[h], app.range[MEAS_CAP], k[i].c, n, worst * 100.0);
+            TEST_MESSAGE(msg);
+            TEST_ASSERT_EQUAL_INT(k[i].range, app.range[MEAS_CAP]);
+            TEST_ASSERT_TRUE(n >= 4);
+            if (fabs(worst) > 0.01 && !bad[0]) snprintf(bad, sizeof bad, "%s", msg);
+        }
+    TEST_ASSERT_TRUE_MESSAGE(!bad[0], bad);
+}
+
 /* Fast capacitance autoranging (B60): from CAP selected with the part
  * already on the leads, how long until a reading on the right range is
  * shown. Each case from a fresh meter (start range 5 uF). */
@@ -434,8 +485,6 @@ static void test_capacitance_autorange_fast(void)
     }
     TEST_ASSERT_TRUE_MESSAGE(!worst[0], worst);
 }
-
-static const char *ask(const char *cmd, uint32_t ms);
 
 /* B25: the cold junction is re-measured every 10 s while it moves and
  * backs off to once a minute while steady, so readings stop far less
@@ -6018,6 +6067,7 @@ int main(void)
     RUN_TEST(test_fast_recording);
     RUN_TEST(test_record_settings_greyed_while_recording);
     RUN_TEST(test_capacitance_charge_slope);
+    RUN_TEST(test_capacitance_charge_slope_on_both_clocks);
     RUN_TEST(test_capacitance_autorange_fast);
     RUN_TEST(test_hold_freezes_ranging);
     RUN_TEST(test_hold_power_keeps_ranging);

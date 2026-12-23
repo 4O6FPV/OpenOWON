@@ -29,11 +29,13 @@
 #define ACQ_CJ_STABLE_C      0.2
 #define ACQ_DUAL_PRIMARY 5u         /* dual display: primary samples between secondaries */
 /* Capacitance 5 / 50 mF (charge slope): rest in phase A, then charge in
- * phase B reading every AD1 conversion (one each ACQ_CAP_CONV_MS, measured
- * on our meter: R22 0x07), and fit the rise. Ours, on stock's hardware
+ * phase B reading every AD1 conversion, and fit the rise. Ours, on stock's hardware
  * path; stock rests 400 / 2500 ms and charges 200 / 2000 ms between two
  * reads, we charge longer to fit more points. */
-#define ACQ_CAP_CONV_MS   246u
+/* One conversion there (R22 0x07: AD1CLK = SYSCLK / 30, OSR 32768, no chop),
+ * in SYSCLK ticks: 246 ms at 4 MHz, 200 ms at 4.9152 MHz, both measured
+ * (docs/measurement.md). */
+#define ACQ_CAP_CONV_TICKS (30u * 32768u)
 /* Capacitance counter ranges: a capacitor far above the range never ends
  * a charge cycle (on our meter, 2026-11-15: 1000 uF on 5 uF gave no reading
  * at all), so after this long the reading is over-range and autoranging

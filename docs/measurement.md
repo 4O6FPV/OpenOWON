@@ -359,7 +359,8 @@ The XDM2041 record in `test/data/` has +0x86 = 0.
 
 `meas_cal_parse()` reads the clock from the record (`meas_cal_t.sysclk_hz`:
 +0x86 = 1 gives 4.9152 MHz, anything else, a blank 0xFF included, 4 MHz),
-as V4.9.1 does, and `meas_freq()` divides by it. The clock is kept when the
+as V4.9.1 does, and `meas_freq()` divides by it. The 5 / 50 mF fit takes
+AD1's period at R22 0x07 from it (30 × 32768 ticks: 246 or 200 ms). The clock is kept when the
 record's calibration is rejected: it describes the board, not a
 calibration. Duty is a ratio of ticks, right on either clock. On the
 second meter after the change (2026-12-16, square, 4 Vpp, from a
