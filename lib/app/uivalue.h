@@ -69,19 +69,37 @@ enum {
     UVF_CUSTOM = 1 << 2,  /* a change makes the beeper's style CUSTOM */
     UVF_STYLE  = 1 << 3,  /* a change loads a beeper style */
     UVF_MIN10  = 1 << 4,  /* the value is off, or 10 and up */
-    UVF_SOUND  = 1 << 5   /* a change previews the sound */
+    UVF_SOUND  = 1 << 5,  /* a change previews the sound */
+    UVF_STEP1  = 1 << 6   /* SCPI reports a step of 1, not the press's */
 };
 
-/* One setting. */
+/* The rows that need real behaviour. Each is one case in one switch, in
+ * uivalue.c - not a case in three. */
+typedef enum {
+    UVH_NONE = 0,
+    UVH_MODEL,        /* the model's name, from the board */
+    UVH_CLOCK,        /* the clock, from the board */
+    UVH_SERIAL,       /* the serial number, masked */
+    UVH_CAL,          /* the calibration's state; a press opens the page */
+    UVH_BATTERY,      /* the cell's state, from the board */
+    UVH_WIFI,         /* the front end's state; a press opens the page */
+    UVH_POWER_OFF,    /* two presses to switch off */
+    UVH_DEFAULTS,     /* two presses to load the defaults */
+    UVH_SOUND,        /* the beeper's envelope (aux says which) */
+    UVH_PITCH,        /* the beeper's pitch */
+    UVH_THRESHOLD,    /* the continuity threshold's steps */
+    UVH_SPEED,        /* the speed's own order */
+    UVH_STYLE         /* the beeper's style, CUSTOM last */
+} uv_hook_t;
+
+/* One setting. Kept small: 42 rows of this are in the image, so every byte
+ * here is 42 bytes there. */
 typedef struct {
     const char *name;           /* the SCPI name, or NULL if it is not in the registry */
     const void *tab;            /* the names, the values or the ladder */
-    void (*text)(const struct app *a, char *out, size_t cap);
-    int (*adjust)(struct app *a, int dir, int aux);   /* true when the value changed */
     uint16_t off;               /* where the value lives: an offset into app_t */
-    uint16_t press;             /* the step a press takes */
+    uint16_t press;             /* the step a press takes (and the step SCPI reports) */
     int16_t min, max;           /* the range */
-    int16_t step;               /* the step SCPI reports */
     uint8_t type;               /* uv_type_t */
     uint8_t fmt;                /* uv_fmt_t */
     uint8_t mode;               /* uv_mode_t */
@@ -91,6 +109,7 @@ typedef struct {
     uint8_t ntab;               /* the list's length */
     uint8_t aux;                /* the row's own argument */
     uint8_t item;               /* the menu item this row is */
+    uint8_t hook;               /* uv_hook_t: the row's own behaviour */
 } uivalue_t;
 
 /* The settings, in the Utility menu's order (indexed by menu_item_t). */
@@ -109,5 +128,11 @@ void uivalue_adjust(struct app *a, int item, int dir);
 int uivalue_set(struct app *a, int item, int v);
 /* The choices, for SCPI's options. */
 size_t uivalue_options(const struct app *a, int item, char *out, size_t cap);
+/* The choices of a row that has a list, for the modal picker: how many,
+ * and the name of one. 0 when the row has no list (a number, a text). */
+int uivalue_choices(int item);
+const char *uivalue_choice(int item, int i);
+/* The row's label, as the Utility menu shows it. */
+const char *uivalue_label(int item);
 
 #endif

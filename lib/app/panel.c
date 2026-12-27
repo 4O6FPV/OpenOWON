@@ -7,6 +7,7 @@
 #include "app.h"
 #include "readout.h"
 #include "ui.h"
+#include "uivalue.h"
 
 /* Not time-critical: size over speed (the meter build is -O2, and the image
  * must fit 18 bootloader packs; linker/app.ld). */
@@ -146,13 +147,30 @@ static const panel_choice_t *row_choices(const panel_row_t *row)
 static int16_t row_value(const app_t *a, const panel_row_t *row)
 {
     if (row->kind == PANEL_HOOK) return panel_hook_value(a, row->slot);
+    if (row->kind == PANEL_SETTING) return (int16_t)uivalue_get(a, row->slot);
     return row->slot < PANEL_NSLOT ? a->pset[a->fn][row->slot] : 0;
 }
 
 static void row_set(app_t *a, const panel_row_t *row, int16_t v)
 {
     if (row->kind == PANEL_HOOK) panel_hook_set(a, row->slot, v);
+    else if (row->kind == PANEL_SETTING) uivalue_set(a, row->slot, v);
     else if (row->slot < PANEL_NSLOT) a->pset[a->fn][row->slot] = v;
+}
+
+/* A row's label: its own, or (a setting row) the Utility menu's. */
+static const char *row_label(const panel_row_t *row)
+{
+    if (row->label) return row->label;
+    if (row->kind == PANEL_SETTING) return uivalue_label(row->slot);
+    return NULL;
+}
+
+/* How many choices a row offers: its own, a hook's, or a setting's. */
+static int row_choice_count(const panel_row_t *row)
+{
+    if (row->kind == PANEL_SETTING) return uivalue_choices(row->slot);
+    return nchoices(row_choices(row));
 }
 
 /* The name of the choice a value stands for. */
@@ -170,6 +188,9 @@ static void panel_value(const app_t *a, const panel_row_t *row, char *out, size_
     const char *nm = choice_name(c, v);
     out[0] = 0;
     switch (row->kind) {
+    case PANEL_SETTING:
+        uivalue_text(a, row->slot, out, cap);      /* the setting's own text */
+        break;
     case PANEL_CHOICE:
     case PANEL_NUM:
     case PANEL_HOOK:
@@ -249,6 +270,9 @@ static void panel_step(app_t *a, const panel_row_t *row, int dir)
     int n = nchoices(c);
     int16_t v = row_value(a, row);
     switch (row->kind) {
+    case PANEL_SETTING:
+        uivalue_adjust(a, row->slot, dir);          /* the setting steps itself */
+        break;
     case PANEL_CHOICE:
     case PANEL_HOOK: {
         if (n < 1) break;
@@ -293,13 +317,16 @@ static const panel_row_t *pick_row(const app_t *a)
 int panel_pick_count(const app_t *a)
 {
     const panel_row_t *row = pick_row(a);
-    return row ? nchoices(row_choices(row)) : 0;
+    if (!row) return 0;
+    if (row->kind == PANEL_SETTING) return uivalue_choices(row->slot);
+    return nchoices(row_choices(row));
 }
 
 const char *panel_pick_name(const app_t *a, int i)
 {
     const panel_row_t *row = pick_row(a);
     if (!row) return "";
+    if (row->kind == PANEL_SETTING) return uivalue_choice(row->slot, i);
     const panel_choice_t *c = row_choices(row);
     if (!c || i < 0 || i >= nchoices(c)) return "";
     return c[i].name;
@@ -310,6 +337,11 @@ static int pick_index(const app_t *a)
 {
     const panel_row_t *row = pick_row(a);
     if (!row) return 0;
+    if (row->kind == PANEL_SETTING) {
+        int v = uivalue_get(a, row->slot);      /* a setting's value is its index */
+        int n = uivalue_choices(row->slot);
+        return (v < 0 || v >= n) ? 0 : v;
+    }
     const panel_choice_t *c = row_choices(row);
     int n = nchoices(c);
     int16_t v = row_value(a, row);
@@ -322,6 +354,16 @@ static void pick_move(app_t *a, int dir)
 {
     const panel_row_t *row = pick_row(a);
     if (!row) return;
+    if (row->kind == PANEL_SETTING) {
+        int n = uivalue_choices(row->slot);
+        if (n < 1) return;
+        int idx = pick_index(a) + dir;
+        if (idx < 0) idx = n - 1;                 /* it wraps round */
+        if (idx >= n) idx = 0;
+        uivalue_set(a, row->slot, idx);
+        a->dirty = true;
+        return;
+    }
     const panel_choice_t *c = row_choices(row);
     int n = nchoices(c);
     if (n < 1) return;
@@ -350,8 +392,9 @@ bool panel_rail_row(const app_t *a, int i, const char **label, char *value, size
     if (!pg || pg->view != PANEL_VIEW_RAIL) return false;
     if (i < 0 || i >= pg->nrows || i >= PANEL_RAIL_ROWS) return false;
     const panel_row_t *row = &pg->rows[i];
-    if (!row->label || !row->label[0]) return false;      /* an empty button */
-    if (label) *label = row->label;
+    const char *lab = row_label(row);
+    if (!lab || !lab[0]) return false;                     /* an empty button */
+    if (label) *label = lab;
     if (value && cap) panel_value(a, row, value, cap);
     return true;
 }
@@ -396,9 +439,10 @@ bool panel_key(struct app *a, app_key_t k)
             int i = k - KEY_F1;
             if (i >= pg->nrows) return true;
             const panel_row_t *row = &pg->rows[i];
-            if (!row->label || !row->label[0]) return true;     /* an empty key */
+            const char *lab = row_label(row);
+            if (!lab || !lab[0]) return true;                   /* an empty key */
             a->panel_sel = (uint8_t)i;
-            if (nchoices(row_choices(row)) > 1) {
+            if (row_choice_count(row) > 1) {
                 a->panel_pick = (uint8_t)(i + 1);                /* the modal */
                 a->panel_owner = k;                              /* it cycles the choices */
             } else {
@@ -427,7 +471,7 @@ bool panel_key(struct app *a, app_key_t k)
         /* A row with choices opens the modal (the whole list at once); a row
          * without them steps. LEFT always steps back one. */
         const panel_row_t *row = current_row(a);
-        if (row && nchoices(row_choices(row)) > 1 && !a->panel_pick) {
+        if (row && row_choice_count(row) > 1 && !a->panel_pick) {
             a->panel_pick = (uint8_t)(a->panel_sel + 1);
             a->panel_owner = k;                                  /* it cycles the choices */
             a->dirty = true;
@@ -459,7 +503,7 @@ void panel_draw(const app_t *a, fb_t *f, const theme_t *th, const softkey_t *key
     const char *lp[PANEL_MAXROWS], *vp[PANEL_MAXROWS];
     char val[PANEL_MAXROWS][16];
     for (int i = 0; i < m; i++) {
-        lp[i] = pg->rows[first + i].label;
+        lp[i] = row_label(&pg->rows[first + i]);
         panel_value(a, &pg->rows[first + i], val[i], sizeof val[i]);
         vp[i] = val[i];
     }
@@ -477,6 +521,6 @@ void panel_draw_picker(const app_t *a, fb_t *f, const theme_t *th)
     const char *names[PANEL_MAXROWS];
     for (int i = 0; i < n2 && i < PANEL_MAXROWS; i++) names[i] = panel_pick_name(a, i);
     const panel_row_t *row = pick_row(a);
-    screen_modal_pick(f, th, row && row->label ? row->label : (pg ? pg->title : ""), names,
-                      n2 > PANEL_MAXROWS ? PANEL_MAXROWS : n2, pick_index(a));
+    screen_modal_pick(f, th, (row && row_label(row)) ? row_label(row) : (pg ? pg->title : ""),
+                      names, n2 > PANEL_MAXROWS ? PANEL_MAXROWS : n2, pick_index(a));
 }

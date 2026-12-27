@@ -52,12 +52,22 @@ static const panel_row_t rows_preset[] = {
     { "PRESET", levels, PANEL_NUM, 4, 0, 100, 5, 0 },
 };
 
+/* A page whose rows name Utility settings: the value, the text and the
+ * step all come from the settings table (uivalue.h), so a setting on a
+ * page costs a row and no code. */
+static const panel_row_t rows_setting[] = {
+    { NULL, NULL, PANEL_SETTING, MI_SPEED, 0, 0, 0, 0 },
+    { NULL, NULL, PANEL_SETTING, MI_BEEPER, 0, 0, 0, 0 },
+    { NULL, NULL, PANEL_SETTING, MI_THEME, 0, 0, 0, 0 },
+};
+
 static const panel_page_t test_pages[] = {
     { "", NULL, 0, PANEL_ANY, PANEL_NEED_NONE },                /* 0: unused */
     { "TEST PAGE", rows_a, 4, MEAS_DCV, PANEL_NEED_NONE },
     { "SUB PAGE", rows_b, 1, PANEL_ANY, PANEL_NEED_NONE },
     { "PICK PAGE", rows_pick, 1, MEAS_CAP, PANEL_NEED_NONE },
     { "PRESET PAGE", rows_preset, 1, MEAS_CAP, PANEL_NEED_NONE },
+    { "SETTINGS PAGE", rows_setting, 3, MEAS_CAP, PANEL_NEED_NONE, PANEL_VIEW_RAIL },
 };
 
 static void use_test_pages(void)
@@ -313,6 +323,42 @@ static void test_the_range_key_takes_the_choice_and_closes(void)
     TEST_ASSERT_EQUAL_INT16(1, app.pset[MEAS_DCV][0]);
 }
 
+/* A row that names a setting shows the setting's own value and text, and
+ * a press changes the setting itself - no hook, no case of its own. */
+static void test_a_setting_row_shows_and_changes_the_setting(void)
+{
+    use_test_pages();
+    app_select(&app, MEAS_CAP);
+    panel_open(&app, 5);
+    const char *label = NULL;
+    char value[24];
+    TEST_ASSERT_TRUE(panel_rail_row(&app, 0, &label, value, sizeof value));
+    TEST_ASSERT_EQUAL_STRING("SPEED", label);            /* the Utility menu's label */
+    TEST_ASSERT_EQUAL_STRING("LOW", value);              /* the setting's own text */
+    /* the arrows step the setting under the cursor */
+    panel_key(&app, KEY_RIGHT);
+    TEST_ASSERT_EQUAL_UINT8(APP_SPEED_MID, app.rate);
+    /* the setting's own order: ULO .. HIGH */
+    panel_key(&app, KEY_LEFT);
+    TEST_ASSERT_EQUAL_UINT8(APP_SPEED_LOW, app.rate);
+    panel_key(&app, KEY_LEFT);
+    TEST_ASSERT_EQUAL_UINT8(APP_SPEED_VLO, app.rate);
+}
+
+/* A setting with a list of choices opens the modal, like any other row. */
+static void test_a_setting_row_opens_the_modal(void)
+{
+    use_test_pages();
+    app_select(&app, MEAS_CAP);
+    panel_open(&app, 5);
+    panel_key(&app, KEY_F1);                     /* the speed row's own key */
+    TEST_ASSERT_EQUAL_UINT8(1, app.panel_pick);
+    TEST_ASSERT_EQUAL_INT(APP_NSPEED, panel_pick_count(&app));
+    TEST_ASSERT_EQUAL_STRING("LOW", panel_pick_name(&app, 0));
+    panel_key(&app, KEY_DOWN);
+    TEST_ASSERT_EQUAL_UINT8(APP_SPEED_MID, app.rate);   /* the modal moves it */
+}
+
 int main(void)
 {
     UNITY_BEGIN();
@@ -333,5 +379,7 @@ int main(void)
     RUN_TEST(test_the_arrows_do_nothing_in_a_rail);
     RUN_TEST(test_the_owner_key_cycles_and_the_arrows_wrap);
     RUN_TEST(test_the_range_key_takes_the_choice_and_closes);
+    RUN_TEST(test_a_setting_row_shows_and_changes_the_setting);
+    RUN_TEST(test_a_setting_row_opens_the_modal);
     return UNITY_END();
 }

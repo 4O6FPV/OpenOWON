@@ -29,151 +29,126 @@ static const char *const uv_hires[] = { "OFF", "DC V" };
 
 /* ---- the rows that need real behaviour ------------------------------------- */
 
-/* The rows whose text comes from the board, or is computed. */
-static void uv_text_model(const app_t *a, char *out, size_t cap)
+/* The rows whose text comes from the board, or is computed. Each is one
+ * case here, not a case in three places. */
+static void uv_hook_text(const app_t *a, uint8_t hook, char *out, size_t cap)
 {
     const platform_t *p = a->p;
-    snprintf(out, cap, "%s", p->model && p->model[0] ? p->model : "UNKNOWN");
-}
-
-static void uv_text_clock(const app_t *a, char *out, size_t cap)
-{
-    const platform_t *p = a->p;
-    uint32_t t = p->clock_now ? p->clock_now() : 0;
-    if (!p->clock_now) snprintf(out, cap, "NONE");
-    else if (!t) snprintf(out, cap, "NOT SET");
-    else { char b[24]; clock_fmt(b, sizeof b, t, ' '); snprintf(out, cap, "%.16s", b); }
-}
-
-static void uv_text_serial(const app_t *a, char *out, size_t cap)
-{
-    const platform_t *p = a->p;
-    const char *s = p->serial_number ? p->serial_number : "-";
-    size_t n = strlen(s);
-    if (a->serial_show == APP_SERIAL_HIDDEN) s = "HIDDEN";
-    else if (a->serial_show == APP_SERIAL_LAST4 && n > 4) { snprintf(out, cap, "****%s", s + n - 4); return; }
-    snprintf(out, cap, "%s", s);
-}
-
-static void uv_text_cal(const app_t *a, char *out, size_t cap)
-{
-    const platform_t *p = a->p;
-    int bad = p->cal_status ? p->cal_status() : -1;
-    int user = ucal_count(&a->ucal);           /* B31 */
-    if (bad == 0 && user) snprintf(out, cap, "FACTORY + USER %d >", user);
-    else if (bad == 0) snprintf(out, cap, "FACTORY >");
-    else if (bad > 0) snprintf(out, cap, "%s %d BAD >", meas_cal_validate(p->cal) ? "FACTORY" : "UNITY", bad);
-    else snprintf(out, cap, "UNKNOWN >");
-}
-
-static void uv_text_battery(const app_t *a, char *out, size_t cap)
-{
-    const platform_t *p = a->p;
-    int mv = p->battery_mv ? p->battery_mv() : -1;
-    if (mv < 0) snprintf(out, cap, "NOT MEASURED");
-    else if (app_battery_none(a, mv))            /* issue #1 */
-        snprintf(out, cap, "NONE  %d.%02d V", mv / 1000, (mv % 1000) / 10);
-    else snprintf(out, cap, "%d.%02d V  %d%%", mv / 1000, (mv % 1000) / 10, app_battery_pct(mv));
-}
-
-static void uv_text_wifi(const app_t *a, char *out, size_t cap)
-{
-    snprintf(out, cap, "%s >", a->wifi.state[0] ? a->wifi.state : "NO LINK");
-}
-
-/* An action waiting for its second press (only the row under the cursor). */
-static bool uv_armed(const app_t *a, int item) { return a->menu_armed && a->menu_sel == item; }
-
-static void uv_text_power_off(const app_t *a, char *out, size_t cap)
-{
-    snprintf(out, cap, "%s", uv_armed(a, MI_POWER_OFF) ? "Press > again"
-                             : a->pwr.st == PWR_FAILED ? "FAILED >" : ">");
-}
-
-static void uv_text_defaults(const app_t *a, char *out, size_t cap)
-{
-    snprintf(out, cap, "%s", uv_armed(a, MI_DEFAULTS) ? "Press > again" : ">");
+    switch (hook) {
+    case UVH_MODEL:
+        snprintf(out, cap, "%s", p->model && p->model[0] ? p->model : "UNKNOWN");
+        break;
+    case UVH_CLOCK: {
+        uint32_t t = p->clock_now ? p->clock_now() : 0;
+        if (!p->clock_now) snprintf(out, cap, "NONE");
+        else if (!t) snprintf(out, cap, "NOT SET");
+        else { char b[24]; clock_fmt(b, sizeof b, t, ' '); snprintf(out, cap, "%.16s", b); }
+        break;
+    }
+    case UVH_SERIAL: {
+        const char *t = p->serial_number ? p->serial_number : "-";
+        size_t n = strlen(t);
+        if (a->serial_show == APP_SERIAL_HIDDEN) t = "HIDDEN";
+        else if (a->serial_show == APP_SERIAL_LAST4 && n > 4) {
+            snprintf(out, cap, "****%s", t + n - 4);
+            break;
+        }
+        snprintf(out, cap, "%s", t);
+        break;
+    }
+    case UVH_CAL: {
+        int bad = p->cal_status ? p->cal_status() : -1;
+        int user = ucal_count(&a->ucal);           /* B31 */
+        if (bad == 0 && user) snprintf(out, cap, "FACTORY + USER %d >", user);
+        else if (bad == 0) snprintf(out, cap, "FACTORY >");
+        else if (bad > 0) snprintf(out, cap, "%s %d BAD >",
+                                   meas_cal_validate(p->cal) ? "FACTORY" : "UNITY", bad);
+        else snprintf(out, cap, "UNKNOWN >");
+        break;
+    }
+    case UVH_BATTERY: {
+        int mv = p->battery_mv ? p->battery_mv() : -1;
+        if (mv < 0) snprintf(out, cap, "NOT MEASURED");
+        else if (app_battery_none(a, mv))            /* issue #1 */
+            snprintf(out, cap, "NONE  %d.%02d V", mv / 1000, (mv % 1000) / 10);
+        else snprintf(out, cap, "%d.%02d V  %d%%", mv / 1000, (mv % 1000) / 10,
+                      app_battery_pct(mv));
+        break;
+    }
+    case UVH_WIFI:
+        snprintf(out, cap, "%s >", a->wifi.state[0] ? a->wifi.state : "NO LINK");
+        break;
+    case UVH_POWER_OFF:
+        /* an action waiting for its second press (only the row under the cursor) */
+        snprintf(out, cap, "%s", a->menu_armed && a->menu_sel == MI_POWER_OFF ? "Press > again"
+                                 : a->pwr.st == PWR_FAILED ? "FAILED >" : ">");
+        break;
+    case UVH_DEFAULTS:
+        snprintf(out, cap, "%s", a->menu_armed && a->menu_sel == MI_DEFAULTS ? "Press > again" : ">");
+        break;
+    default:
+        out[0] = 0;
+        break;
+    }
 }
 
 /* The rows a press changes in their own way. Each returns true when the
  * value changed, so the caller knows to push the preferences back. */
-static int uv_adj_sound(app_t *a, int dir, int aux)
+static int uv_hook_adjust(app_t *a, uint8_t hook, int dir, uint8_t aux)
 {
-    sound_step(&a->snd, aux, dir);
-    app_sound(a, aux == 3 ? SND_CLICK : SND_TEST);
-    return 1;
-}
-
-static int uv_adj_pitch(app_t *a, int dir, int aux)
-{
-    (void)aux;
-    a->snd.pitch_hz = sound_pitch_step(sound_pitch(&a->snd), dir);
-    app_sound(a, SND_TEST);
-    return 1;
-}
-
-static int uv_adj_threshold(app_t *a, int dir, int aux)
-{
-    (void)aux;
-    uint16_t v = a->cont_threshold;
-    if (dir > 0) {
-        for (int i = 0; i < MENU_NTHRESH; i++) if (menu_thresholds[i] > v) { v = menu_thresholds[i]; break; }
-    } else {
-        for (int i = MENU_NTHRESH - 1; i >= 0; i--) if (menu_thresholds[i] < v) { v = menu_thresholds[i]; break; }
+    switch (hook) {
+    case UVH_SOUND:                        /* the beeper's envelope */
+        sound_step(&a->snd, aux, dir);
+        app_sound(a, aux == 3 ? SND_CLICK : SND_TEST);
+        return 1;
+    case UVH_PITCH:
+        a->snd.pitch_hz = sound_pitch_step(sound_pitch(&a->snd), dir);
+        app_sound(a, SND_TEST);
+        return 1;
+    case UVH_THRESHOLD: {
+        uint16_t v = a->cont_threshold;
+        if (dir > 0) {
+            for (int i = 0; i < MENU_NTHRESH; i++)
+                if (menu_thresholds[i] > v) { v = menu_thresholds[i]; break; }
+        } else {
+            for (int i = MENU_NTHRESH - 1; i >= 0; i--)
+                if (menu_thresholds[i] < v) { v = menu_thresholds[i]; break; }
+        }
+        a->cont_threshold = v;
+        return 1;
     }
-    a->cont_threshold = v;
-    return 1;
-}
-
-static int uv_adj_speed(app_t *a, int dir, int aux)
-{
-    (void)aux;
-    a->rate = app_speed_step(a->rate, dir, false);   /* ULO .. HIGH (issue #70) */
-    return 1;
-}
-
-static int uv_adj_style(app_t *a, int dir, int aux)
-{   /* through the menu's order, CUSTOM last */
-    (void)aux;
-    int i = 0;
-    while (i < SND_NSTYLE && snd_style_order[i] != a->snd.style) i++;
-    sound_style(&a->snd, snd_style_order[(i + SND_NSTYLE + dir) % SND_NSTYLE]);
-    app_sound(a, SND_TEST);
-    return 1;
-}
-
-static int uv_adj_power_off(app_t *a, int dir, int aux)
-{                                   /* B48 */
-    (void)aux;
-    if (dir < 0) { a->menu_armed = false; return 0; }
-    if (!a->menu_armed) { a->menu_armed = true; return 0; }
-    a->menu_armed = false;
-    pwr_request(&a->pwr);
-    return 1;
-}
-
-static int uv_adj_defaults(app_t *a, int dir, int aux)
-{
-    (void)aux;
-    if (dir < 0) { a->menu_armed = false; return 0; }
-    if (!a->menu_armed) { a->menu_armed = true; return 0; }
-    a->menu_armed = false;
-    app_factory_defaults(a);
-    return 1;
-}
-
-static int uv_adj_wifi(app_t *a, int dir, int aux)
-{                                   /* B42: open the Wi-Fi page */
-    (void)aux;
-    if (dir > 0) { a->wifi_page = true; a->hash_valid = false; }
-    return 1;
-}
-
-static int uv_adj_cal(app_t *a, int dir, int aux)
-{                                   /* B32: open the page */
-    (void)aux;
-    if (dir > 0) { a->cal_page = true; a->cal_sel = 0; a->hash_valid = false; }
-    return 1;
+    case UVH_SPEED:
+        a->rate = app_speed_step(a->rate, dir, false);   /* ULO .. HIGH (issue #70) */
+        return 1;
+    case UVH_STYLE: {                      /* through the menu's order, CUSTOM last */
+        int i = 0;
+        while (i < SND_NSTYLE && snd_style_order[i] != a->snd.style) i++;
+        sound_style(&a->snd, snd_style_order[(i + SND_NSTYLE + dir) % SND_NSTYLE]);
+        app_sound(a, SND_TEST);
+        return 1;
+    }
+    case UVH_POWER_OFF: {                   /* B48 */
+        if (dir < 0) { a->menu_armed = false; return 0; }
+        if (!a->menu_armed) { a->menu_armed = true; return 0; }
+        a->menu_armed = false;
+        pwr_request(&a->pwr);
+        return 1;
+    }
+    case UVH_DEFAULTS:
+        if (dir < 0) { a->menu_armed = false; return 0; }
+        if (!a->menu_armed) { a->menu_armed = true; return 0; }
+        a->menu_armed = false;
+        app_factory_defaults(a);
+        return 1;
+    case UVH_WIFI:                         /* B42: open the Wi-Fi page */
+        if (dir > 0) { a->wifi_page = true; a->hash_valid = false; }
+        return 1;
+    case UVH_CAL:                          /* B32: open the page */
+        if (dir > 0) { a->cal_page = true; a->cal_sel = 0; a->hash_valid = false; }
+        return 1;
+    default:
+        return 0;
+    }
 }
 
 /* ---- the table -------------------------------------------------------------- */
@@ -182,150 +157,150 @@ static int uv_adj_cal(app_t *a, int dir, int aux)
  * an offset into app_t, or into the sound settings (UVF_SND). */
 const uivalue_t uivalues[MI_COUNT] = {
     [MI_BACKLIGHT] = { .name = "backlight", .off = offsetof(app_t, backlight_pct), .press = 10,
-                       .min = 10, .max = 100, .step = 10, .type = UV_INT, .fmt = UVF_PCT,
+                       .min = 10, .max = 100, .type = UV_INT, .fmt = UVF_PCT,
                        .mode = UVM_CLAMP, .flags = UVF_SNAP, .width = 1, .item = MI_BACKLIGHT },
     [MI_DIM] = { .name = "dim", .tab = menu_dim_s, .off = offsetof(app_t, dim_idx), .press = 1,
-                  .min = 0, .max = MENU_NDIM - 1, .step = 1, .type = UV_ENUM, .fmt = UVF_MIN16,
+                  .min = 0, .max = MENU_NDIM - 1, .type = UV_ENUM, .fmt = UVF_MIN16,
                   .mode = UVM_CLAMP, .width = 1, .ntab = MENU_NDIM, .item = MI_DIM },
     [MI_AUTO_OFF] = { .name = "auto_off", .tab = pwr_auto_min, .off = offsetof(app_t, auto_off_idx),
-                      .press = 1, .min = 0, .max = PWR_NAUTO - 1, .step = 1, .type = UV_ENUM,
+                      .press = 1, .min = 0, .max = PWR_NAUTO - 1, .type = UV_ENUM,
                       .fmt = UVF_MIN8, .mode = UVM_CLAMP, .width = 1, .ntab = PWR_NAUTO,
                       .item = MI_AUTO_OFF },
     [MI_THEME] = { .name = "theme", .off = offsetof(app_t, theme_idx), .press = 1,
-                   .min = 0, .max = APP_NTHEMES - 1, .step = 1, .type = UV_ENUM, .fmt = UVF_THEME,
+                   .min = 0, .max = APP_NTHEMES - 1, .type = UV_ENUM, .fmt = UVF_THEME,
                    .mode = UVM_WRAP, .width = 4, .ntab = APP_NTHEMES, .item = MI_THEME },
     [MI_BARGRAPH] = { .name = "bargraph", .tab = app_bar_name, .off = offsetof(app_t, bargraph),
-                      .press = 1, .min = 0, .max = APP_NBAR - 1, .step = 1, .type = UV_ENUM,
+                      .press = 1, .min = 0, .max = APP_NBAR - 1, .type = UV_ENUM,
                       .fmt = UVF_NAMES, .mode = UVM_WRAP, .width = 1, .ntab = APP_NBAR,
                       .item = MI_BARGRAPH },
     [MI_DIGITS] = { .name = "fixed_digits", .tab = uv_digits, .off = offsetof(app_t, fixed_digits),
-                    .press = 1, .min = 0, .max = 1, .step = 1, .type = UV_BOOL, .fmt = UVF_NAMES,
+                    .press = 1, .min = 0, .max = 1, .type = UV_BOOL, .fmt = UVF_NAMES,
                     .mode = UVM_TOGGLE, .width = 1, .ntab = 2, .item = MI_DIGITS },
     [MI_HIRES] = { .name = "hires", .tab = uv_hires, .off = offsetof(app_t, hires), .press = 1,
-                   .min = 0, .max = 1, .step = 1, .type = UV_BOOL, .fmt = UVF_NAMES,
+                   .min = 0, .max = 1, .type = UV_BOOL, .fmt = UVF_NAMES,
                    .mode = UVM_TOGGLE, .width = 1, .ntab = 2, .item = MI_HIRES },
     [MI_BATT_GAUGE] = { .name = "batt_gauge", .tab = uv_gauge, .off = offsetof(app_t, batt_gauge),
-                        .press = 1, .min = 0, .max = APP_NGAUGE - 1, .step = 1, .type = UV_ENUM,
+                        .press = 1, .min = 0, .max = APP_NGAUGE - 1, .type = UV_ENUM,
                         .fmt = UVF_NAMES, .mode = UVM_WRAP, .width = 1, .ntab = APP_NGAUGE,
                         .item = MI_BATT_GAUGE },
     [MI_LOWBATT_OFF] = { .name = "low_batt_off", .tab = uv_onoff, .off = offsetof(app_t, low_batt_off),
-                         .press = 1, .min = 0, .max = 1, .step = 1, .type = UV_BOOL, .fmt = UVF_NAMES,
+                         .press = 1, .min = 0, .max = 1, .type = UV_BOOL, .fmt = UVF_NAMES,
                          .mode = UVM_TOGGLE, .width = 1, .ntab = 2, .item = MI_LOWBATT_OFF },
     [MI_SPEED] = { .name = "speed", .tab = app_speed_name, .off = offsetof(app_t, rate), .press = 1,
-                   .min = 0, .max = APP_NSPEED - 1, .step = 1, .type = UV_ENUM, .fmt = UVF_NAMES,
-                   .mode = UVM_SPECIAL, .adjust = uv_adj_speed, .width = 1, .ntab = APP_NSPEED,
+                   .min = 0, .max = APP_NSPEED - 1, .type = UV_ENUM, .fmt = UVF_NAMES,
+                   .mode = UVM_SPECIAL, .hook = UVH_SPEED, .width = 1, .ntab = APP_NSPEED,
                    .item = MI_SPEED },
     [MI_F5_KEY] = { .name = "f5_key", .tab = uv_f5, .off = offsetof(app_t, f5_key), .press = 1,
-                    .min = 0, .max = F5_N - 1, .step = 1, .type = UV_ENUM, .fmt = UVF_NAMES,
+                    .min = 0, .max = F5_N - 1, .type = UV_ENUM, .fmt = UVF_NAMES,
                     .mode = UVM_WRAP, .width = 4, .ntab = F5_N, .item = MI_F5_KEY },
     [MI_THRESHOLD] = { .name = "cont_threshold", .off = offsetof(app_t, cont_threshold), .press = 1,
-                       .min = 1, .max = 1000, .step = 1, .type = UV_INT, .fmt = UVF_OHM,
-                       .mode = UVM_SPECIAL, .adjust = uv_adj_threshold, .width = 2,
+                       .min = 1, .max = 1000, .type = UV_INT, .fmt = UVF_OHM,
+                       .mode = UVM_SPECIAL, .hook = UVH_THRESHOLD, .width = 2,
                        .item = MI_THRESHOLD },
     [MI_DIODE_TH] = { .name = "diode_threshold", .off = offsetof(app_t, diode_th_dv), .press = 1,
-                      .min = APP_DIODE_TH_MIN, .max = APP_DIODE_TH_MAX, .step = 1, .type = UV_INT,
+                      .min = APP_DIODE_TH_MIN, .max = APP_DIODE_TH_MAX, .type = UV_INT,
                       .fmt = UVF_DEC1_V, .mode = UVM_CLAMP, .width = 1, .item = MI_DIODE_TH },
     [MI_TEMP_UNIT] = { .name = "temp_unit", .tab = uv_tunit, .off = offsetof(app_t, temp_unit),
-                       .press = 1, .min = 0, .max = 2, .step = 1, .type = UV_ENUM, .fmt = UVF_NAMES,
+                       .press = 1, .min = 0, .max = 2, .type = UV_ENUM, .fmt = UVF_NAMES,
                        .mode = UVM_WRAP, .width = 4, .ntab = 3, .item = MI_TEMP_UNIT },
     [MI_RTD_LEADS] = { .name = "rtd_leads", .off = offsetof(app_t, rtd_lead_mohm),
                        .press = APP_RTD_LEAD_STEP, .min = 0, .max = APP_RTD_LEAD_MAX_MOHM,
-                       .step = APP_RTD_LEAD_STEP, .type = UV_INT, .fmt = UVF_DEC2_OHM,
+                       .type = UV_INT, .fmt = UVF_DEC2_OHM,
                        .mode = UVM_CLAMP, .width = 2, .item = MI_RTD_LEADS },
     [MI_CJ_OFFSET] = { .name = "cj_offset", .off = offsetof(app_t, cj_offset_dc), .press = 1,
-                       .min = -APP_CJ_OFFSET_MAX, .max = APP_CJ_OFFSET_MAX, .step = 1, .type = UV_INT,
+                       .min = -APP_CJ_OFFSET_MAX, .max = APP_CJ_OFFSET_MAX, .type = UV_INT,
                        .fmt = UVF_DEC1_C, .mode = UVM_CLAMP, .width = 1, .sgn = 1,
                        .item = MI_CJ_OFFSET },
     [MI_DBM_REF] = { .name = "dbm_ref", .tab = meas_dbm_rref, .off = offsetof(app_t, rref_idx),
-                     .press = 1, .min = 0, .max = MEAS_NRREF - 1, .step = 1, .type = UV_ENUM,
+                     .press = 1, .min = 0, .max = MEAS_NRREF - 1, .type = UV_ENUM,
                      .fmt = UVF_OHM16, .mode = UVM_CLAMP, .width = 4, .ntab = MEAS_NRREF,
                      .item = MI_DBM_REF },
     [MI_DB_REF] = { .name = "db_ref", .off = offsetof(app_t, db_ref_centi), .press = 100,
-                    .min = -APP_DB_REF_MAX_CENTI, .max = APP_DB_REF_MAX_CENTI, .step = 1,
-                    .type = UV_INT, .fmt = UVF_DEC2_DBM, .mode = UVM_CLAMP, .width = 4, .sgn = 1,
+                    .min = -APP_DB_REF_MAX_CENTI, .max = APP_DB_REF_MAX_CENTI,                     .type = UV_INT, .fmt = UVF_DEC2_DBM, .mode = UVM_CLAMP, .width = 4, .sgn = 1,
                     .item = MI_DB_REF },
     [MI_DB_REF_FINE] = { .off = offsetof(app_t, db_ref_centi), .press = 1,
-                         .min = -APP_DB_REF_MAX_CENTI, .max = APP_DB_REF_MAX_CENTI, .step = 1,
-                         .type = UV_INT, .fmt = UVF_DEC2_DBM, .mode = UVM_CLAMP, .width = 4, .sgn = 1,
+                         .min = -APP_DB_REF_MAX_CENTI, .max = APP_DB_REF_MAX_CENTI,                          .type = UV_INT, .fmt = UVF_DEC2_DBM, .mode = UVM_CLAMP, .width = 4, .sgn = 1,
                          .item = MI_DB_REF_FINE },
     [MI_BEEPER] = { .name = "beeper", .tab = uv_onoff, .off = offsetof(app_t, beeper), .press = 1,
-                    .min = 0, .max = 1, .step = 1, .type = UV_BOOL, .fmt = UVF_NAMES,
+                    .min = 0, .max = 1, .type = UV_BOOL, .fmt = UVF_NAMES,
                     .mode = UVM_TOGGLE, .width = 1, .ntab = 2, .item = MI_BEEPER },
     [MI_BEEP_PITCH] = { .name = "beep_pitch", .off = offsetof(sound_t, pitch_hz), .press = 10,
-                        .min = SND_PITCH_MIN, .max = SND_PITCH_MAX, .step = 10, .type = UV_INT,
-                        .fmt = UVF_HZ, .mode = UVM_SPECIAL, .adjust = uv_adj_pitch,
+                        .min = SND_PITCH_MIN, .max = SND_PITCH_MAX, .type = UV_INT,
+                        .fmt = UVF_HZ, .mode = UVM_SPECIAL, .hook = UVH_PITCH,
                         .flags = UVF_SND, .width = 2, .item = MI_BEEP_PITCH },
     [MI_BEEP_VOL] = { .name = "beep_volume", .off = offsetof(sound_t, volume),
-                      .press = SND_VOL_STEP, .min = SND_VOL_MIN, .max = 100, .step = SND_VOL_STEP,
-                      .type = UV_INT, .fmt = UVF_PCT, .mode = UVM_CLAMP,
+                      .press = SND_VOL_STEP, .min = SND_VOL_MIN, .max = 100,                       .type = UV_INT, .fmt = UVF_PCT, .mode = UVM_CLAMP,
                       .flags = UVF_SOUND | UVF_SND, .width = 1, .aux = SND_TEST, .item = MI_BEEP_VOL },
     [MI_BEEP_STYLE] = { .name = "beep_style", .tab = snd_style_name, .off = offsetof(sound_t, style),
-                        .press = 1, .min = 0, .max = SND_NSTYLE - 1, .step = 1, .type = UV_ENUM,
-                        .fmt = UVF_NAMES, .mode = UVM_SPECIAL, .adjust = uv_adj_style,
+                        .press = 1, .min = 0, .max = SND_NSTYLE - 1, .type = UV_ENUM,
+                        .fmt = UVF_NAMES, .mode = UVM_SPECIAL, .hook = UVH_STYLE,
                         .flags = UVF_SND | UVF_STYLE, .width = 4, .ntab = SND_NSTYLE,
                         .item = MI_BEEP_STYLE },
     [MI_BEEP_ATTACK] = { .name = "beep_attack", .off = offsetof(sound_t, attack_ms), .press = 1,
-                         .min = 0, .max = 50, .step = 1, .type = UV_INT, .fmt = UVF_MS,
-                         .mode = UVM_SPECIAL, .adjust = uv_adj_sound,
+                         .min = 0, .max = 50, .type = UV_INT, .fmt = UVF_MS,
+                         .mode = UVM_SPECIAL, .hook = UVH_SOUND,
                          .flags = UVF_SND | UVF_CUSTOM, .width = 1, .aux = 0, .item = MI_BEEP_ATTACK },
     [MI_BEEP_RELEASE] = { .name = "beep_release", .off = offsetof(sound_t, release_ms), .press = 1,
-                          .min = 0, .max = 300, .step = 1, .type = UV_INT, .fmt = UVF_MS,
-                          .mode = UVM_SPECIAL, .adjust = uv_adj_sound,
+                          .min = 0, .max = 300, .type = UV_INT, .fmt = UVF_MS,
+                          .mode = UVM_SPECIAL, .hook = UVH_SOUND,
                           .flags = UVF_SND | UVF_CUSTOM, .width = 2, .aux = 1, .item = MI_BEEP_RELEASE },
     [MI_BEEP_GLIDE] = { .name = "beep_glide", .off = offsetof(sound_t, glide_pct), .press = 1,
-                        .min = -50, .max = 50, .step = 1, .type = UV_INT, .fmt = UVF_PCTSIGN,
-                        .mode = UVM_SPECIAL, .adjust = uv_adj_sound,
+                        .min = -50, .max = 50, .type = UV_INT, .fmt = UVF_PCTSIGN,
+                        .mode = UVM_SPECIAL, .hook = UVH_SOUND,
                         .flags = UVF_SND | UVF_CUSTOM, .width = 1, .sgn = 1, .aux = 2,
                         .item = MI_BEEP_GLIDE },
     [MI_BEEP_PATTERN] = { .name = "beep_pattern", .tab = snd_pat_name,
                           .off = offsetof(sound_t, pattern), .press = 1, .min = 0, .max = SND_NPAT - 1,
-                          .step = 1, .type = UV_ENUM, .fmt = UVF_NAMES, .mode = UVM_SPECIAL,
-                          .adjust = uv_adj_sound, .flags = UVF_SND | UVF_CUSTOM, .width = 4,
+                          .type = UV_ENUM, .fmt = UVF_NAMES, .mode = UVM_SPECIAL,
+                          .hook = UVH_SOUND, .flags = UVF_SND | UVF_CUSTOM, .width = 4,
                           .ntab = SND_NPAT, .aux = 4, .item = MI_BEEP_PATTERN },
     [MI_CLICK_LEN] = { .name = "click_len", .off = offsetof(sound_t, click_ms), .press = 1,
-                       .min = 10, .max = 80, .step = 1, .type = UV_INT, .fmt = UVF_MS,
-                       .mode = UVM_SPECIAL, .adjust = uv_adj_sound, .flags = UVF_SND, .width = 1,
+                       .min = 10, .max = 80, .type = UV_INT, .fmt = UVF_MS,
+                       .mode = UVM_SPECIAL, .hook = UVH_SOUND, .flags = UVF_SND, .width = 1,
                        .aux = 3, .item = MI_CLICK_LEN },
     [MI_CLICK_VOL] = { .name = "click_volume", .off = offsetof(sound_t, click_vol),
-                       .press = SND_VOL_STEP, .min = 0, .max = 100, .step = SND_VOL_STEP,
-                       .type = UV_INT, .fmt = UVF_PCTOFF, .mode = UVM_CLAMP,
+                       .press = SND_VOL_STEP, .min = 0, .max = 100,                        .type = UV_INT, .fmt = UVF_PCTOFF, .mode = UVM_CLAMP,
                        .flags = UVF_SOUND | UVF_SND | UVF_MIN10, .width = 1, .aux = SND_CLICK,
                        .item = MI_CLICK_VOL },
     [MI_WIFI] = { .name = "wifi", .tab = uv_onoff, .off = offsetof(app_t, wifi_on), .press = 1,
-                   .min = 0, .max = 1, .step = 1, .type = UV_BOOL, .fmt = UVF_NAMES,
+                   .min = 0, .max = 1, .type = UV_BOOL, .fmt = UVF_NAMES,
                    .mode = UVM_TOGGLE, .width = 1, .ntab = 2, .item = MI_WIFI },
-    [MI_WIFI_SETUP] = { .name = "wifi_setup", .text = uv_text_wifi, .press = 1, .min = 0, .max = 1,
-                        .step = 1, .type = UV_ACTION, .fmt = UVF_SPECIAL, .mode = UVM_SPECIAL,
-                        .adjust = uv_adj_wifi, .item = MI_WIFI_SETUP },
+    [MI_WIFI_SETUP] = { .name = "wifi_setup", .press = 1, .min = 0, .max = 1,
+                        .type = UV_ACTION, .fmt = UVF_SPECIAL, .mode = UVM_SPECIAL,
+                        .hook = UVH_WIFI, .item = MI_WIFI_SETUP },
     [MI_BAUD] = { .name = "baud", .tab = menu_baud, .off = offsetof(app_t, baud_idx), .press = 1,
-                  .min = 0, .max = MENU_NBAUD - 1, .step = 1, .type = UV_ENUM, .fmt = UVF_NUMS32,
+                  .min = 0, .max = MENU_NBAUD - 1, .type = UV_ENUM, .fmt = UVF_NUMS32,
                   .mode = UVM_CLAMP, .width = 1, .ntab = MENU_NBAUD, .item = MI_BAUD },
     [MI_TERMINAL] = { .name = "terminal", .tab = uv_onoff, .off = offsetof(app_t, terminal),
-                      .press = 1, .min = 0, .max = 1, .step = 1, .type = UV_BOOL, .fmt = UVF_NAMES,
+                      .press = 1, .min = 0, .max = 1, .type = UV_BOOL, .fmt = UVF_NAMES,
                       .mode = UVM_TOGGLE, .width = 1, .ntab = 2, .item = MI_TERMINAL },
-    [MI_POWER_OFF] = { .name = "power_off", .text = uv_text_power_off, .press = 1, .min = 0, .max = 1,
-                       .step = 1, .type = UV_ACTION, .fmt = UVF_SPECIAL, .mode = UVM_SPECIAL,
-                       .adjust = uv_adj_power_off, .item = MI_POWER_OFF },
-    [MI_DEFAULTS] = { .name = "defaults", .text = uv_text_defaults, .press = 1, .min = 0, .max = 1,
-                      .step = 1, .type = UV_ACTION, .fmt = UVF_SPECIAL, .mode = UVM_SPECIAL,
-                      .adjust = uv_adj_defaults, .item = MI_DEFAULTS },
-    [MI_VERSION] = { .name = "version", .tab = APP_VERSION, .min = 0, .max = 0, .step = 0,
+    [MI_POWER_OFF] = { .name = "power_off", .press = 1, .min = 0, .max = 1,
+                       .type = UV_ACTION, .fmt = UVF_SPECIAL, .mode = UVM_SPECIAL,
+                       .hook = UVH_POWER_OFF, .item = MI_POWER_OFF },
+    [MI_DEFAULTS] = { .name = "defaults", .press = 1, .min = 0, .max = 1,
+                      .type = UV_ACTION, .fmt = UVF_SPECIAL, .mode = UVM_SPECIAL,
+                      .hook = UVH_DEFAULTS, .item = MI_DEFAULTS },
+    [MI_VERSION] = { .name = "version", .tab = APP_VERSION, .min = 0, .max = 0,
                       .type = UV_TEXT, .fmt = UVF_CONST, .mode = UVM_NONE, .item = MI_VERSION },
-    [MI_MODEL] = { .name = "model", .text = uv_text_model, .min = 0, .max = 0, .step = 0,
-                    .type = UV_TEXT, .fmt = UVF_SPECIAL, .mode = UVM_NONE, .item = MI_MODEL },
-    [MI_CLOCK] = { .name = "clock", .text = uv_text_clock, .min = 0, .max = 0, .step = 0,
-                   .type = UV_TEXT, .fmt = UVF_SPECIAL, .mode = UVM_NONE, .item = MI_CLOCK },
-    [MI_SERIAL] = { .name = "serial", .text = uv_text_serial, .min = 0, .max = 0, .step = 0,
-                    .type = UV_TEXT, .fmt = UVF_SPECIAL, .mode = UVM_NONE, .item = MI_SERIAL },
+    [MI_MODEL] = { .name = "model", .min = 0, .max = 0,
+                    .type = UV_TEXT, .fmt = UVF_SPECIAL, .mode = UVM_NONE, .hook = UVH_MODEL,
+                    .item = MI_MODEL },
+    [MI_CLOCK] = { .name = "clock", .min = 0, .max = 0,
+                   .type = UV_TEXT, .fmt = UVF_SPECIAL, .mode = UVM_NONE, .hook = UVH_CLOCK,
+                   .item = MI_CLOCK },
+    [MI_SERIAL] = { .name = "serial", .min = 0, .max = 0,
+                    .type = UV_TEXT, .fmt = UVF_SPECIAL, .mode = UVM_NONE, .hook = UVH_SERIAL,
+                    .item = MI_SERIAL },
     [MI_SERIAL_SHOW] = { .name = "serial_show", .tab = app_serial_show,
                          .off = offsetof(app_t, serial_show), .press = 1, .min = 0,
-                         .max = APP_NSERIAL - 1, .step = 1, .type = UV_ENUM, .fmt = UVF_NAMES,
+                         .max = APP_NSERIAL - 1, .type = UV_ENUM, .fmt = UVF_NAMES,
                          .mode = UVM_WRAP, .width = 1, .ntab = APP_NSERIAL, .item = MI_SERIAL_SHOW },
-    [MI_CAL] = { .name = "cal", .text = uv_text_cal, .press = 1, .min = 0, .max = 0, .step = 0,
-                 .type = UV_TEXT, .fmt = UVF_SPECIAL, .mode = UVM_SPECIAL, .adjust = uv_adj_cal,
+    [MI_CAL] = { .name = "cal", .press = 1, .min = 0, .max = 0,
+                 .type = UV_TEXT, .fmt = UVF_SPECIAL, .mode = UVM_SPECIAL, .hook = UVH_CAL,
                  .item = MI_CAL },
-    [MI_BATTERY] = { .name = "battery", .text = uv_text_battery, .min = 0, .max = 0, .step = 0,
-                     .type = UV_TEXT, .fmt = UVF_SPECIAL, .mode = UVM_NONE, .item = MI_BATTERY },
+    [MI_BATTERY] = { .name = "battery", .min = 0, .max = 0,
+                     .type = UV_TEXT, .fmt = UVF_SPECIAL, .mode = UVM_NONE, .hook = UVH_BATTERY,
+                     .item = MI_BATTERY },
 };
 
 /* ---- the value -------------------------------------------------------------- */
@@ -432,7 +407,7 @@ void uivalue_text_of(const app_t *a, int item, int value, char *out, size_t cap)
         break;
     }
     case UVF_CONST: snprintf(out, cap, "%s", (const char *)u->tab); break;
-    default: if (u->text) u->text(a, out, cap); break;
+    default: uv_hook_text(a, u->hook, out, cap); break;
     }
 }
 
@@ -451,7 +426,7 @@ void uivalue_adjust(app_t *a, int item, int dir)
     case UVM_NONE:
         return;
     case UVM_SPECIAL:
-        if (u->adjust && u->adjust(a, dir, u->aux)) app_apply_prefs(a);
+        if (uv_hook_adjust(a, u->hook, dir, u->aux)) app_apply_prefs(a);
         return;
     case UVM_TOGGLE:
         uv_write(a, u, uivalue_get(a, item) ? 0 : 1);
@@ -513,7 +488,8 @@ size_t uivalue_options(const app_t *a, int item, char *out, size_t cap)
     if (!cap) return 0;
     out[0] = 0;
     if (u->type == UV_INT) {
-        int k = snprintf(out, cap, "%d/%d/%d", u->min, u->max, u->step);
+        int step = (u->flags & UVF_STEP1) ? 1 : (u->press ? u->press : 1);
+        int k = snprintf(out, cap, "%d/%d/%d", u->min, u->max, step);
         return k > 0 ? (size_t)k : 0;
     }
     if (u->type != UV_ENUM) return 0;
@@ -525,4 +501,36 @@ size_t uivalue_options(const app_t *a, int item, char *out, size_t cap)
         n += (size_t)k;
     }
     return n;
+}
+
+/* ---- the choices (the modal picker) ----------------------------------------- */
+
+/* A row with a list of choices: an enum, or the theme. A row with a number
+ * or a text has none, and the picker does not open for it. */
+int uivalue_choices(int item)
+{
+    const uivalue_t *u = &uivalues[item];
+    if (u->fmt == UVF_NAMES) return u->ntab;
+    if (u->fmt == UVF_THEME) return APP_NTHEMES;
+    return 0;
+}
+
+const char *uivalue_choice(int item, int i)
+{
+    const uivalue_t *u = &uivalues[item];
+    if (u->fmt == UVF_NAMES) {
+        const char *const *n = (const char *const *)u->tab;
+        if (i < 0 || i >= u->ntab) return "";
+        return n[i];
+    }
+    if (u->fmt == UVF_THEME) {
+        if (i < 0 || i >= APP_NTHEMES) return "";
+        return app_themes[i]->name;
+    }
+    return "";
+}
+
+const char *uivalue_label(int item)
+{
+    return (item >= 0 && item < MI_COUNT) ? menu_labels[item] : "";
 }

@@ -40,6 +40,7 @@ typedef struct { const char *name; int16_t value; } panel_choice_t;
 typedef enum {
     PANEL_CHOICE = 0,  /* the value is one of the row's choices */
     PANEL_NUM,         /* a number: min..max, a step per press */
+    PANEL_SETTING,     /* a Utility setting: the row names it (uivalue.h) */
     PANEL_HOOK,        /* the meter's own state (a hook) */
     PANEL_INFO,        /* read-only: the row's own text */
     PANEL_PAGE,        /* opens another page: a second or third level */
@@ -49,10 +50,12 @@ typedef enum {
 
 /* A row of a page. */
 typedef struct {
-    const char *label;          /* the row's label */
+    const char *label;          /* the row's label; NULL for a setting row,
+                                 * which takes the Utility menu's own */
     const panel_choice_t *choices;  /* the choices: the modal's list (may be NULL) */
     uint8_t kind;               /* a panel_kind_t */
-    uint8_t slot;               /* the setting slot, or the hook id */
+    uint8_t slot;               /* the setting slot, the hook id, or the
+                                 * Utility item a PANEL_SETTING row names */
     int16_t min, max;           /* PANEL_NUM: the range */
     int16_t step;               /* PANEL_NUM: the step per press */
     uint8_t page;               /* PANEL_PAGE: the page to open */
