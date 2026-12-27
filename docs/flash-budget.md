@@ -133,7 +133,7 @@ framework alone, and 8,080 bytes smaller than `main` before the fonts
 changed.
 
 (The cap in `scripts/flash-size.py` came down with the next saving, to
-**125,824**: the image must not grow past what it is now.)
+**124,768**: the image must not grow past what it is now.)
 
 ### The panel framework's hooks: the thing to fix before adding features
 
@@ -186,6 +186,8 @@ only because it was going to carry a dozen menus.
 | `main` | 128,304 | today |
 | `feature/ui-panel-changes-only` | 130,904 | the panel framework (+2,600) |
 | `feature/experimental-table-system` | 130,224 | the settings table and F5 = More (-680 on top of that) |
+| `feature/experimental-table-system` | 125,824 | and our own decimal printing (-4,400) |
+| `feature/experimental-table-system` | **124,768** | and no libm `log10` (-1,056) |
 | `feature/buzz-per-function-threshold` | 134,924 | the alarm, hand-written |
 | `feature/buzz-panel-framework` | 137,668 | the same alarm on the framework |
 | `main` without the float printing | 121,244 | the float-print win, measured |

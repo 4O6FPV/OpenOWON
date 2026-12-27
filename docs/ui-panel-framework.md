@@ -214,7 +214,7 @@ built by hand was 134,924 bytes; built on the engine it was 137,668 (the
 hooks cost more than the rows). With a row that names a setting, and with
 the framework's own costs now paid for, the alarm should land at or below
 the hand-written version. The flash budget is the check
-(`docs/flash-budget.md`): the image is 125,824 bytes and must not grow.
+(`docs/flash-budget.md`): the image is 124,768 bytes and must not grow.
 
 ## What ships in this branch
 
