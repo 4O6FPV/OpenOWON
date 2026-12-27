@@ -196,28 +196,45 @@ come in 128, 256 or 512 bytes (`lib/store`), so this is a change of the
 record size, not of the page: the settings pages are 2 KB each and hold
 eight records.
 
-**A record written by an older firmware is a 128 byte slot, so the first
-boot after this change finds no settings** and falls back to the
-defaults. The calibration, the log and the saved readings are elsewhere
-in flash and are not touched.
+**A record written by an older firmware is a 128 byte slot.** `app_init`
+reads the old layout first and carries it over, so the preferences survive
+the change; only the new fields (the functions' own settings) start at
+their defaults. The calibration, the log and the saved readings are
+elsewhere in flash and are not touched.
 
 ### 5. Put it on the screen
 
-For a preference, add a row to the Utility menu (`lib/app/menu.c`):
-1. a `MI_` entry in the enum in `menu.h`;
-2. its label in `menu_labels`;
-3. its text in `menu_value`;
-4. its step in `menu_adjust`.
+For a preference, add a row to the settings table (`lib/app/uivalue.c`):
+1. a `MI_` entry in the enum in `menu.h`, and the label in `menu_labels`;
+2. a row in `uivalues[]` saying where the value lives (`off` - an offset
+   into `app_t`), its range, how it prints (`fmt`) and how a press changes
+   it (`mode`);
+3. nothing else. The Utility menu, the per-function pages and SCPI all read
+   that row, so a plain setting needs **no code at all** beyond the row.
+
+A setting whose value needs real behaviour (the beeper's envelope, the
+speed's own order, a read-only text from the board) keeps one hook
+function, and one case in one switch - not a case in four.
 
 Labels are UTF-8 in the anti-aliased label font: write units in their real
 case ("min", "mA", "°C"; `docs/ui-development.md`). Changes made
 there apply immediately through `app_apply_prefs`.
 
+A setting that belongs to one function only - a per-function threshold, say
+- goes in the settings record too (step 4 above) and in the function's own
+page rows (`lib/app/panel.c`).
+
 ### 6. Make it controllable remotely
 
-Add a handler and one line to the `cmds[]` table in `lib/app/app_scpi.c`.
-Follow the nearest existing command. `CONTinuity:THREshold` is the model
-here:
+A setting in the table is already in the SCPI registry: give the row a
+`name` (the SCPI name) and add its menu item to `order[]` in
+`lib/app/setreg.c`. That order is part of the wire format
+(`SYST:SETT:LIST?`), so it is fixed there rather than taken from the
+menu's order.
+
+A **command** - something the meter does, not a setting - needs a handler
+and one line to the `cmds[]` table in `lib/app/app_scpi.c`. Follow the
+nearest existing command. `CONTinuity:THREshold` is the model here:
 
 ```c
 { "DIODe:THREshold", h_diode_thr },
