@@ -7,6 +7,7 @@
 #include <string.h>
 
 #include "readout.h"
+#include "fmt.h"
 
 /* Code off the measuring path (keys, setup, saved readings, text for the
  * calibration page) is built for size, as the -Os files are: the image must
@@ -1428,7 +1429,13 @@ static void fmt_si(char *out, size_t cap, double v)
     double av = fabs(v);
     int i = av == 0 ? 3 : av < 1e-6 ? 0 : av < 1e-3 ? 1 : av < 1 ? 2 : av < 1e3 ? 3 : av < 1e6 ? 4 : 5;
     static const double mul[] = { 1e9, 1e6, 1e3, 1, 1e-3, 1e-6 };
-    snprintf(out, cap, "%#.6g%s", v * mul[i], pfx[i]);  /* 5.5 digits */
+    char num[16], tmp[24];
+    fmt_g(num, sizeof num, v * mul[i], 6, 1, -1);      /* 5.5 digits, the zeros kept */
+    snprintf(tmp, sizeof tmp, "%s%s", num, pfx[i]);
+    size_t k = strlen(tmp);
+    if (k >= cap) k = cap - 1;
+    memcpy(out, tmp, k);
+    out[k] = 0;
 }
 
 /* B21: five significant digits with an m / k prefix on `base`: "451.20" "mW". */
@@ -1512,15 +1519,15 @@ const char *app_point_text(uint8_t fn, uint8_t tag, float f, char *num, size_t n
     double v = f;
     unit[0] = 0;
     if (!isfinite(f)) { snprintf(num, ncap, "OVERLOAD"); return name; }
-    if (tag & 0x20) { snprintf(num, ncap, "%.6g", v); snprintf(unit, ucap, "W"); return name; }   /* B21 */
+    if (tag & 0x20) { fmt_g(num, ncap, v, 6, 0, -1); snprintf(unit, ucap, "W"); return name; }   /* B21 */
     if (tag & 0x18) {                                   /* dBm / dB */
-        snprintf(num, ncap, "%.2f", v);
+        fmt_fixed(num, ncap, v, 2, -1);
         snprintf(unit, ucap, "%s", (tag & 0x10) ? "dB" : "dBm");
         return name;
     }
     if (fn == MEAS_TEMP) {
         static const char *const tu[] = { "C", "F", "K" };
-        snprintf(num, ncap, "%.1f", v);
+        fmt_fixed(num, ncap, v, 1, -1);
         snprintf(unit, ucap, "%s", tu[(tag & 3) % 3]);
         return name;
     }
@@ -1808,12 +1815,17 @@ void app_build_view(app_t *a)
             if (!over && !low) snprintf(vt, sizeof vt, "%s %s   ", v->reading, v->unit);
             else if (low) snprintf(vt, sizeof vt, "LOW   ");
         }
-        if (a->rel)                                              /* issue #29: dB against REL's level */
-            snprintf(v->sub, sizeof v->sub, "%sREL %.2f dBm", vt,
-                     no_minus_zero(meas_dbm(a->rel_value, meas_dbm_rref[a->rref_idx])));
-        else if (a->db_mode) snprintf(v->sub, sizeof v->sub, "%sREF %.2f dBm", vt, a->db_ref_centi / 100.0);
+        char db[16];
+        if (a->rel) {                                            /* issue #29: dB against REL's level */
+            fmt_fixed(db, sizeof db, no_minus_zero(meas_dbm(a->rel_value, meas_dbm_rref[a->rref_idx])), 2, -1);
+            snprintf(v->sub, sizeof v->sub, "%sREL %s dBm", vt, db);
+        }
+        else if (a->db_mode) {
+            fmt_fixed(db, sizeof db, a->db_ref_centi / 100.0, 2, -1);
+            snprintf(v->sub, sizeof v->sub, "%sREF %s dBm", vt, db);
+        }
         else snprintf(v->sub, sizeof v->sub, "%sREF %u " "\xCE\xA9", vt, meas_dbm_rref[a->rref_idx]);
-        if (vt[0] && !low) snprintf(v->reading, sizeof v->reading, "%.2f", no_minus_zero(db_of(a, shown)));
+        if (vt[0] && !low) fmt_fixed(v->reading, sizeof v->reading, no_minus_zero(db_of(a, shown)), 2, -1);
         snprintf(v->unit, sizeof v->unit, "%s", a->db_mode || a->rel ? "dB" : "dBm");
         v->hires = false;
         v->bar = false;                                          /* a bar of volts under dB: no */
@@ -1900,17 +1912,24 @@ void app_build_view(app_t *a)
     } else if (db_on(a)) {
         /* issue #28: written with the reading, above */
     } else if (a->fn == MEAS_FREQ && a->have) {
-        snprintf(v->sub, sizeof v->sub, "DUTY %.1f%%", a->aux);
+        char duty[24];
+        fmt_fixed(duty, sizeof duty, a->aux, 1, -1);
+        snprintf(v->sub, sizeof v->sub, "DUTY %s%%", duty);
     } else if (a->fn == MEAS_TEMP && r == 0 && a->acq.have_cj) {
         /* B26: the raw EMF beside the cold junction, to check a probe
          * against a reference without the meter's conversion. */
-        int n = snprintf(v->sub, sizeof v->sub, "CJ %.1f %s", meas_temp_unit(a->acq.t_cj, a->temp_unit),
-                         tunits[a->temp_unit]);
-        if (isfinite(a->tc_emf_mv) && n > 0 && (size_t)n < sizeof v->sub)
-            snprintf(v->sub + n, sizeof v->sub - (size_t)n, "   EMF %.3f mV", a->tc_emf_mv);
+        char cj[24], emf[24];
+        fmt_fixed(cj, sizeof cj, meas_temp_unit(a->acq.t_cj, a->temp_unit), 1, -1);
+        int n = snprintf(v->sub, sizeof v->sub, "CJ %s %s", cj, tunits[a->temp_unit]);
+        if (isfinite(a->tc_emf_mv) && n > 0 && (size_t)n < sizeof v->sub) {
+            fmt_fixed(emf, sizeof emf, a->tc_emf_mv, 3, -1);
+            snprintf(v->sub + n, sizeof v->sub - (size_t)n, "   EMF %s mV", emf);
+        }
     } else if (a->fn == MEAS_TEMP && r >= 1 && isfinite(a->rtd_ohm)) {
         /* B27: the sensor's resistance and the lead correction in use */
-        snprintf(v->sub, sizeof v->sub, "R %.2f \xCE\xA9   LEADS %u.%02u \xCE\xA9", a->rtd_ohm,
+        char r[24];
+        fmt_fixed(r, sizeof r, a->rtd_ohm, 2, -1);
+        snprintf(v->sub, sizeof v->sub, "R %s \xCE\xA9   LEADS %u.%02u \xCE\xA9", r,
                  a->rtd_lead_mohm / 1000u, (a->rtd_lead_mohm % 1000u) / 10u);
     } else if (a->rel) {
         fmt_si(b1, sizeof b1, a->rel_value);

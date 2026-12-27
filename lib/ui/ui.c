@@ -9,6 +9,7 @@
 #include <string.h>
 
 #include "label_font.h"
+#include "fmt.h"
 
 /* Sampled from the manual screenshots (docs/manual/screens/). */
 /* Sampled from the manual's screens (docs/ui-development.md): yellow
@@ -363,7 +364,7 @@ static void snprint_f(char *out, size_t cap, float v, float span)
         if (dec < 0) dec = 0;
         if (dec > 6) dec = 6;
     }
-    snprintf(out, cap, "%.*f", dec, (double)v);
+    fmt_fixed(out, cap, (double)v, dec, -1);
 }
 
 /* B47: the battery gauge at the right of the top bar, -1 = none. */

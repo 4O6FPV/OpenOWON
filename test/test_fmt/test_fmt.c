@@ -1,0 +1,204 @@
+/* The formatter against the C library's printf.
+ *
+ * The point of lib/fmt is to save about 4.4 KB of flash by not using the
+ * C library's floating point printf.  That is only worth doing if the
+ * output is byte for byte what the library gives, so this test compares
+ * the two over thousands of values: the awkward ones (ties, the small
+ * values, the ones that carry), and random ones.
+ *
+ * The tie rule matters: both newlib (the meter's C library) and the
+ * host's round half to even, and so does this.  The test says so
+ * explicitly for the values where the two would differ. */
+#include <unity.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+#include <stdint.h>
+
+#include "fmt.h"
+
+static char got[128];
+static char want[128];
+
+static void check_fixed(double v, int dec, int width)
+{
+    char fmt[16];
+    int n;
+
+    /* The fixed form of a value of 1.7e38 or more is out of range: the
+       digits of the integer part do not fit the arithmetic this file
+       uses.  The meter has no such value. */
+    if (v >= 1.7e38 || v <= -1.7e38) return;
+
+    snprintf(fmt, sizeof fmt, "%%%d.%df", width, dec);
+    snprintf(want, sizeof want, fmt, v);
+    n = fmt_fixed(got, sizeof got, v, dec, width);
+    TEST_ASSERT_EQUAL_INT((int)strlen(want), n);
+    TEST_ASSERT_EQUAL_STRING(want, got);
+}
+
+static void check_sci(double v, int dec)
+{
+    char fmt[16];
+
+    snprintf(fmt, sizeof fmt, "%%.%dE", dec);
+    snprintf(want, sizeof want, fmt, v);
+    fmt_sci(got, sizeof got, v, dec, -1);
+    TEST_ASSERT_EQUAL_STRING(want, got);
+}
+
+static void check_g(double v, int prec, int alt)
+{
+    char fmt[16];
+
+    snprintf(fmt, sizeof fmt, alt ? "%%#.%dg" : "%%.%dg", prec);
+    snprintf(want, sizeof want, fmt, v);
+    fmt_g(got, sizeof got, v, prec, alt, -1);
+    TEST_ASSERT_EQUAL_STRING(want, got);
+}
+
+/* every value, in every format */
+static void check_all(double v)
+{
+    int d, p;
+
+    for (d = 0; d <= 6; d++) {
+        check_fixed(v, d, -1);
+        check_sci(v, d);
+    }
+    check_fixed(v, 2, 7);            /* the width the SCPI reply uses */
+    check_fixed(v, 2, 12);
+    for (p = 1; p <= 8; p++) {
+        check_g(v, p, 0);
+        check_g(v, p, 1);
+    }
+}
+
+void setUp(void) {}
+void tearDown(void) {}
+
+static void test_the_awkward_ones(void)
+{
+    check_all(0.0);
+    check_all(-0.0);
+    check_all(1.0);
+    check_all(-1.0);
+    check_all(0.5);
+    check_all(1.5);
+    check_all(2.5);
+    check_all(3.5);
+    check_all(-2.5);
+    check_all(0.125);       /* a tie at two decimals */
+    check_all(0.0625);      /* a tie at three */
+    check_all(1.0625);
+    check_all(2.25);
+    check_all(0.000109);    /* the number the stock prints */
+    check_all(9.91e37);     /* the SCPI "no value" */
+    check_all(1e9);
+    check_all(1e-9);
+    check_all(123456.789);
+    check_all(9.999999);
+    check_all(0.0001);
+    check_all(1.0 / 3.0);
+    check_all(2.0 / 3.0);
+    check_all(1e-300);
+    check_all(1e300);
+    check_all(1.7976931348623157e308);
+    check_all(2.2250738585072014e-308);
+    check_all(1e6);
+    check_all(1e-6);
+    check_all(99999.5);
+    check_all(99999.4);
+    check_all(0.0000005);
+    check_all(0.0000015);
+}
+
+/* the tie rule, said out loud: half to even, like newlib and the host */
+static void test_ties_round_to_even(void)
+{
+    fmt_fixed(got, sizeof got, 0.5, 0, -1);
+    TEST_ASSERT_EQUAL_STRING("0", got);
+    fmt_fixed(got, sizeof got, 1.5, 0, -1);
+    TEST_ASSERT_EQUAL_STRING("2", got);
+    fmt_fixed(got, sizeof got, 2.5, 0, -1);
+    TEST_ASSERT_EQUAL_STRING("2", got);
+    fmt_fixed(got, sizeof got, 3.5, 0, -1);
+    TEST_ASSERT_EQUAL_STRING("4", got);
+    fmt_fixed(got, sizeof got, 1.0625, 2, -1);
+    TEST_ASSERT_EQUAL_STRING("1.06", got);
+    fmt_fixed(got, sizeof got, 1.0625, 3, -1);
+    TEST_ASSERT_EQUAL_STRING("1.062", got);
+}
+
+/* the width, as the SCPI reply wants it */
+static void test_width(void)
+{
+    fmt_fixed(got, sizeof got, 0.0, 2, 7);
+    TEST_ASSERT_EQUAL_STRING("   0.00", got);
+    fmt_fixed(got, sizeof got, -1.5, 2, 7);
+    TEST_ASSERT_EQUAL_STRING("  -1.50", got);
+}
+
+/* random values: the bit pattern, and values that read like readings */
+static uint64_t rng_state = 0x123456789abcdefULL;
+
+static uint64_t rng(void)
+{
+    rng_state ^= rng_state << 13;
+    rng_state ^= rng_state >> 7;
+    rng_state ^= rng_state << 17;
+    return rng_state;
+}
+
+static void test_random_bit_patterns(void)
+{
+    int i;
+
+    for (i = 0; i < 4000; i++) {
+        uint64_t u = rng();
+        double v;
+        memcpy(&v, &u, sizeof v);
+        if (v != v || v > 1.7e308 || v < -1.7e308) continue;   /* nan and inf */
+        if (v > 1e30 || v < -1e30) continue;                   /* far outside the meter's range */
+        check_all(v);
+    }
+}
+
+static void test_random_readings(void)
+{
+    int i;
+
+    for (i = 0; i < 4000; i++) {
+        double v = (double)(int64_t)(rng() % 2000000000000ULL) / 1e6;   /* up to 2000.000000 */
+        if (i & 1) v = -v;
+        check_all(v);
+    }
+}
+
+static void test_small_and_large(void)
+{
+    int i;
+
+    for (i = 1; i <= 30; i++) {
+        char e[16];
+        double v;
+        snprintf(e, sizeof e, "1e-%d", i);
+        v = strtod(e, NULL);
+        check_all(v);
+        snprintf(e, sizeof e, "9.91e%d", i - 20);
+        v = strtod(e, NULL);
+        check_all(v);
+    }
+}
+
+int main(void)
+{
+    UNITY_BEGIN();
+    RUN_TEST(test_the_awkward_ones);
+    RUN_TEST(test_ties_round_to_even);
+    RUN_TEST(test_width);
+    RUN_TEST(test_random_bit_patterns);
+    RUN_TEST(test_random_readings);
+    RUN_TEST(test_small_and_large);
+    return UNITY_END();
+}

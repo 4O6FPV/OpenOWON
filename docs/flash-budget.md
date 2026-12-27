@@ -19,6 +19,7 @@ silent.
 | `main` today (2 bpp label fonts, PR #56) | 128,304 | 56,016 |
 | `feature/ui-panel-changes-only` (the panel framework) | 130,904 | 53,416 |
 | `feature/experimental-table-system` (the settings table, and F5 = More) | 130,224 | 54,096 |
+| `feature/experimental-table-system` (and our own decimal printing) | **126,064** | **58,256** |
 
 **The old budget note was stale.** It was written before the label fonts went
 to 2 bits per pixel, and it is the reason the panel framework looked
@@ -35,7 +36,7 @@ From `make size` on `feature/ui-panel-changes-only` (130,904 bytes):
 | area | bytes | what it is |
 | --- | --- | --- |
 | fonts | 22,742 | the reading font (RLE) and the four label fonts |
-| libc / libgcc | 20,296 | the C library, the float maths, `printf` |
+| libc / libgcc | 20,296 | the C library, the float maths, `printf` (13,576 now: no float printing) |
 | app | 18,291 | `lib/app`: the pipeline, the keys, the views |
 | other | 37,149 | the HAL, the acquisition, the store, the log |
 | ui-draw | 7,012 | `lib/ui`: the screens and the fonts' drawing |
@@ -54,24 +55,39 @@ The biggest single symbols:
 | 3,748 | `main` |
 | 3,066 | `stock_font4_rle` (the reading font) |
 | 3,015 | `lf_label_bits` |
-| 3,004 | `_dtoa_r` (the C library's double-to-text) |
+| 3,004 | `_dtoa_r` (the C library's double-to-text) - gone, see `lib/fmt` |
 | 2,837 | `lf_large_bits` |
 | 2,640 | `sample` |
 | 2,520 | `app_key` |
 
 ## The levers, and what each is worth
 
-### The C library's float printing: about 7,000 bytes
+### The C library's float printing: 4,192 bytes, taken
 
-`_dtoa_r` (3,004), `mprec` (1,076), the float `vfprintf` path and the weak
-`_printf_float` (1,136) exist for **28 call sites** that use `%f` or `%g`.
-The readings are already known to a fixed number of decimals, so our own
-fixed-point formatter can print them. Linking the float printing out is worth
-**about 7,000 bytes** — the largest single win available.
+`_dtoa_r` (3,004), the float `vfprintf` path and the weak `_printf_float`
+(1,136) existed for the **28 call sites** that used `%f` or `%g`. The
+readings are already known to a fixed number of decimals, so `lib/fmt`
+prints them itself: the digits of a double are exact (it is a dyadic
+rational, so its decimal expansion is generated digit by digit, with no
+rounding until the last step) and the rounding is round half to even, which
+is what newlib (the meter's C library) and the host's C library both do.
 
-It has to be **byte-identical**: a host test formats hundreds of values with
-both the old code and the new one and compares the strings, including the
-awkward ones (rounding ties, `0.000109`, the extremes of every range).
+**Done:** `lib/fmt/fmt.c` prints fixed (`%f`), scientific (`%E`) and
+general (`%g`) numbers; every call site in `lib/app` and `lib/ui` uses it,
+and `-Wl,-u,_printf_float` is gone from the build. The image went from
+**130,224 to 126,064 bytes**: **4,160 bytes saved**, not the 7,000 the first
+estimate suggested (the float helpers and the shared `printf` machinery
+stay: the integer conversions need them).
+
+It has to be **byte-identical**, and it is: `test/test_fmt` formats
+thousands of values with both the C library and `lib/fmt` and compares the
+strings, including the awkward ones (rounding ties, `0.000109`, the extremes
+of every range), and every simulator screen is byte for byte the same.
+
+Two limits, both outside anything the meter prints: the fixed form of a
+value of 1.7e38 or more is out of range (the integer part's digits do not
+fit the arithmetic), and a value below 2e-22 is scaled into [1,10) in
+floating point, which is right to about 13 places.
 
 ### The same setting written out four times: about 2,970 bytes
 
@@ -115,9 +131,8 @@ the F5 shortcut and its setting out of the code. Together: **130,776 ->
 framework alone, and 8,080 bytes smaller than `main` before the fonts
 changed.
 
-(The cap in `scripts/flash-size.py` is still 130,496: the guard's own file
-was locked when the saving was made, and the 272 bytes it could come down
-by are banked for the next commit that can touch it.)
+(The cap in `scripts/flash-size.py` came down with the next saving, to
+**126,064**: the image must not grow past what it is now.)
 
 ### The panel framework's hooks: the thing to fix before adding features
 

@@ -59,7 +59,7 @@ Almost all feature work happens and is proven on the host.
   GD32 registers, gated by            HY3131 model, panel decoder,
   hal_pins.h                          flash model, virtual clock
 
-  shared by both: lib/measure  lib/afe  lib/display  lib/ui  lib/store  lib/datalog  lib/scpi
+  shared by both: lib/measure  lib/afe  lib/display  lib/ui  lib/store  lib/datalog  lib/scpi  lib/fmt
 ```
 
 | Library | What it does | Tested by |
@@ -71,6 +71,7 @@ Almost all feature work happens and is proven on the host.
 | `lib/store` | power-safe settings records | `test_store` (power cut at every write) |
 | `lib/datalog` | the 10,668-point log | `test_datalog` (power cut at every write) |
 | `lib/scpi` | SCPI parser | `test_scpi` |
+| `lib/fmt` | decimal printing without the C library's float printf | `test_fmt` (against `snprintf`) |
 | `lib/app` | the application | `test_app` (end to end), `test_ranging` (timing) |
 | `lib/hal` | GD32 board support, RTT console | on the meter |
 
