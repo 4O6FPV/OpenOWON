@@ -18,7 +18,7 @@ silent.
 | `main` (0.2.5, 4 bpp label fonts) | 175,108 | 9,212 |
 | `main` today (2 bpp label fonts, PR #56) | 128,304 | 56,016 |
 | `feature/ui-panel-changes-only` (the panel framework) | 130,904 | 53,416 |
-| `feature/experimental-table-system` (the settings table) | 130,776 | 53,544 |
+| `feature/experimental-table-system` (the settings table, and F5 = More) | 130,224 | 54,096 |
 
 **The old budget note was stale.** It was written before the label fonts went
 to 2 bits per pixel, and it is the reason the panel framework looked
@@ -105,8 +105,19 @@ value lives, how it prints, how a press changes it).
 
 So this change buys **extensibility**, not flash: a new setting is one table
 row of data and **no code at all**, where it used to be a case in four
-switches. The cap in `scripts/flash-size.py` came down by the 128 bytes
-saved, in the same commit.
+switches.
+
+The next stage, the panel's "row that names a setting", paid for itself:
+the table's rows went from 36 bytes to 28 (the hooks became one switch
+each rather than two function pointers), and F5 always being **More** took
+the F5 shortcut and its setting out of the code. Together: **130,776 ->
+130,224 bytes**, so the branch is now 680 bytes *smaller* than the panel
+framework alone, and 8,080 bytes smaller than `main` before the fonts
+changed.
+
+(The cap in `scripts/flash-size.py` is still 130,496: the guard's own file
+was locked when the saving was made, and the 272 bytes it could come down
+by are banked for the next commit that can touch it.)
 
 ### The panel framework's hooks: the thing to fix before adding features
 
@@ -158,7 +169,7 @@ only because it was going to carry a dozen menus.
 | --- | --- | --- |
 | `main` | 128,304 | today |
 | `feature/ui-panel-changes-only` | 130,904 | the panel framework (+2,600) |
-| `feature/experimental-table-system` | 130,776 | the settings table (-128 on top of that) |
+| `feature/experimental-table-system` | 130,224 | the settings table and F5 = More (-680 on top of that) |
 | `feature/buzz-per-function-threshold` | 134,924 | the alarm, hand-written |
 | `feature/buzz-panel-framework` | 137,668 | the same alarm on the framework |
 | `main` without the float printing | 121,244 | the float-print win, measured |

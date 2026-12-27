@@ -191,7 +191,7 @@ for each key is a bench item.
 | F2 | (graph screen: scale, auto ↔ the range's full scale) |
 | F3 | numeric ↔ graph |
 | F4 | clear stats and trace |
-| F5 | mA/A input, frequency/period, or dBm reference, by context; elsewhere the F5 KEY shortcut (graph screen: pause). No 2W/4W: the XDM1241 has no 4-wire input, and stock maps `CONF:FRES` to resistance |
+| F5 | More: the function's own page (the mA/A input) or the common page (speed, beeper, theme, dBm reference); graph screen: pause | No 2W/4W: the XDM1241 has no 4-wire input, and stock maps `CONF:FRES` to resistance |
 | F6 | next theme |
 | UTILITY | the Utility menu (below) |
 | RECORD | the record screen (below) |

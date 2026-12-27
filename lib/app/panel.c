@@ -73,8 +73,20 @@ static const panel_row_t current_rows[] = {
     { "BACK", NULL, PANEL_BACK, 0, 0, 0, 0, 0 },
 };
 
+/* The common page: what F5 opens on every screen ("More"). The rows name
+ * a Utility setting, so they are data - a setting on this page is one row
+ * of the table below and no code at all (uivalue.h). */
+static const panel_row_t common_rows[] = {
+    { NULL, NULL, PANEL_SETTING, MI_SPEED, 0, 0, 0, 0 },
+    { NULL, NULL, PANEL_SETTING, MI_BEEPER, 0, 0, 0, 0 },
+    { NULL, NULL, PANEL_SETTING, MI_THEME, 0, 0, 0, 0 },
+    { "dBm REF", NULL, PANEL_SETTING, MI_DBM_REF, 0, 0, 0, 0 },
+    { "BACK", NULL, PANEL_BACK, 0, 0, 0, 0, 0 },
+};
+
 static const panel_page_t default_pages[] = {
     { "", NULL, 0, PANEL_ANY, PANEL_NEED_NONE },        /* 0: unused */
+    { "MORE", common_rows, 5, PANEL_ANY, PANEL_NEED_NONE, PANEL_VIEW_RAIL },
     { "DC CURRENT", current_rows, 5, MEAS_DCI, PANEL_NEED_AJACK, PANEL_VIEW_RAIL },
     { "AC CURRENT", current_rows, 5, MEAS_ACI, PANEL_NEED_AJACK, PANEL_VIEW_RAIL },
 };

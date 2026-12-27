@@ -230,11 +230,11 @@ static void test_another_key_closes_the_panel_and_is_handled(void)
 static void test_the_current_functions_have_a_page(void)
 {
     app_select(&app, MEAS_DCI);
-    TEST_ASSERT_EQUAL_UINT8(1, panel_page_for(&app));       /* "DC CURRENT" */
+    TEST_ASSERT_EQUAL_UINT8(2, panel_page_for(&app));       /* "DC CURRENT" */
     app_select(&app, MEAS_ACI);
-    TEST_ASSERT_EQUAL_UINT8(2, panel_page_for(&app));       /* "AC CURRENT" */
+    TEST_ASSERT_EQUAL_UINT8(3, panel_page_for(&app));       /* "AC CURRENT" */
     app_select(&app, MEAS_DCV);
-    TEST_ASSERT_EQUAL_UINT8(PANEL_NONE, panel_page_for(&app));
+    TEST_ASSERT_EQUAL_UINT8(1, panel_page_for(&app));       /* the common page */
 }
 
 static void test_f5_opens_the_panel_and_the_input_row_picks_the_jack(void)

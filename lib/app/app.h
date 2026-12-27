@@ -98,11 +98,6 @@ enum { APP_SPEED_LOW = 0, APP_SPEED_MID, APP_SPEED_HIGH, APP_SPEED_VLO, APP_SPEE
 
 typedef enum { SCREEN_MEASURE = 0, SCREEN_GRAPH, SCREEN_RECORD, SCREEN_SAVED } app_screen_t;
 typedef enum { MATH_OFF = 0, MATH_STATS, MATH_DBM } app_math_t;
-/* The F5 shortcut (forum #326): what F5 does where it has no job of its own
- * (volts, ohms, continuity, diode, capacitance; frequency, whose SHOW is on
- * the Freq key, and temperature, whose sensor is on the TEMP key: EEVblog
- * #345). Stored: append only. */
-typedef enum { F5_SPEED = 0, F5_BEEPER, F5_THEME, F5_OFF, F5_N } app_f5_t;
 
 /* Everything that ends up on screen, as text. Tests assert on this; the
  * renderer draws only from this. */
@@ -250,7 +245,6 @@ typedef struct app {
     uint32_t  baud_set;               /* last rate given to the board */
     int       theme_idx;
     uint8_t   rate;                   /* SPEED: APP_SPEED_* (0 S, 1 M, 2 F, 3 VLO, 4 ULO) */
-    app_f5_t  f5_key;                 /* preference: the F5 shortcut (0.2.0) */
     meas_tunit_t temp_unit;
     bool      db_mode;                /* MATH_DBM shows dB relative to db_ref */
     int32_t   db_ref_centi;           /* preference: dB reference, 0.01 dBm (issue #28) */
@@ -347,7 +341,6 @@ typedef struct app {
 
     /* saved readings (lib/savelist; forum #331) */
     savelist_t slist;
-    bool      save_key;               /* F5 saves on the measure screen (off at power-on) */
     int16_t   save_sel;               /* SAVED screen: the row under the cursor */
     bool      save_clear_armed;       /* CLEAR pressed once: the second press clears */
     char      save_note[24];          /* "SAVED #3" for a moment on the measure screen */

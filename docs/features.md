@@ -26,11 +26,11 @@ Key names are the front-panel labels from OWON's manual.
 | Key | Selects | Press again |
 | --- | --- | --- |
 | V | DC voltage | AC ↔ DC |
-| I | DC current | AC ↔ DC. F5 switches between the **mA** and **A** inputs |
+| I | DC current | AC ↔ DC. F5 opens **More**, where the **mA** and **A** inputs are chosen |
 | OHM | resistance | continuity, then diode, then back |
 | CAP | capacitance | |
-| FREQ | frequency | frequency ↔ period (F5 is the F5 shortcut here) |
-| TEMP | thermocouple (type K) | type K → PT100 → PT1000, shown where the range is. F5 runs your shortcut here (Utility → F5 key) |
+| FREQ | frequency | frequency ↔ period (the FREQ key; F5 opens **More**) |
+| TEMP | thermocouple (type K) | type K → PT100 → PT1000, shown where the range is. F5 opens **More** here too |
 
 ### Range
 
@@ -50,7 +50,8 @@ Key names are the front-panel labels from OWON's manual.
   instead, so probing one part after another stays fast.
 - **Current has two inputs,** the mA jack (500 µA – 500 mA) and the A jack
   (5 A, 10 A). Ranging stays on the selected one, and too much current for
-  the mA input shows overload. Move the lead and press F5. In DC and AC
+  the mA input shows overload. Move the lead and pick the other input on the
+**More** page (F5). In DC and AC
   current, **leave the V jack empty**: a voltage on it above ~2 V adds to
   the reading.
 - **UP / DOWN** choose a range by hand, which switches autoranging off.
@@ -64,16 +65,21 @@ Key names are the front-panel labels from OWON's manual.
 | F2 | auto ↔ manual range |
 | F3 | **VIEW**: number → number + mini trend → number + mini histogram → graph → histogram → number |
 | F4 | clear statistics and the graph |
-| F5 | on DC and AC current, **More**: the function's own menu, with the input (mA or A) on it. Elsewhere (volts, ohms, continuity, diode, capacitance, frequency, temperature) a shortcut you choose in Utility → **F5 key**: **Speed** by default (low → mid → high → ULO → VLO → low), labelled with its value, or the dBm reference impedance (while MATH shows dBm or dB). Elsewhere (volts, ohms, continuity, diode, capacitance, frequency, temperature) a shortcut you choose in Utility → **F5 key**: **Speed** by default (low → mid → high → ULO → VLO → low), labelled with its value. In dual display: **EXIT**. While **SAVE KEY** is on, **SAVE** in every function (Saved readings below) |
+| F5 | **More**: a menu of the softkeys, with **the reading still on screen and still updating**. On DC and AC current it is the function's own page, with the input (mA or A) on it; everywhere else the common page, with **Speed**, **Beeper**, **Theme** and the **dBm reference** on it. In dual display: **EXIT**. On the graph screen: pause |
 
 Every key press clicks, as on stock (turn the beeper off in the Utility
 menu to silence it). The colour theme is in the Utility menu.
 
 ### The function's own menu
 
-DC and AC current have a menu of their own. Press **F5** and the softkeys
+DC and AC current have a page of their own. Press **F5** and the softkeys
 become the menu while **the reading stays on screen and keeps updating**:
 **Input** on the first key, three empty keys, and **Back** on the last.
+
+Every other function gets the **common page**: **Speed**, **Beeper**,
+**Theme** and the **dBm reference** on the first four keys, and **Back** on
+the last. Each of them is a setting of the meter itself, so the page shows
+its value and the arrows change it.
 **F1** opens a small box below the reading with the two jacks - mA and A.
 Press **F1** again to cycle to the next one (the number changes as you
 watch), the up and down arrows cycle too, and the **Range** key takes the
@@ -109,9 +115,9 @@ the reference: `0.7746 V AC   REF 600 Ω` in dBm, `0.7746 V AC   REF 9.92 dBm`
 in dB. The top bar says dBm or dB.
 
 - **dBm** is the power the voltage would put into the reference impedance,
-  against 1 mW: 0.7746 V into 600 Ω is 0.00 dBm. F5 (**REF**) steps the
-  impedance through stock's 17 values (50 Ω to 8 kΩ), as Utility →
-  **dBm reference** does.
+  against 1 mW: 0.7746 V into 600 Ω is 0.00 dBm. The **dBm reference** on
+  the **More** page (F5) steps the impedance through stock's 17 values
+  (50 Ω to 8 kΩ), as Utility → **dBm reference** does.
 - **dB** is that dBm minus Utility → **dB reference** (stock's *dB Rel*):
   with the reference at 9.92 dBm, 0.7746 V into 600 Ω reads −9.92 dB.
 - **REL** (F1) in dBm or dB makes the level it is pressed at the reference:
@@ -415,20 +421,17 @@ above and doesn't change it.
 
 <img src="screens/saved.png" width="480" alt="Saved readings">
 
-**To save:** press RECORD twice to open SAVED, turn **SAVE KEY** on (F1),
-and EXIT. While SAVE KEY is on, the bottom softkey (F5) reads **SAVE** on the
-measurement screen in every function: it saves exactly what the display shows (REL, dBm/dB, the
-temperature unit, period, power's watts), clicks, and shows `SAVED #3` for
-two seconds. Its usual job (the F5 shortcut, the A jack) waits until you
-turn SAVE KEY off. SAVE KEY is off at every
-power-on.
+**To save:** press RECORD twice to open SAVED and press **F1**: it saves
+exactly what the display shows (REL, dBm/dB, the temperature unit, period,
+power's watts), clicks, and shows `SAVED #3` for two seconds. The saved
+readings are listed on that same screen.
 
 **The SAVED screen** (RECORD from the record screen; RECORD again or F5
 returns to the measurement):
 
 | Key | Does |
 | --- | --- |
-| F1 **SAVE KEY** | ON / OFF: F5 saves on the measurement screen |
+| F1 **SAVE** | saves the reading as it stands now (the number is how many are saved) |
 | F2 **DELETE LAST** | deletes the newest reading |
 | F3 **CLEAR** | press twice (the second press reads SURE?): deletes every reading |
 | F5 **EXIT** | back to the measurement |

@@ -161,7 +161,6 @@ static void prefs_defaults(app_t *a)
     a->dim_idx = 0;
     a->theme_idx = 0;
     a->rate = 0;
-    a->f5_key = F5_SPEED;               /* forum #326 */
     a->fixed_digits = true;             /* forum #327 */
     a->hires = false;                   /* issue #24 */
     a->temp_unit = MEAS_DEG_C;
@@ -175,20 +174,6 @@ static void prefs_defaults(app_t *a)
     a->wifi_on = 1;                     /* B42 */
     a->rec_cursor = -1;
     a->rec_step = 1;
-}
-
-/* F5 where it has no job of its own: the shortcut chosen in Utility -> F5 KEY.
- * Temperature too: the TEMP key steps the sensor (issue #10, forum #345).
- * Applied and saved like the same change made in the menu. */
-static void f5_shortcut(app_t *a)
-{
-    switch (a->f5_key) {
-    case F5_SPEED:  a->rate = app_speed_step(a->rate, 1, true); break;   /* ... HIGH, ULO, VLO, LOW ... */
-    case F5_BEEPER: a->beeper = !a->beeper; break;
-    case F5_THEME:  a->theme_idx = (a->theme_idx + 1) % APP_NTHEMES; break;
-    default:        return;
-    }
-    app_apply_prefs(a);
 }
 
 void app_apply_prefs(app_t *a)
@@ -344,7 +329,7 @@ static bool saved_key(app_t *a, app_key_t k)
     bool armed = a->save_clear_armed;
     a->save_clear_armed = false;
     switch (k) {
-    case KEY_F1: a->save_key = !a->save_key; return true;
+    case KEY_F1: app_save_point(a); return true;              /* save this reading */
     case KEY_F2: save_delete_last(&a->slist); break;
     case KEY_F3:
         if (!armed) { a->save_clear_armed = n > 0; return true; }
@@ -626,24 +611,10 @@ APP_COLD void app_key(app_t *a, app_key_t k)
         break;
     case KEY_F4: stats_reset(a); graph_reset(a); if (a->power) app_power_clear(a); break;
     case KEY_F5:
-        if (a->save_key && a->screen == SCREEN_MEASURE) app_save_point(a);   /* forum #331 */
-
-        else if (panel_page_for(a) != PANEL_NONE) {
-            /* The function has a menu of its own, so F5 is "More": the
-             * panel framework (docs/ui-panel-framework.md). */
-            panel_open(a, panel_page_for(a));
-        }
-        else if ((a->fn == MEAS_DCI || a->fn == MEAS_ACI) && app_jack_avail(a)) {   /* mA jack <-> A jack */
-            a->range[a->fn] = a->range[a->fn] >= READOUT_CURRENT_A_FIRST ? READOUT_CURRENT_A_FIRST - 1
-                                                                       : READOUT_CURRENT_A_FIRST;
-            app_restart(a);
-        }
-        else if (a->fn == MEAS_DCI || a->fn == MEAS_ACI) { }    /* no A jack: F5 greyed */
-        else if (a->math == MATH_DBM) {
-            a->rref_idx = (a->rref_idx + 1) % MEAS_NRREF;
-            graph_reset(a);                                    /* the dBm figures move */
-        }
-        else f5_shortcut(a);                                   /* F5 is free here */
+        /* F5 is always "More": the panel framework (docs/ui-panel-framework.md).
+         * The function's own page if it has one (the current functions: the
+         * mA/A input), else the common page. */
+        if (panel_page_for(a) != PANEL_NONE) panel_open(a, panel_page_for(a));
         break;
     case KEY_MATH:   /* off -> STATS -> dBm -> dB -> off; dBm and dB in volts only (issue #28) */
         app_math_set(a, a->math == MATH_OFF ? MATH_STATS : a->math == MATH_STATS || !a->db_mode ? MATH_DBM
@@ -1608,7 +1579,9 @@ static void saved_view(app_t *a, app_view_t *v)
 {
     if (!a->slist.io) snprintf(v->sub, sizeof v->sub, "SAVED: no storage");
     else snprintf(v->sub, sizeof v->sub, "SAVED %lu/%u", (unsigned long)save_count(&a->slist), SAVE_CAP);
-    key(v, 0, "SAVE KEY", a->save_key ? "ON" : "OFF");
+    char num[16];
+    snprintf(num, sizeof num, "%lu", (unsigned long)save_count(&a->slist));
+    key(v, 0, "SAVE", num);
     key(v, 1, "DELETE", "LAST");
     key(v, 2, "CLEAR", a->save_clear_armed ? "SURE?" : "");
     key(v, 4, "EXIT", 0);
@@ -2015,10 +1988,6 @@ void app_build_view(app_t *a)
     }
     if (a->panel_level && panel_view(a) == PANEL_VIEW_RAIL) { }
     else if (a->screen == SCREEN_GRAPH) { }
-    else if (a->save_key) {                                    /* forum #331: F5 saves */
-        snprintf(b1, sizeof b1, "%lu", (unsigned long)save_count(&a->slist));
-        key(v, 4, "SAVE", b1);
-    }
     else if (a->panel_level) {                                 /* a full page owns the keys */
         key(v, 0, "UP", 0);
         key(v, 1, "DOWN", 0);
@@ -2032,12 +2001,6 @@ void app_build_view(app_t *a)
         if (!app_jack_avail(a)) v->key_off |= 1u << 4;          /* the board has no A-jack rows */
     }
     else if (a->math == MATH_DBM) { snprintf(b1, sizeof b1, "%u", meas_dbm_rref[a->rref_idx]); key(v, 4, "REF", b1); }
-    else if (a->f5_key < F5_OFF) {                             /* the F5 shortcut */
-        static const char *const lbl[] = { "SPEED", "BEEPER", "THEME" };
-        static const menu_item_t item[] = { MI_SPEED, MI_BEEPER, MI_THEME };
-        menu_value(a, item[a->f5_key], b1, sizeof b1);
-        key(v, 4, lbl[a->f5_key], b1);
-    }
     else key(v, 4, 0, 0);
     /* Our panel has five softkeys (docs/hardware.md): the theme lives in the
      * UTILITY menu, and in dual mode the last key is EXIT. */
@@ -2141,11 +2104,11 @@ static void draw_screen(const app_t *a, fb_t *f)
             lp[i] = lab[i]; vp[i] = val[i];
         }
         if (!n) {                            /* the keys aren't labelled: say which, by the screen */
-            static const char *const off[] = { "Nothing saved yet.", "Turn SAVE KEY on (the key",
-                                               "beside it), then EXIT.", "While measuring, the key",
-                                               "beside SAVE saves a reading." };
-            m = a->save_key ? 3 : 5;
-            for (int i = 0; i < m; i++) { lp[i] = a->save_key ? off[i ? i + 2 : 0] : off[i]; vp[i] = ""; }
+            static const char *const off[] = { "Nothing saved yet.", "The SAVE key saves the",
+                                               "reading you are taking.", "It is on the saved",
+                                               "readings screen.", "" };
+            m = 5;
+            for (int i = 0; i < m; i++) { lp[i] = off[i]; vp[i] = ""; }
             sel = -1; first = 0;               /* no row highlighted */
         }
         screen_menu_ex(f, th, v->sub, lp, vp, m, sel - first, keys, UI_NKEYS, NULL);

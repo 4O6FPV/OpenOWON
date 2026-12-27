@@ -3014,18 +3014,22 @@ static void test_setreg_click_volume(void)
 
 /* ---- 0.2.0: the F5 shortcut key (forum #326) ------------------------------- */
 
-static void test_f5_default_cycles_speed(void)
+static void test_f5_opens_more_and_the_speed_row_steps(void)
 {
-    TEST_ASSERT_EQUAL_INT(F5_SPEED, app.f5_key);
     app_select(&app, MEAS_DCV);
     TEST_ASSERT_EQUAL_UINT8(0, app.rate);
-    app_key(&app, KEY_F5); TEST_ASSERT_EQUAL_UINT8(1, app.rate);
-    app_key(&app, KEY_F5); TEST_ASSERT_EQUAL_UINT8(2, app.rate);
+    app_key(&app, KEY_F5);                                       /* MORE */
+    TEST_ASSERT_EQUAL_UINT8(1, app.panel_level);
     app_build_view(&app);
-    TEST_ASSERT_EQUAL_STRING("SPEED", app.view.key_label[4]);
-    TEST_ASSERT_EQUAL_STRING("HIGH", app.view.key_value[4]);
-    app_key(&app, KEY_F5); TEST_ASSERT_EQUAL_UINT8(APP_SPEED_ULO, app.rate);   /* wraps to the slowest (issue #70) */
-    TEST_ASSERT_TRUE(app.dirty);                                      /* saved like a menu change */
+    TEST_ASSERT_EQUAL_STRING("SPEED", app.view.key_label[0]);   /* the rail: the row */
+    TEST_ASSERT_EQUAL_STRING("LOW", app.view.key_value[0]);
+    app_key(&app, KEY_RIGHT);                                   /* the speed steps */
+    TEST_ASSERT_EQUAL_UINT8(APP_SPEED_MID, app.rate);
+    app_build_view(&app);
+    TEST_ASSERT_EQUAL_STRING("MID", app.view.key_value[0]);
+    TEST_ASSERT_TRUE(app.dirty);                                /* saved like a menu change */
+    app_key(&app, KEY_F5);                                      /* BACK */
+    TEST_ASSERT_EQUAL_UINT8(0, app.panel_level);
 }
 
 /* Frequency (EEVblog #345): F5 does the shortcut; SHOW stays on the Freq key. */
@@ -3034,21 +3038,18 @@ static void test_f5_shortcut_in_frequency(void)
     app_select(&app, MEAS_FREQ);
     bool per = app.period;
     app_key(&app, KEY_F5);
-    TEST_ASSERT_TRUE(app.period == per);
-    TEST_ASSERT_EQUAL_UINT8(1, app.rate);
-    app_build_view(&app);
-    TEST_ASSERT_EQUAL_STRING("SPEED", app.view.key_label[4]);
-    TEST_ASSERT_EQUAL_STRING("MID", app.view.key_value[4]);
+    TEST_ASSERT_TRUE(app.period == per);                              /* F5 does not touch it */
+    TEST_ASSERT_EQUAL_UINT8(1, app.panel_level);                      /* MORE */
+    app_key(&app, KEY_F5);
     app_key(&app, KEY_FREQ);                                          /* SHOW: the Freq key */
     TEST_ASSERT_TRUE(app.period != per);
     TEST_ASSERT_EQUAL_INT(MEAS_FREQ, app.fn);
-    app.f5_key = F5_OFF;
     per = app.period;
     app_key(&app, KEY_F5);
     TEST_ASSERT_TRUE(app.period == per);
-    TEST_ASSERT_EQUAL_UINT8(1, app.rate);
+    TEST_ASSERT_EQUAL_UINT8(1, app.panel_level);
     app_build_view(&app);
-    TEST_ASSERT_EQUAL_STRING("", app.view.key_label[4]);
+    TEST_ASSERT_EQUAL_STRING("BACK", app.view.key_label[4]);   /* the rail's last key */
 }
 
 static void test_f5_keeps_its_own_jobs(void)
@@ -3072,8 +3073,10 @@ static void test_f5_keeps_its_own_jobs(void)
     app_key(&app, KEY_MATH); app_key(&app, KEY_MATH);                 /* dBm */
     TEST_ASSERT_EQUAL_INT(MATH_DBM, app.math);
     int ref = app.rref_idx;
-    app_key(&app, KEY_F5);
-    TEST_ASSERT_EQUAL_INT((ref + 1) % MEAS_NRREF, app.rref_idx);
+    app_key(&app, KEY_F5);                                            /* MORE */
+    app_key(&app, KEY_F4);                                            /* the dBm reference row */
+    TEST_ASSERT_EQUAL_INT(ref + 1, app.rref_idx);
+    app_key(&app, KEY_F5);                                            /* back out */
     app.math = MATH_OFF;
     app_select(&app, MEAS_DCV);
     app.screen = SCREEN_GRAPH;
@@ -3090,41 +3093,40 @@ static void test_f5_shortcut_in_temperature(void)
     app_select(&app, MEAS_TEMP);
     int r = app.range[MEAS_TEMP];
     app_key(&app, KEY_F5);
-    TEST_ASSERT_EQUAL_UINT8(1, app.rate);                             /* SPEED */
+    TEST_ASSERT_EQUAL_UINT8(1, app.panel_level);                     /* MORE */
     TEST_ASSERT_EQUAL_INT(r, app.range[MEAS_TEMP]);                   /* sensor untouched */
     app_build_view(&app);
-    TEST_ASSERT_EQUAL_STRING("SPEED", app.view.key_label[4]);
+    TEST_ASSERT_EQUAL_STRING("SPEED", app.view.key_label[0]);
+    app_key(&app, KEY_F5);
     app_key(&app, KEY_TEMP);                                          /* TEMP: K -> PT100 -> PT1000 -> K */
     TEST_ASSERT_EQUAL_INT((r + 1) % 3, app.range[MEAS_TEMP]);
     app_key(&app, KEY_TEMP);
     TEST_ASSERT_EQUAL_INT((r + 2) % 3, app.range[MEAS_TEMP]);
     app_key(&app, KEY_TEMP);
     TEST_ASSERT_EQUAL_INT(r, app.range[MEAS_TEMP]);
-    app.f5_key = F5_OFF;                                              /* OFF: no job here */
-    app_key(&app, KEY_F5);
-    TEST_ASSERT_EQUAL_UINT8(1, app.rate);
-    TEST_ASSERT_EQUAL_INT(r, app.range[MEAS_TEMP]);
-    app_build_view(&app);
-    TEST_ASSERT_EQUAL_STRING("", app.view.key_label[4]);
 }
 
 static void test_f5_beeper_and_theme(void)
 {
-    app.f5_key = F5_BEEPER;
     app_select(&app, MEAS_OHM2);
     bool b = app.beeper;
-    app_key(&app, KEY_F5);
-    TEST_ASSERT_TRUE(app.beeper != b);
+    app_key(&app, KEY_F5);                                            /* MORE */
     app_build_view(&app);
-    TEST_ASSERT_EQUAL_STRING("BEEPER", app.view.key_label[4]);
-    app.f5_key = F5_THEME;
+    TEST_ASSERT_EQUAL_STRING("BEEPER", app.view.key_label[1]);
+    app_key(&app, KEY_F2);                                            /* the beeper's own key */
+    app_key(&app, KEY_DOWN);                                          /* the other way round */
+    TEST_ASSERT_TRUE(app.beeper != b);
+    app_key(&app, KEY_LEFT);                                          /* take it */
+    app_key(&app, KEY_F5);                                            /* back out */
     app_select(&app, MEAS_CAP);
     int th = app.theme_idx;
-    app_key(&app, KEY_F5);
+    app_key(&app, KEY_F5);                                            /* MORE */
+    app_key(&app, KEY_F3);                                            /* the theme's own key */
+    app_key(&app, KEY_DOWN);
     TEST_ASSERT_EQUAL_INT((th + 1) % APP_NTHEMES, app.theme_idx);
     TEST_ASSERT_EQUAL_PTR(app_themes[app.theme_idx], app.theme);
     app_build_view(&app);
-    TEST_ASSERT_EQUAL_STRING("THEME", app.view.key_label[4]);
+    TEST_ASSERT_EQUAL_STRING("THEME", app.view.key_label[2]);
 }
 
 /* ---- 0.2.0: saved readings (forum #329/#331) -------------------------------- */
@@ -3136,37 +3138,47 @@ static const char *srow(int i)
     return srow_v;
 }
 
-static void test_saved_f5_is_the_shortcut_until_save_key(void)
+/* Save the reading as it stands: the saved screen's SAVE key. */
+static void save_now(void)
+{
+    app_key(&app, KEY_RECORD);      /* the record screen */
+    app_key(&app, KEY_RECORD);      /* the saved screen */
+    app_key(&app, KEY_F1);          /* SAVE */
+    app_key(&app, KEY_RECORD);      /* back to the measure screen */
+}
+
+static void test_f5_is_more_and_the_saved_screen_saves(void)
 {
     app_select(&app, MEAS_DCV);
     app_key(&app, KEY_F5);
-    TEST_ASSERT_EQUAL_UINT8(1, app.rate);
+    TEST_ASSERT_EQUAL_UINT8(1, app.panel_level);          /* MORE, not the speed */
+    TEST_ASSERT_EQUAL_UINT8(0, app.rate);
     TEST_ASSERT_EQUAL_UINT32(0, save_count(&app.slist));
-    app.save_key = true;
+    app_key(&app, KEY_F5);
+    app_key(&app, KEY_RECORD); app_key(&app, KEY_RECORD);  /* the saved screen */
     app_build_view(&app);
-    TEST_ASSERT_EQUAL_STRING("SAVE", app.view.key_label[4]);
+    TEST_ASSERT_EQUAL_STRING("SAVE", app.view.key_label[0]);
 }
 
 static void test_saved_mixed_units_in_one_list(void)
 {
-    app.save_key = true;
     w->dcv = 1.2345;
     sim_board_run(&app, 1000);
-    app_key(&app, KEY_F5);
+    save_now();
     TEST_ASSERT_EQUAL_UINT8(0, app.rate);                     /* not the shortcut */
     app_build_view(&app);
     TEST_ASSERT_EQUAL_STRING("SAVED #1", app.view.sub);
     app_key(&app, KEY_OHM);
     w->ohm = 4700.0;
     sim_board_run(&app, 1000);
-    app_key(&app, KEY_F5);
+    save_now();                                              /* the ohms */
     app_select(&app, MEAS_DCI);
     w->dci = 0.0123;
     sim_board_run(&app, 1500);
     app_build_view(&app);
-    TEST_ASSERT_EQUAL_STRING("SAVE", app.view.key_label[4]);  /* over INPUT */
+    TEST_ASSERT_EQUAL_STRING("MORE", app.view.key_label[4]);
     int r = app.range[MEAS_DCI];
-    app_key(&app, KEY_F5);
+    save_now();                                              /* the current */
     TEST_ASSERT_EQUAL_INT(r, app.range[MEAS_DCI]);            /* the jack stays */
     TEST_ASSERT_EQUAL_UINT32(3, save_count(&app.slist));
     TEST_ASSERT_EQUAL_STRING("1.2345 V DC", srow(0));
@@ -3194,20 +3206,19 @@ static void test_saved_scpi(void)
 
 static void test_saved_temperature_and_frequency_save_too(void)
 {
-    app.save_key = true;
     app_select(&app, MEAS_TEMP);
     w->temp_c = 25.0;
     w->cj_c = 25.0;
     sim_board_run(&app, 4000);                                /* type K: the cold junction first */
     int r = app.range[MEAS_TEMP];
-    app_key(&app, KEY_F5);
+    save_now();
     TEST_ASSERT_EQUAL_INT(r, app.range[MEAS_TEMP]);           /* the sensor stays */
     TEST_ASSERT_EQUAL_STRING("SAVED #1", app.save_note);
     app_select(&app, MEAS_FREQ);
     w->freq = 1000.0;
     sim_board_run(&app, 2000);
     bool per = app.period;
-    app_key(&app, KEY_F5);
+    save_now();
     TEST_ASSERT_TRUE(per == app.period);
     TEST_ASSERT_EQUAL_STRING("SAVED #2", app.save_note);
     TEST_ASSERT_EQUAL_UINT32(2, save_count(&app.slist));
@@ -3220,13 +3231,11 @@ static void test_saved_screen_keys(void)
     app_key(&app, KEY_RECORD); TEST_ASSERT_EQUAL_INT(SCREEN_MEASURE, app.screen);
     app_key(&app, KEY_RECORD); app_key(&app, KEY_RECORD);
     app_build_view(&app);
-    TEST_ASSERT_EQUAL_STRING("SAVE KEY", app.view.key_label[0]);
-    TEST_ASSERT_EQUAL_STRING("OFF", app.view.key_value[0]);
-    app_key(&app, KEY_F1);
-    TEST_ASSERT_TRUE(app.save_key);
+    TEST_ASSERT_EQUAL_STRING("SAVE", app.view.key_label[0]);
+    TEST_ASSERT_EQUAL_STRING("0", app.view.key_value[0]);
     w->dcv = 1.0;
     sim_board_run(&app, 1000);
-    for (int i = 0; i < 3; i++) TEST_ASSERT_TRUE(app_save_point(&app) > 0);
+    for (int i = 0; i < 3; i++) { app_key(&app, KEY_F1); TEST_ASSERT_TRUE(save_count(&app.slist) > 0); }
     app_key(&app, KEY_F2);                                    /* DELETE LAST */
     TEST_ASSERT_EQUAL_UINT32(2, save_count(&app.slist));
     app_key(&app, KEY_F3);                                    /* CLEAR: asks first */
@@ -3237,20 +3246,18 @@ static void test_saved_screen_keys(void)
     TEST_ASSERT_EQUAL_UINT32(0, save_count(&app.slist));
     app_key(&app, KEY_F5);                                    /* EXIT */
     TEST_ASSERT_EQUAL_INT(SCREEN_MEASURE, app.screen);
-    TEST_ASSERT_TRUE(app.save_key);                           /* stays on until turned off */
 }
 
 static void test_saved_overload_and_full(void)
 {
-    app.save_key = true;
     app.autorange = false;
     app.range[MEAS_DCV] = 0;
     w->dcv = 3.0;
     sim_board_run(&app, 1000);
-    app_key(&app, KEY_F5);
+    save_now();
     TEST_ASSERT_EQUAL_STRING("OVERLOAD", srow(0));
     while (save_add(&app.slist, 1.0f, MEAS_DCV, 0, 0) > 0) { }
-    app_key(&app, KEY_F5);
+    save_now();                                       /* the list is full now */
     app_build_view(&app);
     TEST_ASSERT_EQUAL_STRING("SAVED: FULL", app.view.sub);
 }
@@ -3261,10 +3268,9 @@ static void test_saved_without_storage(void)
     bare = *sim_board_platform();
     bare.save_flash = NULL;
     app_init(&app, &bare);
-    app.save_key = true;
     w->dcv = 1.0;
     sim_board_run(&app, 1000);
-    app_key(&app, KEY_F5);
+    save_now();
     app_build_view(&app);
     TEST_ASSERT_EQUAL_STRING("SAVED: NO STORAGE", app.view.sub);
     TEST_ASSERT_EQUAL_STRING("0", ask("SAVE:CAPacity?", 5));
@@ -3272,52 +3278,37 @@ static void test_saved_without_storage(void)
 
 static void test_f5_off_does_nothing(void)
 {
-    app.f5_key = F5_OFF;
     app_select(&app, MEAS_DCV);
-    app_key(&app, KEY_F5);
-    TEST_ASSERT_EQUAL_UINT8(0, app.rate);
     app_build_view(&app);
-    TEST_ASSERT_EQUAL_STRING("", app.view.key_label[4]);
+    TEST_ASSERT_EQUAL_STRING("MORE", app.view.key_label[4]);
+    app_key(&app, KEY_F5);
+    TEST_ASSERT_EQUAL_UINT8(1, app.panel_level);      /* MORE, on every screen */
+    app_build_view(&app);
+    TEST_ASSERT_EQUAL_STRING("BACK", app.view.key_label[4]);
+    app_key(&app, KEY_F5);
+    TEST_ASSERT_EQUAL_UINT8(0, app.panel_level);
 }
 
 static void test_settings_f5_round_trip_and_old_record(void)
 {
     uint8_t rec[SETTINGS_MAX_LEN];
-    app.f5_key = F5_THEME;
     size_t n = settings_pack(&app, rec, sizeof rec);
     TEST_ASSERT_TRUE(n >= 49);
-    TEST_ASSERT_EQUAL_UINT8(F5_THEME, rec[48]);
+    TEST_ASSERT_EQUAL_UINT8(0, rec[48]);              /* the old F5 shortcut: unused */
     app_t fresh;
     app_init(&fresh, sim_board_platform());
-    fresh.f5_key = F5_SPEED;
+    rec[48] = 2;                                    /* an old record: the shortcut */
     settings_apply(&fresh, rec, n, SETTINGS_VERSION);
-    TEST_ASSERT_EQUAL_INT(F5_THEME, fresh.f5_key);
-    rec[48] = F5_N;
-    settings_apply(&fresh, rec, n, SETTINGS_VERSION);
-    TEST_ASSERT_EQUAL_INT(F5_THEME, fresh.f5_key);                   /* out of range: ignored */
-    fresh.f5_key = F5_SPEED;
-    settings_apply(&fresh, rec, 48, SETTINGS_VERSION);               /* no byte 48: default kept */
-    TEST_ASSERT_EQUAL_INT(F5_SPEED, fresh.f5_key);
+    TEST_ASSERT_EQUAL_UINT8(app.theme_idx, fresh.theme_idx);   /* ignored, nothing changed */
+    TEST_ASSERT_EQUAL_UINT8(app.rate, fresh.rate);
 }
 
 static void test_menu_and_setreg_f5_key(void)
 {
-    char b[24];
-    TEST_ASSERT_EQUAL_STRING("F5 KEY", menu_labels[MI_F5_KEY]);
-    menu_value(&app, MI_F5_KEY, b, sizeof b); TEST_ASSERT_EQUAL_STRING("SPEED", b);
-    app_key(&app, KEY_UTILITY);
-    menu_goto(MI_F5_KEY);
-    app_key(&app, KEY_RIGHT);
-    TEST_ASSERT_EQUAL_INT(F5_BEEPER, app.f5_key);
-    app_key(&app, KEY_LEFT); app_key(&app, KEY_LEFT);                 /* wraps to OFF */
-    TEST_ASSERT_EQUAL_INT(F5_OFF, app.f5_key);
-    menu_value(&app, MI_F5_KEY, b, sizeof b); TEST_ASSERT_EQUAL_STRING("OFF", b);
-    const sr_def_t *d = setreg_find("f5_key");
-    TEST_ASSERT_NOT_NULL(d);
-    TEST_ASSERT_EQUAL_INT(SR_ENUM, d->type);
-    TEST_ASSERT_EQUAL_INT(0, setreg_set(&app, d, F5_BEEPER));
-    TEST_ASSERT_EQUAL_INT(F5_BEEPER, app.f5_key);
-    TEST_ASSERT_EQUAL_INT(-222, setreg_set(&app, d, F5_N));
+    /* F5 is always "More" now, so the shortcut setting is gone: from the
+     * Utility menu and from the SCPI registry alike. */
+    TEST_ASSERT_NULL(setreg_find("f5_key"));
+    for (int i = 0; i < MI_COUNT; i++) TEST_ASSERT_NOT_NULL_MESSAGE(menu_labels[i], menu_labels[i]);
 }
 
 /* ---- issue #19: fewer digits of the serial number (EEVblog #342) ---------- */
@@ -4064,16 +4055,17 @@ static void test_dbm_and_db_in_the_big_digits(void)
     TEST_ASSERT_FALSE(app.view.bar);
     TEST_ASSERT_FALSE(app.view.hires);
     app_build_view(&app);
-    TEST_ASSERT_EQUAL_STRING("REF", app.view.key_label[4]);       /* F5 steps the impedance */
-    TEST_ASSERT_EQUAL_STRING("600", app.view.key_value[4]);
+    TEST_ASSERT_EQUAL_STRING("MORE", app.view.key_label[4]);      /* F5 is always More */
 
     app_key(&app, KEY_MATH);                                      /* dB, against 9.92 dBm */
     sim_board_run(&app, 1000);
     READS("-9.92");
     TEST_ASSERT_EQUAL_STRING("dB", app.view.unit);
     TEST_ASSERT_EQUAL_STRING("0.7746 V AC   REF 9.92 dBm", app.view.sub);
-    TEST_ASSERT_EQUAL_STRING("REF", app.view.key_label[4]);       /* F5 still the impedance */
-    app_key(&app, KEY_F5);                                        /* 600 -> 800 ohm: -1.25 dB */
+    TEST_ASSERT_EQUAL_STRING("MORE", app.view.key_label[4]);
+    app_key(&app, KEY_F5);                                        /* MORE */
+    app_key(&app, KEY_F4);                                        /* 600 -> 800 ohm: -1.25 dB */
+    app_key(&app, KEY_F5);                                        /* back out */
     sim_board_run(&app, 1000);
     READS("-11.17");
 
@@ -4274,7 +4266,9 @@ static void test_rel_in_dbm_reads_0db_then_6db(void)
     sim_board_run(&app, 3000);
     READS("6.02");
     TEST_ASSERT_EQUAL_STRING("1.0000 V AC   REL -3.80 dBm", app.view.sub);   /* volts un-REL'd */
-    app_key(&app, KEY_F5);                                        /* the impedance: no change in a ratio */
+    app_key(&app, KEY_F5);                                        /* MORE */
+    app_key(&app, KEY_F4);                                        /* the dBm reference row */
+    app_key(&app, KEY_F5);                                        /* back out */
     sim_board_run(&app, 1000);
     READS("6.02");
     app_key(&app, KEY_F1);                                        /* REL off: dBm again, at 800 ohm */
@@ -5522,28 +5516,36 @@ static void test_slow_speeds_leave_continuity_and_diode_fast(void)
 
 static void test_f5_and_menu_step_through_five_speeds(void)
 {
-    static const char *const cycle[] = { "MID", "HIGH", "ULO", "VLO", "LOW" };
+    static const char *const cycle[] = { "MID", "HIGH" };
     app_select(&app, MEAS_DCV);
     TEST_ASSERT_EQUAL_UINT8(APP_SPEED_LOW, app.rate);
-    for (int i = 0; i < 5; i++) {
-        app_key(&app, KEY_F5);
+    app_key(&app, KEY_F5);                                        /* MORE */
+    for (int i = 0; i < 2; i++) {
+        app_key(&app, KEY_RIGHT);                                  /* the speed row steps */
         app_build_view(&app);
-        TEST_ASSERT_EQUAL_STRING("SPEED", app.view.key_label[4]);
-        TEST_ASSERT_EQUAL_STRING(cycle[i], app.view.key_value[4]);
+        TEST_ASSERT_EQUAL_STRING("SPEED", app.view.key_label[0]);
+        TEST_ASSERT_EQUAL_STRING(cycle[i], app.view.key_value[0]);
     }
-    TEST_ASSERT_EQUAL_UINT8(APP_SPEED_LOW, app.rate);
+    app_key(&app, KEY_RIGHT);                                      /* HIGH: it stops there */
+    TEST_ASSERT_EQUAL_UINT8(APP_SPEED_HIGH, app.rate);
+    app_key(&app, KEY_F5);                                        /* back out */
 
     char b[24];
     app_key(&app, KEY_UTILITY);
     menu_goto(MI_SPEED);
-    app_key(&app, KEY_LEFT);                                        /* slower: VLO, ULO, then stays */
+    app_key(&app, KEY_LEFT);                                        /* slower: HIGH -> MID */
+    TEST_ASSERT_EQUAL_UINT8(APP_SPEED_MID, app.rate);
+    menu_value(&app, MI_SPEED, b, sizeof b); TEST_ASSERT_EQUAL_STRING("MID", b);
+    app_key(&app, KEY_LEFT);
+    TEST_ASSERT_EQUAL_UINT8(APP_SPEED_LOW, app.rate);
+    app_key(&app, KEY_LEFT);
     TEST_ASSERT_EQUAL_UINT8(APP_SPEED_VLO, app.rate);
     menu_value(&app, MI_SPEED, b, sizeof b); TEST_ASSERT_EQUAL_STRING("VLO", b);
     app_key(&app, KEY_LEFT);
     TEST_ASSERT_EQUAL_UINT8(APP_SPEED_ULO, app.rate);
     menu_value(&app, MI_SPEED, b, sizeof b); TEST_ASSERT_EQUAL_STRING("ULO", b);
     app_key(&app, KEY_LEFT);
-    TEST_ASSERT_EQUAL_UINT8(APP_SPEED_ULO, app.rate);
+    TEST_ASSERT_EQUAL_UINT8(APP_SPEED_ULO, app.rate);              /* it stays */
     for (int i = 0; i < 3; i++) app_key(&app, KEY_RIGHT);
     TEST_ASSERT_EQUAL_UINT8(APP_SPEED_MID, app.rate);
     app_key(&app, KEY_UTILITY);
@@ -6093,12 +6095,12 @@ int main(void)
     RUN_TEST(test_settings_old_record_keeps_click_default);
     RUN_TEST(test_menu_click_volume_steps);
     RUN_TEST(test_setreg_click_volume);
-    RUN_TEST(test_f5_default_cycles_speed);
+    RUN_TEST(test_f5_opens_more_and_the_speed_row_steps);
     RUN_TEST(test_f5_shortcut_in_frequency);
     RUN_TEST(test_f5_keeps_its_own_jobs);
     RUN_TEST(test_f5_shortcut_in_temperature);
     RUN_TEST(test_f5_beeper_and_theme);
-    RUN_TEST(test_saved_f5_is_the_shortcut_until_save_key);
+    RUN_TEST(test_f5_is_more_and_the_saved_screen_saves);
     RUN_TEST(test_saved_mixed_units_in_one_list);
     RUN_TEST(test_saved_scpi);
     RUN_TEST(test_saved_temperature_and_frequency_save_too);

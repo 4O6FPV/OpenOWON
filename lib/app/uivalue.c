@@ -22,7 +22,6 @@
 /* The lists the settings share. */
 static const char *const uv_onoff[] = { "OFF", "ON" };
 static const char *const uv_gauge[] = { "AUTO", "ON", "OFF" };
-static const char *const uv_f5[] = { "SPEED", "BEEPER", "THEME", "OFF" };
 static const char *const uv_tunit[] = { "\xC2\xB0" "C", "\xC2\xB0" "F", "K" };
 static const char *const uv_digits[] = { "STOCK", "FIXED" };
 static const char *const uv_hires[] = { "OFF", "DC V" };
@@ -190,9 +189,6 @@ const uivalue_t uivalues[MI_COUNT] = {
                    .min = 0, .max = APP_NSPEED - 1, .type = UV_ENUM, .fmt = UVF_NAMES,
                    .mode = UVM_SPECIAL, .hook = UVH_SPEED, .width = 1, .ntab = APP_NSPEED,
                    .item = MI_SPEED },
-    [MI_F5_KEY] = { .name = "f5_key", .tab = uv_f5, .off = offsetof(app_t, f5_key), .press = 1,
-                    .min = 0, .max = F5_N - 1, .type = UV_ENUM, .fmt = UVF_NAMES,
-                    .mode = UVM_WRAP, .width = 4, .ntab = F5_N, .item = MI_F5_KEY },
     [MI_THRESHOLD] = { .name = "cont_threshold", .off = offsetof(app_t, cont_threshold), .press = 1,
                        .min = 1, .max = 1000, .type = UV_INT, .fmt = UVF_OHM,
                        .mode = UVM_SPECIAL, .hook = UVH_THRESHOLD, .width = 2,

@@ -197,35 +197,41 @@ with the **INPUT** row, the mA jack or the A jack.
 - F1 switches the jack, and the number changes as you watch.
 - The jack is on screen without opening anything: the range line says
   "500 mA" or "5 A".
-- A board with no A jack (the XDM1041's AC current) keeps the old F5, and
-  the page is not offered.
-- While **SAVE KEY** is on, F5 still saves; the page is not reachable then
-  (see the open questions).
+- A board with no A jack (the XDM1041's AC current) is offered the common
+  page instead.
+- **F5 is now always "More"**: every screen opens a page, and the reading
+  stays on screen behind it.
 
 <img src="screens/panel-dc-current.png" width="480" alt="The DC current rail">
 
 <img src="screens/panel-input-modal.png" width="480" alt="The input's modal, over the live reading">
 
 
-Everything else is unchanged: the Utility menu, the Buzz work, the other
-functions' F5.
+## The common page
+
+Every function gets a page of its own or the **common page**: **Speed**,
+**Beeper**, **Theme** and the **dBm reference** on the first four keys, and
+**Back** on the last. The reading stays on screen and keeps updating.
+
+Each of those rows *names a setting* (uivalue.h), so the page is data: a
+setting on it is a row of a table and no code at all. That is what makes
+the framework cheap to extend - the same alarm that cost 2,744 bytes more
+than a hand-written one, because it needed nine hooks, now needs none.
+
+The Utility menu's **F5 key** setting is gone: F5 is always More, so there
+is no shortcut to choose. **SAVE KEY** is gone with it; a reading is saved
+from the saved-readings screen (**RECORD** twice, then **F1**).
 
 ## Open questions
 
 These are the decisions the framework needs before more functions use it.
 
-1. **What happens to the F5 shortcut?** Today F5 is SPEED (by default),
-   BEEPER or THEME, chosen in Utility → F5 key. If F5 is "More" on a
-   function, the shortcut has nowhere to live. The natural answer is a
-   common page that every function's menu opens onto: SPEED, BEEPER and
-   THEME become rows of a page that is paid for once. The question is
-   whether the Utility → F5 key setting survives (as "which rows the common
-   page shows"?) or goes away.
-2. **SAVE KEY and F5 both want the key.** The framework's answer so far:
-   SAVE wins and the panel is unreachable while SAVE KEY is on. The better
-   answer is a SAVE row in the page, but a row that appears and disappears
-   with a setting needs a visibility hook (the Utility menu has one:
-   `menu_item_visible`).
+1. ~~**What happens to the F5 shortcut?**~~ **Answered:** F5 is always
+   **More**, the common page carries SPEED, BEEPER, THEME and the dBm
+   reference, and the Utility → F5 key setting is gone.
+2. ~~**SAVE KEY and F5 both want the key.**~~ **Answered:** F5 does not
+   save, so SAVE KEY is gone; a reading is saved from the saved-readings
+   screen (RECORD twice, then F1).
 3. **Rows that cannot apply.** The A jack may be missing (handled by the
    page's `need`), but a *row* that cannot apply has no home: the rail has
    `key_off` for a softkey, and the page rows have nothing. The A-jack input

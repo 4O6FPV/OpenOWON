@@ -37,7 +37,6 @@ const char *const menu_labels[MI_COUNT] = {
     [MI_BATT_GAUGE] = "BATTERY GAUGE",
     [MI_LOWBATT_OFF] = "LOW BATT OFF",
     [MI_SPEED]     = "SPEED",
-    [MI_F5_KEY]    = "F5 KEY",
     [MI_TEMP_UNIT] = "TEMP UNIT",
     [MI_RTD_LEADS] = "PT100 LEADS",
     [MI_CJ_OFFSET] = "CJ OFFSET",
