@@ -188,6 +188,19 @@ if (len >= 28 && b[27] >= 10 && b[27] <= 300) a->diode_threshold_mv = b[27] * 10
 An older, shorter record then still loads, and the new field keeps its
 default. Saving is debounced and power-safe; you don't call anything.
 
+The record lives in a **256 byte** store record (`SETTINGS_RECORD_SIZE`),
+because it now carries the **functions' own settings** - the panel's
+per-function slots, `app_t.pset[fn][slot]`, one int16 each, so a
+function's own page settings survive a power cycle. The store's records
+come in 128, 256 or 512 bytes (`lib/store`), so this is a change of the
+record size, not of the page: the settings pages are 2 KB each and hold
+eight records.
+
+**A record written by an older firmware is a 128 byte slot, so the first
+boot after this change finds no settings** and falls back to the
+defaults. The calibration, the log and the saved readings are elsewhere
+in flash and are not touched.
+
 ### 5. Put it on the screen
 
 For a preference, add a row to the Utility menu (`lib/app/menu.c`):

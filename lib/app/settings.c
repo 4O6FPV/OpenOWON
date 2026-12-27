@@ -59,11 +59,12 @@
 #pragma GCC optimize ("Os")
 #endif
 
-_Static_assert(SETTINGS_MAX_LEN <= STORE_MAX_PAYLOAD, "a settings record must fit one store record");
+_Static_assert(SETTINGS_MAX_LEN <= SETTINGS_RECORD_SIZE - STORE_HEADER_SIZE,
+               "a settings record must fit one store record");
 
 size_t settings_pack(const app_t *a, uint8_t *b, size_t cap)
 {
-    if (cap < 56) return 0;
+    if (cap < SETTINGS_MAX_LEN) return 0;
     b[0] = (uint8_t)a->fn;
     for (int f = 0; f < MEAS_NFUNC; f++) b[1 + f] = (uint8_t)a->range[f];
     b[12] = a->autorange;
@@ -110,7 +111,15 @@ size_t settings_pack(const app_t *a, uint8_t *b, size_t cap)
     b[53] = a->hires;                                   /* issue #24 */
     b[54] = (uint8_t)a->db_ref_centi;                   /* issue #28 */
     b[55] = (uint8_t)((uint16_t)a->db_ref_centi >> 8);
-    return 56;
+    /* 56..231: the functions' own settings (the panel's per-function slots),
+     * one int16 each, function by function. */
+    for (int f = 0; f < MEAS_NFUNC; f++)
+        for (int s = 0; s < PANEL_NSLOT; s++) {
+            int i = 56 + (f * PANEL_NSLOT + s) * 2;
+            b[i] = (uint8_t)a->pset[f][s];
+            b[i + 1] = (uint8_t)((uint16_t)a->pset[f][s] >> 8);
+        }
+    return 232;
 }
 
 void settings_apply(app_t *a, const uint8_t *b, size_t len, uint16_t version)
@@ -179,5 +188,12 @@ void settings_apply(app_t *a, const uint8_t *b, size_t len, uint16_t version)
     if (len >= 56) {
         int16_t ref = (int16_t)(b[54] | b[55] << 8);
         if (ref >= -APP_DB_REF_MAX_CENTI && ref <= APP_DB_REF_MAX_CENTI) a->db_ref_centi = ref;
+    }
+    if (len >= 232) {                  /* the functions' own settings */
+        for (int f = 0; f < MEAS_NFUNC; f++)
+            for (int s = 0; s < PANEL_NSLOT; s++) {
+                int i = 56 + (f * PANEL_NSLOT + s) * 2;
+                a->pset[f][s] = (int16_t)(b[i] | b[i + 1] << 8);
+            }
     }
 }

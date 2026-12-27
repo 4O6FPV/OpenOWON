@@ -2944,6 +2944,34 @@ static void test_settings_len_47_and_old_46_record_defaults_wifi_on(void)
     TEST_ASSERT_EQUAL_UINT8(0, fresh.wifi_on);
 }
 
+/* The functions' own settings - the panel's per-function slots - survive a
+ * power cycle, and each function keeps its own. */
+static void test_settings_function_slots_round_trip(void)
+{
+    uint8_t rec[SETTINGS_MAX_LEN];
+    app_t fresh;
+    app_init(&fresh, sim_board_platform());
+
+    app.pset[MEAS_DCV][0] = 3;
+    app.pset[MEAS_DCV][1] = -2;
+    app.pset[MEAS_OHM2][0] = 7;
+    size_t n = settings_pack(&app, rec, sizeof rec);
+    TEST_ASSERT_TRUE(n > 56);
+
+    fresh.pset[MEAS_DCV][0] = 0;
+    fresh.pset[MEAS_OHM2][0] = 0;
+    settings_apply(&fresh, rec, n, SETTINGS_VERSION);
+    TEST_ASSERT_EQUAL_INT16(3, fresh.pset[MEAS_DCV][0]);
+    TEST_ASSERT_EQUAL_INT16(-2, fresh.pset[MEAS_DCV][1]);
+    TEST_ASSERT_EQUAL_INT16(7, fresh.pset[MEAS_OHM2][0]);
+    TEST_ASSERT_EQUAL_INT16(0, fresh.pset[MEAS_OHM2][1]);   /* not the other one's */
+
+    /* a record from before the slots keeps its own values */
+    fresh.pset[MEAS_DCV][0] = 5;
+    settings_apply(&fresh, rec, 56, SETTINGS_VERSION);
+    TEST_ASSERT_EQUAL_INT16(5, fresh.pset[MEAS_DCV][0]);
+}
+
 /* ---- 0.2.0: CLICK VOLUME (forum #325) -------------------------------------- */
 
 static void test_settings_click_volume_round_trip(void)
@@ -6227,5 +6255,6 @@ int main(void)
     RUN_TEST(test_bar_freezes_in_hold);
     RUN_TEST(test_bar_sample_over_and_rel);
     RUN_TEST(test_bar_setting_persists_and_scpi);
+    RUN_TEST(test_settings_function_slots_round_trip);
     return UNITY_END();
 }

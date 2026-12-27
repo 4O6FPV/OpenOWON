@@ -236,11 +236,13 @@ These are the decisions the framework needs before more functions use it.
    page's `need`), but a *row* that cannot apply has no home: the rail has
    `key_off` for a softkey, and the page rows have nothing. The A-jack input
    row is the case in point.
-4. **Do the per-function settings persist?** They are in RAM now, so a
-   function's setting is forgotten at power-off. The settings record has no
-   room for eleven functions' worth (docs/settings-storage.md); a scheme
-   (only the ones that were changed are written) is needed if they are to
-   survive.
+4. ~~**Do the per-function settings persist?**~~ **Answered:** yes. The
+   framework's per-function slots (`app_t.pset[fn][slot]`) are now in the
+   settings record, one int16 each, so a function's own page settings
+   survive a power cycle. The record grew to 232 bytes and lives in a
+   256 byte store record (the store's records come in 128, 256 or 512
+   bytes). No scheme for "only the ones that were changed" was needed:
+   eleven functions of eight slots is 176 bytes, which fits.
 5. **How deep do the levels go?** The stack is three deep (a function's
    page, a sub-page, a sub-sub-page). The Buzz submenu wants two levels of
    its own (the submenu, and the modal over it). Is three enough?

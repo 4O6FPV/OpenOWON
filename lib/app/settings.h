@@ -13,7 +13,13 @@
 #include <stdint.h>
 
 #define SETTINGS_VERSION        1
-#define SETTINGS_MAX_LEN      112    /* = STORE_MAX_PAYLOAD; 56 used (issues #19, #24, #28) */
+/* The record grew for the functions' own settings (the panel's per-function
+ * slots): 232 bytes, in a 256 byte store record (the store's records are
+ * 128, 256 or 512 bytes).  The version stays 1: the length tells the layouts
+ * apart, so an older record still loads (and its missing bytes stay at
+ * their defaults). */
+#define SETTINGS_RECORD_SIZE   256
+#define SETTINGS_MAX_LEN      240    /* = the payload of a 256 byte record */
 #define SETTINGS_SAVE_DELAY_MS 3000u
 
 struct app;   /* app_t */

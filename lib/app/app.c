@@ -220,7 +220,7 @@ void app_init(app_t *a, const platform_t *p)
     if (p->store) {
         uint8_t buf[SETTINGS_MAX_LEN];
         uint16_t ver = 0;
-        store_open(&a->store, p->store, STORE_PAGE0, STORE_PAGE1);
+        store_open_sized(&a->store, p->store, STORE_PAGE0, STORE_PAGE1, SETTINGS_RECORD_SIZE);
         int n = store_load(&a->store, buf, sizeof buf, &ver);
         if (n > 0) settings_apply(a, buf, (size_t)n, ver);
     }

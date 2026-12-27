@@ -19,7 +19,7 @@ silent.
 | `main` today (2 bpp label fonts, PR #56) | 128,304 | 56,016 |
 | `feature/ui-panel-changes-only` (the panel framework) | 130,904 | 53,416 |
 | `feature/experimental-table-system` (the settings table, and F5 = More) | 130,224 | 54,096 |
-| `feature/experimental-table-system` (and our own decimal printing) | **126,064** | **58,256** |
+| `feature/experimental-table-system` (and our own decimal printing) | **125,824** | **58,496** |
 
 **The old budget note was stale.** It was written before the label fonts went
 to 2 bits per pixel, and it is the reason the panel framework looked
@@ -75,7 +75,7 @@ is what newlib (the meter's C library) and the host's C library both do.
 **Done:** `lib/fmt/fmt.c` prints fixed (`%f`), scientific (`%E`) and
 general (`%g`) numbers; every call site in `lib/app` and `lib/ui` uses it,
 and `-Wl,-u,_printf_float` is gone from the build. The image went from
-**130,224 to 126,064 bytes**: **4,160 bytes saved**, not the 7,000 the first
+**130,224 to 125,824 bytes**: **4,400 bytes saved**, not the 7,000 the first
 estimate suggested (the float helpers and the shared `printf` machinery
 stay: the integer conversions need them).
 
@@ -132,7 +132,7 @@ framework alone, and 8,080 bytes smaller than `main` before the fonts
 changed.
 
 (The cap in `scripts/flash-size.py` came down with the next saving, to
-**126,064**: the image must not grow past what it is now.)
+**125,824**: the image must not grow past what it is now.)
 
 ### The panel framework's hooks: the thing to fix before adding features
 
