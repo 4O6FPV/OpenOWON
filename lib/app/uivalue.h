@@ -1,0 +1,113 @@
+/* The settings: one description of each, read by every screen.
+ *
+ * Before this, the same forty-odd settings were written out four times: the
+ * Utility menu drew them (menu_value), the Utility menu changed them
+ * (menu_adjust), and SCPI read and wrote them (setreg_get, setreg_set) -
+ * about 3,000 bytes of switch statements, with the same knowledge repeated
+ * in four places.
+ *
+ * Now each setting is described once, in a table (uivalue.c): where its
+ * value lives, its range, how it prints, and how a press changes it. The
+ * Utility menu, the per-function menus (the panel framework) and SCPI all
+ * read that table, so a new setting is a table row and no code at all.
+ *
+ * A setting whose value needs real behaviour - the beeper's envelope, the
+ * speed's own order, the read-only texts from the board - keeps a small
+ * function. Those are the exception, and there are few of them.
+ */
+#ifndef APP_UIVALUE_H
+#define APP_UIVALUE_H
+
+#include <stdbool.h>
+#include <stddef.h>
+#include <stdint.h>
+
+#include "menu.h"
+
+struct app;
+
+/* What a setting holds. The same kinds the SCPI registry reports (B bool,
+ * E enum, I int, T read-only text, A action). */
+typedef enum { UV_BOOL = 0, UV_ENUM, UV_INT, UV_TEXT, UV_ACTION } uv_type_t;
+
+/* How a value is printed. */
+typedef enum {
+    UVF_NAMES = 0,   /* a name out of the row's list */
+    UVF_NUMS16,      /* a number out of the row's list */
+    UVF_NUMS32,      /* a number out of the row's list */
+    UVF_PCT,         /* a percentage */
+    UVF_PCTOFF,      /* a percentage, or OFF at zero */
+    UVF_PCTSIGN,     /* a signed percentage, or OFF at zero */
+    UVF_MS,          /* milliseconds */
+    UVF_HZ,          /* hertz */
+    UVF_OHM,         /* ohms */
+    UVF_OHM16,       /* ohms, out of the row's list */
+    UVF_DEC1_V,      /* tenths of a volt */
+    UVF_DEC1_C,      /* tenths of a degree, signed */
+    UVF_DEC2_OHM,    /* milliohms */
+    UVF_DEC2_DBM,    /* hundredths of a dBm */
+    UVF_THEME,       /* the theme's name */
+    UVF_MIN16,       /* seconds out of the row's list, in minutes */
+    UVF_MIN8,        /* minutes out of the row's list */
+    UVF_CONST,       /* the row's own fixed text */
+    UVF_SPECIAL      /* the row's own function */
+} uv_fmt_t;
+
+/* How a press changes the value. */
+typedef enum {
+    UVM_NONE = 0,    /* read-only */
+    UVM_CLAMP,       /* plus the step, clamped to the range */
+    UVM_WRAP,        /* plus the step, round about */
+    UVM_TOGGLE,      /* off, then on */
+    UVM_SPECIAL      /* the row's own function */
+} uv_mode_t;
+
+/* A row's own bits. */
+enum {
+    UVF_SND    = 1 << 0,  /* the value lives in the sound settings */
+    UVF_SNAP   = 1 << 1,  /* the value snaps to a multiple of the step */
+    UVF_CUSTOM = 1 << 2,  /* a change makes the beeper's style CUSTOM */
+    UVF_STYLE  = 1 << 3,  /* a change loads a beeper style */
+    UVF_MIN10  = 1 << 4,  /* the value is off, or 10 and up */
+    UVF_SOUND  = 1 << 5   /* a change previews the sound */
+};
+
+/* One setting. */
+typedef struct {
+    const char *name;           /* the SCPI name, or NULL if it is not in the registry */
+    const void *tab;            /* the names, the values or the ladder */
+    void (*text)(const struct app *a, char *out, size_t cap);
+    int (*adjust)(struct app *a, int dir, int aux);   /* true when the value changed */
+    uint16_t off;               /* where the value lives: an offset into app_t */
+    uint16_t press;             /* the step a press takes */
+    int16_t min, max;           /* the range */
+    int16_t step;               /* the step SCPI reports */
+    uint8_t type;               /* uv_type_t */
+    uint8_t fmt;                /* uv_fmt_t */
+    uint8_t mode;               /* uv_mode_t */
+    uint8_t flags;              /* UVF_* */
+    uint8_t width;              /* the value's width: 1, 2 or 4 bytes */
+    uint8_t sgn;                /* the value is signed */
+    uint8_t ntab;               /* the list's length */
+    uint8_t aux;                /* the row's own argument */
+    uint8_t item;               /* the menu item this row is */
+} uivalue_t;
+
+/* The settings, in the Utility menu's order (indexed by menu_item_t). */
+extern const uivalue_t uivalues[MI_COUNT];
+
+/* The value as a number, for SCPI. */
+int uivalue_get(const struct app *a, int item);
+/* The value's text, as the Utility menu shows it. */
+void uivalue_text(const struct app *a, int item, char *out, size_t cap);
+/* The text of one value of a row, for the choices list. */
+void uivalue_text_of(const struct app *a, int item, int value, char *out, size_t cap);
+/* Change the value by one press, as the Utility menu does. */
+void uivalue_adjust(struct app *a, int item, int dir);
+/* Set the value from a number, as SCPI does. 0, or -222 (out of range),
+ * -221 (read-only). */
+int uivalue_set(struct app *a, int item, int v);
+/* The choices, for SCPI's options. */
+size_t uivalue_options(const struct app *a, int item, char *out, size_t cap);
+
+#endif

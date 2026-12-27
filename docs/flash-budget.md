@@ -1,0 +1,164 @@
+# The image's size: what is used, what is free, and what to do about it
+
+The meter's application region is **184,320 bytes** — 18 of OWON's 10,240-byte
+bootloader packs, `0x08002800`–`0x0802F7FF` (`linker/app.ld`). A 19th pack
+would reach the data log at `0x08030000`, so the region is a hard limit. The
+stock records at `0x0803D800`+ are never erased, so they are not candidates
+either.
+
+`make size` measures the `xdm1241-ui` image and prints what is used, what is
+free, and where the bytes went. `make flash-budget` fails if the image grew
+past the cap in `scripts/flash-size.py`, so growth is visible rather than
+silent.
+
+## Where we are
+
+| build | text+data | free in the region |
+| --- | --- | --- |
+| `main` (0.2.5, 4 bpp label fonts) | 175,108 | 9,212 |
+| `main` today (2 bpp label fonts, PR #56) | 128,304 | 56,016 |
+| `feature/ui-panel-changes-only` (the panel framework) | 130,904 | 53,416 |
+| `feature/experimental-table-system` (the settings table) | 130,776 | 53,544 |
+
+**The old budget note was stale.** It was written before the label fonts went
+to 2 bits per pixel, and it is the reason the panel framework looked
+unaffordable. It is affordable: **56 KB free**, not 9 KB.
+
+The panel framework costs **2,600 bytes** — 1,078 bytes of panel symbols and
+the rest the wiring in `app.c` and the two page tables. That is the price of
+the engine, paid once.
+
+## Where the bytes are
+
+From `make size` on `feature/ui-panel-changes-only` (130,904 bytes):
+
+| area | bytes | what it is |
+| --- | --- | --- |
+| fonts | 22,742 | the reading font (RLE) and the four label fonts |
+| libc / libgcc | 20,296 | the C library, the float maths, `printf` |
+| app | 18,291 | `lib/app`: the pipeline, the keys, the views |
+| other | 37,149 | the HAL, the acquisition, the store, the log |
+| ui-draw | 7,012 | `lib/ui`: the screens and the fonts' drawing |
+| measure | 5,086 | `lib/measure`: the arithmetic |
+| menu | 3,228 | the Utility menu and the SCPI settings |
+| hal | 12,922 | `lib/hal`: the GD32 |
+| scpi | 1,488 | the SCPI parser |
+| panel | 1,078 | the panel framework |
+
+The biggest single symbols:
+
+| bytes | symbol |
+| --- | --- |
+| 8,413 | `lf_unit_bits` (the unit font) |
+| 6,234 | `app_build_view` (the screen's text) |
+| 3,748 | `main` |
+| 3,066 | `stock_font4_rle` (the reading font) |
+| 3,015 | `lf_label_bits` |
+| 3,004 | `_dtoa_r` (the C library's double-to-text) |
+| 2,837 | `lf_large_bits` |
+| 2,640 | `sample` |
+| 2,520 | `app_key` |
+
+## The levers, and what each is worth
+
+### The C library's float printing: about 7,000 bytes
+
+`_dtoa_r` (3,004), `mprec` (1,076), the float `vfprintf` path and the weak
+`_printf_float` (1,136) exist for **28 call sites** that use `%f` or `%g`.
+The readings are already known to a fixed number of decimals, so our own
+fixed-point formatter can print them. Linking the float printing out is worth
+**about 7,000 bytes** — the largest single win available.
+
+It has to be **byte-identical**: a host test formats hundreds of values with
+both the old code and the new one and compares the strings, including the
+awkward ones (rounding ties, `0.000109`, the extremes of every range).
+
+### The same setting written out four times: about 2,970 bytes
+
+`menu_value` (1,280), `menu_adjust` (1,288), `setreg_get` (266) and
+`setreg_set` all switch over the same 42 settings. `setreg.c` already carries
+a table of every setting with its range and step, and then ignores it.
+
+Describing each setting **once**, in a table, and letting the Utility menu,
+the per-function menus and SCPI all read it, turns a new setting from four
+switch cases into one table row.
+
+**Done, on `feature/experimental-table-system`:** `lib/app/uivalue.c` holds
+the table; `menu.c` and `setreg.c` read it. The four switches and the two
+parallel tables are gone.
+
+The measured saving is **128 bytes** (130,904 → 130,776), not the 1,500 the
+first estimate suggested. The reason is in the numbers:
+
+| | bytes |
+| --- | --- |
+| `menu_value` + `menu_adjust` + `setreg_get` + `setreg_set` (the old switches) | ~3,300 |
+| `defs[]` + `menu_labels[]` (the old tables) | ~1,160 |
+| `uivalues[]` (the new table, 42 rows of 36 bytes) | 1,512 |
+| the new engine (`uivalue_text_of`, `_adjust`, `_set`, `_options`) | ~1,200 |
+| the hooks that moved out of the switches into their own functions | ~1,200 |
+
+The old switches carried their own special cases; those became separate
+functions, and they cost about what they cost before. The table is bigger
+than the two tables it replaces, because it holds more per row (where the
+value lives, how it prints, how a press changes it).
+
+So this change buys **extensibility**, not flash: a new setting is one table
+row of data and **no code at all**, where it used to be a case in four
+switches. The cap in `scripts/flash-size.py` came down by the 128 bytes
+saved, in the same commit.
+
+### The panel framework's hooks: the thing to fix before adding features
+
+The panel framework's own note says a new menu is "about 35 bytes a row" —
+but that is only true when the row is plain data. A row that is the meter's
+own state (the input jack, the speed, the theme) becomes a **hook**: a case
+in a switch, in three places.
+
+The same alarm, built twice, shows the cost:
+
+| the same alarm, built two ways | image size |
+| --- | --- |
+| written by hand (`feature/buzz-per-function-threshold`) | 134,924 |
+| built on the panel framework (`feature/buzz-panel-framework`) | 137,668 |
+
+**The framework version is 2,744 bytes bigger.** The hand-written version had
+one modal and three helpers; the framework version spread the job across the
+engine plus nine separate hook cases.
+
+So the framework is not a saving on its own — it is a saving from the
+*second* feature onwards. To make it pay from the first, rows must be able to
+name a setting directly, so only the values that genuinely change the
+hardware (the mA/A input) need a hook.
+
+### `app_build_view`: 6,234 bytes, the biggest function
+
+One straight line of text building for every screen. Making it table-driven is
+a separate piece of work, with its own measurement. Not yet started.
+
+### The fonts: 22,742 bytes
+
+Already at 2 bits per pixel (PR #56, 15.7 KB smaller). The next step would be
+packing them further (Bob's `submit/space-d`: run-length coded, the same
+pixels), which is worth a few KB more.
+
+## The rule
+
+**Nothing may grow the image without the cap being raised in the same
+commit**, with the reason in the message. `make flash-budget` is the gate,
+and it runs in CI.
+
+When a change does not need the space, the cap comes down. The panel
+framework's own history is the example: it cost 2,600 bytes and was worth it
+only because it was going to carry a dozen menus.
+
+## The numbers on the other branches
+
+| branch | image | what it shows |
+| --- | --- | --- |
+| `main` | 128,304 | today |
+| `feature/ui-panel-changes-only` | 130,904 | the panel framework (+2,600) |
+| `feature/experimental-table-system` | 130,776 | the settings table (-128 on top of that) |
+| `feature/buzz-per-function-threshold` | 134,924 | the alarm, hand-written |
+| `feature/buzz-panel-framework` | 137,668 | the same alarm on the framework |
+| `main` without the float printing | 121,244 | the float-print win, measured |

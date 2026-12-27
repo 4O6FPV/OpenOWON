@@ -9,6 +9,10 @@
  * for ints (0.1 V, 0.1 C, mOhm, Hz, ms, %, 0.01 dBm). Texts are menu_value's.
  * Utility rows that edit another row's setting (dB REFERENCE's FINE) have
  * no entry of their own.
+ *
+ * The settings themselves are described once, in uivalue.c; this is only the
+ * SCPI registry's names and their order (the order is part of the wire
+ * format, so it is fixed).
  */
 #ifndef APP_SETREG_H
 #define APP_SETREG_H
@@ -16,15 +20,18 @@
 #include <stddef.h>
 
 #include "menu.h"
+#include "uivalue.h"
 
-typedef enum { SR_BOOL, SR_ENUM, SR_INT, SR_TEXT, SR_ACTION } sr_type_t;
+typedef uv_type_t sr_type_t;
 
-typedef struct {
-    const char *name;
-    menu_item_t item;
-    sr_type_t   type;
-    int         min, max, step;
-} sr_def_t;
+#define SR_BOOL   UV_BOOL
+#define SR_ENUM   UV_ENUM
+#define SR_INT    UV_INT
+#define SR_TEXT   UV_TEXT
+#define SR_ACTION UV_ACTION
+
+/* A row of the table: the same struct the Utility menu reads. */
+typedef uivalue_t sr_def_t;
 
 struct app;
 
