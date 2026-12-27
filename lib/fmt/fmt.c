@@ -389,8 +389,9 @@ static int put_exponent(char *out, int exp10, char c)
     return p;
 }
 
-/* infinity or not a number: "inf", "-inf", "nan", "-nan" */
-static int put_special(char *out, size_t cap, double v, int width)
+/* Infinity or not a number: "inf", "-inf", "nan", "-nan".  The C library
+ * prints them in lower case for "%f" and "%g" and in upper case for "%E". */
+static int put_special(char *out, size_t cap, double v, int width, char c)
 {
     dbits b;
     char res[8];
@@ -398,7 +399,8 @@ static int put_special(char *out, size_t cap, double v, int width)
     const char *w;
 
     b.d = v;
-    w = (b.u & 0x000fffffffffffffULL) ? "nan" : "inf";
+    w = (b.u & 0x000fffffffffffffULL) ? (c == 'E' ? "NAN" : "nan")
+                                      : (c == 'E' ? "INF" : "inf");
     if (b.u >> 63) res[len++] = '-';
     res[len++] = w[0];
     res[len++] = w[1];
@@ -418,17 +420,18 @@ int fmt_fixed(char *out, size_t cap, double v, int dec, int width)
     if (dec > 12) dec = 12;
 
     b.d = v;
-    if (((b.u >> 52) & 0x7ff) == 0x7ff) return put_special(out, cap, v, width);
+    if (((b.u >> 52) & 0x7ff) == 0x7ff) return put_special(out, cap, v, width, 'f');
 
     stream_init(&s, v);
     nint = s.nint;
-    if (s.out) {                     /* out of range: the meter has no such value */
-        nint = 1;
-        buf[n++] = '0';
-        for (i = 0; i < dec; i++) buf[n++] = '0';
-        res[0] = s.neg ? '-' : '0';
-        if (s.neg) res[1] = '0';
-        p = s.neg ? 2 : 1;
+    if (s.out) {
+        /* Out of range: the value is below 2e-22 (its digits do not fit the
+           arithmetic) or above 1.7e38 (its integer part does not).  The
+           meter has no such value; the fixed form of a value below 2e-22
+           is zero at any number of decimals we print, and the fixed form of
+           one above 1.7e38 is not a number we can hold. */
+        if (s.neg) res[p++] = '-';
+        res[p++] = '0';
         if (dec > 0) {
             res[p++] = '.';
             for (i = 0; i < dec; i++) res[p++] = '0';
@@ -500,7 +503,7 @@ int fmt_sci(char *out, size_t cap, double v, int dec, int width)
     if (dec > 12) dec = 12;
 
     b.d = v;
-    if (((b.u >> 52) & 0x7ff) == 0x7ff) return put_special(out, cap, v, width);
+    if (((b.u >> 52) & 0x7ff) == 0x7ff) return put_special(out, cap, v, width, 'E');
 
     n = sig_digits(v, dec + 1, sig, &exp10);
     if (b.u >> 63) res[p++] = '-';
@@ -540,7 +543,7 @@ int fmt_g(char *out, size_t cap, double v, int prec, int alt, int width)
     if (prec > 40) prec = 40;
 
     b.d = v;
-    if (((b.u >> 52) & 0x7ff) == 0x7ff) return put_special(out, cap, v, width);
+    if (((b.u >> 52) & 0x7ff) == 0x7ff) return put_special(out, cap, v, width, 'g');
 
     n = sig_digits(v, prec, sig, &exp10);
     sci = (exp10 <= -5 || exp10 >= prec);

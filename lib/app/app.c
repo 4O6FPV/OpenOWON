@@ -216,13 +216,28 @@ void app_init(app_t *a, const platform_t *p)
     prefs_defaults(a);
     a->fn = MEAS_DCV;
 
-    /* Power-on settings, if this board persists them. */
+    /* Power-on settings, if this board persists them.
+     *
+     * The record grew to 232 bytes and lives in a 256 byte store slot.  A
+     * record written by an older firmware is a 128 byte slot, so it is read
+     * with the old layout and carried over: the old slots are read first
+     * (the newest of them), and the new ones only when they are a full
+     * record.  Reading the old layout first matters - the new store's scan
+     * can still see an old record that sits on a 256 byte boundary, and
+     * that one is not the newest. */
     if (p->store) {
         uint8_t buf[SETTINGS_MAX_LEN];
         uint16_t ver = 0;
+        int n = 0;
+        store_t old;
+        if (store_open(&old, p->store, STORE_PAGE0, STORE_PAGE1)) {
+            int m = store_load(&old, buf, sizeof buf, &ver);
+            if (m > 0) { settings_apply(a, buf, (size_t)m, ver); n = m; }
+        }
         store_open_sized(&a->store, p->store, STORE_PAGE0, STORE_PAGE1, SETTINGS_RECORD_SIZE);
-        int n = store_load(&a->store, buf, sizeof buf, &ver);
-        if (n > 0) settings_apply(a, buf, (size_t)n, ver);
+        int k = store_load(&a->store, buf, sizeof buf, &ver);
+        if (k >= SETTINGS_FULL_LEN) settings_apply(a, buf, (size_t)k, ver);
+        else if (n == 0 && k > 0) settings_apply(a, buf, (size_t)k, ver);
     }
     if (!app_fn_avail(a, a->fn)) a->fn = MEAS_DCV;   /* saved on a board that had it */
     a->saved_len = settings_pack(a, a->saved, sizeof a->saved);
@@ -1426,16 +1441,18 @@ void app_step(app_t *a)
 static void fmt_si(char *out, size_t cap, double v)
 {
     static const char *pfx[] = { "n", "u", "m", "", "k", "M" };
+    if (cap == 0) return;
     double av = fabs(v);
     int i = av == 0 ? 3 : av < 1e-6 ? 0 : av < 1e-3 ? 1 : av < 1 ? 2 : av < 1e3 ? 3 : av < 1e6 ? 4 : 5;
     static const double mul[] = { 1e9, 1e6, 1e3, 1, 1e-3, 1e-6 };
-    char num[16], tmp[24];
+    char num[20];
+    if (cap < 2) { if (cap) out[0] = 0; return; }
     fmt_g(num, sizeof num, v * mul[i], 6, 1, -1);      /* 5.5 digits, the zeros kept */
-    snprintf(tmp, sizeof tmp, "%s%s", num, pfx[i]);
-    size_t k = strlen(tmp);
-    if (k >= cap) k = cap - 1;
-    memcpy(out, tmp, k);
-    out[k] = 0;
+    size_t k = strlen(num);
+    if (k + 2 > cap) k = cap - 2;
+    memcpy(out, num, k);
+    out[k] = pfx[i][0];              /* the prefix is one letter or none */
+    out[k + 1] = 0;
 }
 
 /* B21: five significant digits with an m / k prefix on `base`: "451.20" "mW". */
@@ -2023,8 +2040,12 @@ void app_build_view(app_t *a)
     else key(v, 4, 0, 0);
     /* Our panel has five softkeys (docs/hardware.md): the theme lives in the
      * UTILITY menu, and in dual mode the last key is EXIT. */
-    if (a->dual && a->screen == SCREEN_MEASURE) key(v, 4, "EXIT", a->power ? "POWER" : "DUAL");
-    if (a->power && a->screen == SCREEN_MEASURE) key(v, 3, "CLEAR", "Wh");
+    /* while a page is open it owns the softkeys, so the screen's own
+     * labels do not fight it */
+    if (!a->panel_level && a->dual && a->screen == SCREEN_MEASURE)
+        key(v, 4, "EXIT", a->power ? "POWER" : "DUAL");
+    if (!a->panel_level && a->power && a->screen == SCREEN_MEASURE)
+        key(v, 3, "CLEAR", "Wh");
     if (a->save_note[0] && a->screen == SCREEN_MEASURE) {      /* "SAVED #3", for a moment */
         if ((int32_t)(a->p->millis() - a->save_note_until) < 0)
             snprintf(v->sub, sizeof v->sub, "%s", a->save_note);

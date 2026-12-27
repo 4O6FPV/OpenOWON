@@ -19,7 +19,8 @@ silent.
 | `main` today (2 bpp label fonts, PR #56) | 128,304 | 56,016 |
 | `feature/ui-panel-changes-only` (the panel framework) | 130,904 | 53,416 |
 | `feature/experimental-table-system` (the settings table, and F5 = More) | 130,224 | 54,096 |
-| `feature/experimental-table-system` (and our own decimal printing) | **125,824** | **58,496** |
+| `feature/experimental-table-system` (and our own decimal printing) | 125,824 | 58,496 |
+| `feature/experimental-table-system` (and no libm `log10`) | **124,768** | **59,552** |
 
 **The old budget note was stale.** It was written before the label fonts went
 to 2 bits per pixel, and it is the reason the panel framework looked

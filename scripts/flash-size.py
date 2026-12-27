@@ -31,7 +31,7 @@ REGION_BYTES = 18 * 10240
 # grows the image has to raise it here, in the same commit, with a reason in
 # the message. That is the point: growth is visible, not silent.
 # (docs/flash-budget.md has the history and the per-area breakdown.)
-CAP_BYTES = 125824
+CAP_BYTES = 124768
 
 DEFAULT_ELF = ".pio/build/xdm1241-ui/firmware.elf"
 

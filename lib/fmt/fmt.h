@@ -19,8 +19,19 @@
    do.  The test in test/test_fmt compares this against snprintf() over
    thousands of values, ties included.
 
-   Values below 3e-23 (a double with more than 127 bits of denominator)
-   print as zero: the meter has no such value. */
+   Two limits, both outside anything the meter prints:
+
+   - The fixed form of a value of 1.7e38 or more is out of range (the
+     integer part's digits do not fit the arithmetic) and prints as zero.
+     The scientific form of such a value is right.
+   - A value below 2e-22 is scaled into [1,10) in floating point, which is
+     right to about 13 places: the digits past the 13th can differ from the
+     C library's in the last one or two.  Every format here prints at most
+     12 decimals or 8 significant digits, so they agree.
+
+   Infinity and not a number print as "inf", "-inf", "nan" and "-nan"
+   (upper case for the scientific form, as the C library does), and a NaN
+   keeps its sign, as newlib does. */
 
 #ifndef FMT_H
 #define FMT_H

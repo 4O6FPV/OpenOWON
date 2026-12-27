@@ -135,7 +135,10 @@ uint8_t panel_page_for(const app_t *a)
     uint8_t any = PANEL_NONE;
     for (uint8_t i = 1; i < panel_npages; i++) {
         const panel_page_t *pg = &panel_pages[i];
-        if (pg->owner == fn) return page_available(a, pg) ? i : PANEL_NONE;
+        if (pg->owner == fn) {
+            if (page_available(a, pg)) return i;
+            break;              /* not offered: the common page, or none */
+        }
         if (pg->owner == PANEL_ANY && any == PANEL_NONE) any = i;
     }
     return any;                        /* the common page, or none */
@@ -160,7 +163,15 @@ static int16_t row_value(const app_t *a, const panel_row_t *row)
 {
     if (row->kind == PANEL_HOOK) return panel_hook_value(a, row->slot);
     if (row->kind == PANEL_SETTING) return (int16_t)uivalue_get(a, row->slot);
-    return row->slot < PANEL_NSLOT ? a->pset[a->fn][row->slot] : 0;
+    if (row->slot >= PANEL_NSLOT) return 0;
+    int16_t v = a->pset[a->fn][row->slot];
+    /* a slot's value is a number the row gave a range for: a record from
+     * the flash can hold anything, so it is clamped here */
+    if (row->kind == PANEL_NUM) {
+        if (v < row->min) v = row->min;
+        if (v > row->max) v = row->max;
+    }
+    return v;
 }
 
 static void row_set(app_t *a, const panel_row_t *row, int16_t v)
@@ -463,8 +474,16 @@ bool panel_key(struct app *a, app_key_t k)
             return true;
         }
         case KEY_UP: case KEY_DOWN:
-            /* The softkeys are the way into a rail: the arrows do nothing
-             * here, so a row is only ever chosen by its own key. */
+            /* The arrows are the cursor: they move along the softkeys, so
+             * the row that LEFT and RIGHT change can be chosen. */
+            {
+                int n = pg->nrows;
+                int sel = a->panel_sel + (k == KEY_DOWN ? 1 : -1);
+                while (sel < 0) sel += n;
+                while (sel >= n) sel -= n;
+                a->panel_sel = (uint8_t)sel;
+                a->dirty = true;
+            }
             return true;
         case KEY_RIGHT: case KEY_LEFT: {
             const panel_row_t *row = current_row(a);

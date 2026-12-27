@@ -457,11 +457,40 @@ const uint16_t meas_dbm_rref[MEAS_NRREF] = {
     50, 75, 93, 110, 124, 125, 135, 150, 250, 300, 500, 600, 800, 900, 1000, 1200, 8000
 };
 
+/* log10 without libm: the binary exponent, then the series
+ *
+ *   ln(m) = 2 * (t + t^3/3 + t^5/5 + ...),   t = (m-1)/(m+1)
+ *
+ * with m in [1,2), so |t| <= 1/3 and the series is short.  Six terms are
+ * enough: the error is under 2e-8 in log10, which is 2e-7 dB - the dB
+ * reading is shown to 0.01 dB, so this is far below what it can show.
+ *
+ * The C library's log10 pulls 2.5 KB of libm into the image (its log, its
+ * exp and the tables), for one call (docs/flash-budget.md). */
+static double fast_log10(double x)
+{
+    union { double d; uint64_t u; } b;
+    int e;
+    double m, t, t2, s;
+
+    b.d = x;
+    e = (int)((b.u >> 52) & 0x7ff) - 1023;         /* the exponent */
+    b.u = (b.u & 0x000fffffffffffffULL) | (1ULL << 52) | (1023ULL << 52);
+    m = b.d;                                      /* 1 <= m < 2 */
+    t = (m - 1.0) / (m + 1.0);
+    t2 = t * t;
+    s = t * (2.0 + t2 * (0.666666666666666667 + t2 * (0.4 + t2 *
+        (0.285714285714285714 + t2 * (0.222222222222222222 + t2 *
+        (0.181818181818181818 + t2 * 0.153846153846153846))))));
+    /* log10(x) = (e + ln(m)/ln 2) * log10(2) */
+    return ((double)e + s * 1.44269504088896340736) * 0.30102999566398119521;
+}
+
 double meas_dbm(double v, double rref)
 {
     double p = v * v / rref * 1000.0;
     if (p == 0.0 || !isnormal(p)) p = 1e-9;
-    return 10.0 * log10(p);
+    return 10.0 * fast_log10(p);
 }
 
 double meas_db(double v, double rref, int32_t ref_centi_dbm)

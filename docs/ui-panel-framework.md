@@ -186,6 +186,36 @@ bytes of tables, not ten bespoke screens.
 The engine is not free, and it should not have to be: it replaces the Buzz
 submenu and its two modals, which are written by hand.
 
+## Where the plan stands
+
+The plan (the session's, with the seven stages) is through everything the
+framework needs, and one step short of the feature that tests it:
+
+| stage | what | where it is |
+| --- | --- | --- |
+| 1 | the flash guard | `scripts/flash-size.py`, `docs/flash-budget.md` |
+| 2 | one table of settings | `lib/app/uivalue.[ch]`; `menu.c` and `setreg.c` read it |
+| 3 | the page engine, and a row that names a setting | `lib/app/panel.[ch]`, `PANEL_SETTING` |
+| 4 | F5 is always More | the common page |
+| 5 | the functions' own settings survive a power cycle | the settings record carries `app_t.pset` |
+| 6 | our own decimal printing | `lib/fmt/`, 4,400 bytes |
+| 7 | the threshold alarm on the engine | **not here** - see below |
+
+**Stage 7 is the Buzz alarm**, and it is not ported in this branch: it is a
+feature that is in flight on other branches (`feature/buzz-*`, a dozen of
+them), and the newest version of it is hand-written inside `app.c` and
+`panel.c`. Porting it is a rewrite, not a merge, and it would duplicate
+work in flight. What it needs is here: the alarm's threshold is a setting
+in the table, its rows are rows on a page, and its per-function value is
+in `app_t.pset` - which now survives a power cycle.
+
+The measurement the plan asked for is the reason to do it: the same alarm
+built by hand was 134,924 bytes; built on the engine it was 137,668 (the
+hooks cost more than the rows). With a row that names a setting, and with
+the framework's own costs now paid for, the alarm should land at or below
+the hand-written version. The flash budget is the check
+(`docs/flash-budget.md`): the image is 125,824 bytes and must not grow.
+
 ## What ships in this branch
 
 One real consumer: the **DC and AC current** functions get a **rail** page

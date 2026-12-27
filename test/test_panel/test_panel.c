@@ -276,15 +276,16 @@ static void test_the_rail_keeps_the_measurement_on_screen(void)
     TEST_ASSERT_TRUE(app.view.reading[0] != 0);           /* the reading is still there */
 }
 
-/* In a rail the softkeys are the way in: the arrows do nothing, so a row is
- * only ever chosen by its own key. */
-static void test_the_arrows_do_nothing_in_a_rail(void)
+/* In a rail the softkeys are the rows, and the arrows are the cursor: they
+ * move along the softkeys, so the row that LEFT and RIGHT change can be
+ * chosen. */
+static void test_the_arrows_move_the_cursor_in_a_rail(void)
 {
     app_select(&app, MEAS_DCI);
     app_key(&app, KEY_F5);
     TEST_ASSERT_EQUAL_INT(0, panel_rail_cursor(&app));
     app_key(&app, KEY_DOWN);
-    TEST_ASSERT_EQUAL_INT(0, panel_rail_cursor(&app));
+    TEST_ASSERT_EQUAL_INT(1, panel_rail_cursor(&app));
     app_key(&app, KEY_UP);
     TEST_ASSERT_EQUAL_INT(0, panel_rail_cursor(&app));
     TEST_ASSERT_EQUAL_UINT8(1, app.panel_level);   /* and the rail is still open */
@@ -376,7 +377,7 @@ int main(void)
     RUN_TEST(test_f5_opens_the_panel_and_the_input_row_picks_the_jack);
     RUN_TEST(test_the_rail_puts_the_rows_in_the_softkeys);
     RUN_TEST(test_the_rail_keeps_the_measurement_on_screen);
-    RUN_TEST(test_the_arrows_do_nothing_in_a_rail);
+    RUN_TEST(test_the_arrows_move_the_cursor_in_a_rail);
     RUN_TEST(test_the_owner_key_cycles_and_the_arrows_wrap);
     RUN_TEST(test_the_range_key_takes_the_choice_and_closes);
     RUN_TEST(test_a_setting_row_shows_and_changes_the_setting);

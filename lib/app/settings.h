@@ -20,6 +20,7 @@
  * their defaults). */
 #define SETTINGS_RECORD_SIZE   256
 #define SETTINGS_MAX_LEN      240    /* = the payload of a 256 byte record */
+#define SETTINGS_FULL_LEN     232    /* what settings_pack writes: 56 + the slots */
 #define SETTINGS_SAVE_DELAY_MS 3000u
 
 struct app;   /* app_t */

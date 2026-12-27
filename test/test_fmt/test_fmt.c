@@ -113,6 +113,36 @@ static void test_the_awkward_ones(void)
     check_all(0.0000015);
 }
 
+/* infinity and not a number: the C library prints them in lower case for
+ * "%f" and "%g", and in upper case for "%E" */
+static void test_infinity_and_nan(void)
+{
+    double inf = 1e308 * 10.0;
+    uint64_t bits = 0x7ff8000000000000ULL;    /* a quiet NaN, and one with the sign */
+    double nan, nnan;
+
+    memcpy(&nan, &bits, sizeof nan);
+    bits |= 0x8000000000000000ULL;
+    memcpy(&nnan, &bits, sizeof nnan);
+
+    check_fixed(inf, 2, -1);
+    check_fixed(-inf, 2, -1);
+    check_sci(inf, 3);
+    check_g(inf, 6, 0);
+
+    /* A NaN: newlib (the meter's C library) prints its sign, the host's
+     * libc does not, so it is checked here rather than against the host.
+     * The meter never has one. */
+    fmt_fixed(got, sizeof got, nan, 2, -1);
+    TEST_ASSERT_EQUAL_STRING("nan", got);
+    fmt_fixed(got, sizeof got, nnan, 2, -1);
+    TEST_ASSERT_EQUAL_STRING("-nan", got);
+    fmt_sci(got, sizeof got, nnan, 3, -1);
+    TEST_ASSERT_EQUAL_STRING("-NAN", got);
+    fmt_g(got, sizeof got, nnan, 6, 0, -1);
+    TEST_ASSERT_EQUAL_STRING("-nan", got);
+}
+
 /* the tie rule, said out loud: half to even, like newlib and the host */
 static void test_ties_round_to_even(void)
 {
@@ -195,6 +225,7 @@ int main(void)
 {
     UNITY_BEGIN();
     RUN_TEST(test_the_awkward_ones);
+    RUN_TEST(test_infinity_and_nan);
     RUN_TEST(test_ties_round_to_even);
     RUN_TEST(test_width);
     RUN_TEST(test_random_bit_patterns);

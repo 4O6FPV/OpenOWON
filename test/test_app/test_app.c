@@ -2170,7 +2170,9 @@ static void test_board_aci_low_ranges(void)
     app_key(&app, KEY_F5);                                     /* A jack: not offered */
     TEST_ASSERT_EQUAL_INT(2, app.range[MEAS_ACI]);
     app_build_view(&app);
-    TEST_ASSERT_TRUE(app.view.key_off & (1u << 4));
+    /* F5 is always "More": the function's own page is not offered here, so
+     * the common page is, and the key is there. */
+    TEST_ASSERT_FALSE(app.view.key_off & (1u << 4));
     app_key(&app, KEY_I);                                      /* DC current: both jacks */
     TEST_ASSERT_EQUAL_INT(MEAS_DCI, app.fn);
     app_build_view(&app);
