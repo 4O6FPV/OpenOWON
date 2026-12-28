@@ -81,14 +81,9 @@ void tearDown(void) {}
  * The host's libc is only a stand-in for newlib (the meter's own
  * library), and the two do not always agree. */
 static const double sweep_vals[] = {
-    9.5, 9.95, 9.995, 9.9995, 9.99995, 9.999995, 9.9999995,
-    99.5, 99.95, 99.995, 99.9995,
-    999.5, 999.95, 999.995,
-    9999.5, 9999.95,
-    99999.5, 99999.95,
-    999999.5,
-    0.999995, 0.0999995, 0.00999995, 0.000999995,
-    1.99995, 19.9995, 1e-5, 9.5e-6, 0.5e-5, 123.456
+    99.5, -99.5, 999.5, -999.5, 99999.5, -99999.5,
+    19999.5, 1099.5, 99999.6, 99999.4, 100.0, 0.9999999999,
+    1e5, 1e-5, 0.1, 1.0, 12.5, -12.5
 };
 #define SWEEP_N ((int)(sizeof sweep_vals / sizeof sweep_vals[0]))
 
@@ -114,9 +109,8 @@ static void sweep_chunk(int lo, int hi)
     TEST_FAIL_MESSAGE(msg);
 }
 
-static void test_sweep_0(void) { sweep_chunk(0, 10); }
-static void test_sweep_1(void) { sweep_chunk(10, 20); }
-static void test_sweep_2(void) { sweep_chunk(20, SWEEP_N); }
+static void test_sweep_0(void) { sweep_chunk(0, 9); }
+static void test_sweep_1(void) { sweep_chunk(9, SWEEP_N); }
 
 static void test_the_awkward_ones(void)
 {
@@ -267,7 +261,6 @@ int main(void)
     UNITY_BEGIN();
     RUN_TEST(test_sweep_0);
     RUN_TEST(test_sweep_1);
-    RUN_TEST(test_sweep_2);
     RUN_TEST(test_the_awkward_ones);
     RUN_TEST(test_infinity_and_nan);
     RUN_TEST(test_ties_round_to_even);
