@@ -1573,6 +1573,17 @@ static void test_auto_hold(void)
     READS("1.5000");
     TEST_ASSERT_EQUAL_UINT(b0 + 2, sim_board_beeps());
 
+    w->dcv = 0.0;                                            /* probes off */
+    sim_board_run(&app, 3000);
+    READS("1.5000");                                         /* still held */
+    TEST_ASSERT_DOUBLE_WITHIN(0.01, 0.0, atof(ask("MEAS?", 5)));   /* SCPI live */
+    TEST_ASSERT_EQUAL_UINT(b0 + 2, sim_board_beeps());       /* idle leads don't hold */
+
+    w->dcv = 1.5001;                                         /* a new point close to the previous one */
+    sim_board_run(&app, 3000);
+    READS("1.5001");
+    TEST_ASSERT_EQUAL_UINT(b0 + 3, sim_board_beeps());
+
     app_key(&app, KEY_RUNSTOP);                              /* Auto-hold -> Run: live again */
     w->dcv = 0.7;
     sim_board_run(&app, 1500);

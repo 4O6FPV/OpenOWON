@@ -1200,7 +1200,7 @@ static void autohold(app_t *a, double mean, bool over, int r)
     uint8_t need = app_window_ms(a) ? APP_AH_STABLE_SLOW_N : APP_AH_STABLE_N;
     if (a->ah_stable < need || !real) return;
     a->ah_trig = a->ah_stable == need;
-    if (a->ah_holding) {
+    if (a->ah_holding && !a->ah_trig) {
         double held = a->ah_value;
         double nf = cap ? APP_AH_CAP_NEW_FRAC : APP_AH_NEW_FRAC;
         if (a->ah_range == r && fabs(mean - held) <= fmax(fabs(held) * nf, 50 * counts)) return;
