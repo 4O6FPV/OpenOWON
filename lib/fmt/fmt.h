@@ -21,9 +21,10 @@
 
    Two limits, both outside anything the meter prints:
 
-   - The fixed form of a value of 1.7e38 or more is out of range (the
+   - The fixed form of a value of 3.8e22 (2^75) or more is out of range (the
      integer part's digits do not fit the arithmetic) and prints as zero.
-     The scientific form of such a value is right.
+     The scientific form of such a value is right, and so is the general
+     form, which switches to it.
    - A value below 2e-22 is scaled into [1,10) in floating point, which is
      right to about 13 places: the digits past the 13th can differ from the
      C library's in the last one or two.  Every format here prints at most

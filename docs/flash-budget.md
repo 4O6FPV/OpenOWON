@@ -21,7 +21,8 @@ silent.
 | `feature/experimental-table-system` (the settings table, and F5 = More) | 130,224 | 54,096 |
 | `feature/experimental-table-system` (and our own decimal printing) | 125,824 | 58,496 |
 | `feature/experimental-table-system` (and no libm `log10`) | 124,768 | 59,552 |
-| `feature/experimental-table-system` (and no libm at all) | **123,336** | **60,984** |
+| `feature/experimental-table-system` (and no libm at all) | 123,336 | 60,984 |
+| `feature/experimental-table-system` (and the review's fixes) | **123,288** | **61,032** |
 
 **The old budget note was stale.** It was written before the label fonts went
 to 2 bits per pixel, and it is the reason the panel framework looked
@@ -91,6 +92,18 @@ value of 1.7e38 or more is out of range (the integer part's digits do not
 fit the arithmetic), and a value below 2e-22 is scaled into [1,10) in
 floating point, which is right to about 13 places.
 
+### The settings table's rows: 96 bytes, taken
+
+Every setting is a row in `lib/app/uivalue.c`, and there are 41 of them in
+the image, so **every byte of a row is 41 bytes of flash**. The row had
+ten one-byte fields; six of them fit in a byte and a half between them, so
+they are bit fields now and the row is four bytes shorter.
+
+The same idea, once more, on the rows that print a number with a unit:
+`UVF_PCT`, `UVF_MS`, `UVF_HZ` and `UVF_OHM` were four cases and four
+format strings; they are one case now, and the suffix sits in the row's
+own `tab` field ("%", " ms", " Hz", " Ω").
+
 ### The C library's maths: about 1,400 bytes, taken
 
 The chip has no floating-point hardware, so every double operation is a
@@ -113,7 +126,7 @@ term, and the standard deviation on the statistics screen.
   (the argument runs from 0 down to -163).
 - `mat_fmax` and `mat_lround` are the two small ones the app used.
 
-The image went from **124,768 to 123,336 bytes**, and **the image now has
+The image went from **124,768 to 123,288 bytes**, and **the image now has
 no libm in it at all**.
 
 ### The same setting written out four times: about 2,970 bytes
@@ -159,7 +172,7 @@ framework alone, and 8,080 bytes smaller than `main` before the fonts
 changed.
 
 (The cap in `scripts/flash-size.py` came down with the next saving, to
-**123,336**: the image must not grow past what it is now.)
+**123,288**: the image must not grow past what it is now.)
 
 ### The panel framework's hooks: the thing to fix before adding features
 

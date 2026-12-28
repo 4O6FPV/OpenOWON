@@ -35,12 +35,10 @@ typedef enum {
     UVF_NAMES = 0,   /* a name out of the row's list */
     UVF_NUMS16,      /* a number out of the row's list */
     UVF_NUMS32,      /* a number out of the row's list */
-    UVF_PCT,         /* a percentage */
+    UVF_SUFFIX,      /* a number with a suffix: the row's tab is the suffix
+                       * ("%", " ms", " Hz", " \xCE\xA9") */
     UVF_PCTOFF,      /* a percentage, or OFF at zero */
     UVF_PCTSIGN,     /* a signed percentage, or OFF at zero */
-    UVF_MS,          /* milliseconds */
-    UVF_HZ,          /* hertz */
-    UVF_OHM,         /* ohms */
     UVF_OHM16,       /* ohms, out of the row's list */
     UVF_DEC1_V,      /* tenths of a volt */
     UVF_DEC1_C,      /* tenths of a degree, signed */
@@ -100,12 +98,14 @@ typedef struct {
     uint16_t off;               /* where the value lives: an offset into app_t */
     uint16_t press;             /* the step a press takes (and the step SCPI reports) */
     int16_t min, max;           /* the range */
-    uint8_t type;               /* uv_type_t */
-    uint8_t fmt;                /* uv_fmt_t */
-    uint8_t mode;               /* uv_mode_t */
-    uint8_t flags;              /* UVF_* */
-    uint8_t width;              /* the value's width: 1, 2 or 4 bytes */
-    uint8_t sgn;                /* the value is signed */
+    /* The small fields are bit fields, so the row is four bytes shorter:
+     * 41 rows of this are in the image, so every byte here is 41 there. */
+    uint8_t type : 3;           /* uv_type_t */
+    uint8_t mode : 3;           /* uv_mode_t */
+    uint8_t fmt : 5;            /* uv_fmt_t */
+    uint8_t flags : 7;          /* UVF_* */
+    uint8_t width : 3;          /* the value's width: 1, 2 or 4 bytes */
+    uint8_t sgn : 1;            /* the value is signed */
     uint8_t ntab;               /* the list's length */
     uint8_t aux;                /* the row's own argument */
     uint8_t item;               /* the menu item this row is */

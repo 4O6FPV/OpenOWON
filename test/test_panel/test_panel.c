@@ -252,6 +252,20 @@ static void test_f5_opens_the_panel_and_the_input_row_picks_the_jack(void)
     TEST_ASSERT_EQUAL_UINT8(0, app.panel_level);
 }
 
+/* An empty row is no key at all: the cursor steps over it, so the
+ * highlight never sits on a softkey that is not drawn. */
+static void test_the_cursor_steps_over_an_empty_row(void)
+{
+    app_select(&app, MEAS_DCI);
+    app_key(&app, KEY_F5);                         /* the current page */
+    TEST_ASSERT_EQUAL_INT(0, panel_rail_cursor(&app));   /* INPUT */
+    app_key(&app, KEY_DOWN);
+    /* the three empty rows are no keys at all, so the cursor goes to BACK */
+    TEST_ASSERT_EQUAL_INT(4, panel_rail_cursor(&app));
+    app_key(&app, KEY_UP);
+    TEST_ASSERT_EQUAL_INT(0, panel_rail_cursor(&app));
+}
+
 /* The rail: the rows are the softkeys, and the measurement stays on screen. */
 static void test_the_rail_puts_the_rows_in_the_softkeys(void)
 {
@@ -285,7 +299,8 @@ static void test_the_arrows_move_the_cursor_in_a_rail(void)
     app_key(&app, KEY_F5);
     TEST_ASSERT_EQUAL_INT(0, panel_rail_cursor(&app));
     app_key(&app, KEY_DOWN);
-    TEST_ASSERT_EQUAL_INT(1, panel_rail_cursor(&app));
+    /* the rows that are not keys are stepped over (see the test above) */
+    TEST_ASSERT_EQUAL_INT(4, panel_rail_cursor(&app));
     app_key(&app, KEY_UP);
     TEST_ASSERT_EQUAL_INT(0, panel_rail_cursor(&app));
     TEST_ASSERT_EQUAL_UINT8(1, app.panel_level);   /* and the rail is still open */
@@ -375,6 +390,7 @@ int main(void)
     RUN_TEST(test_another_key_closes_the_panel_and_is_handled);
     RUN_TEST(test_the_current_functions_have_a_page);
     RUN_TEST(test_f5_opens_the_panel_and_the_input_row_picks_the_jack);
+    RUN_TEST(test_the_cursor_steps_over_an_empty_row);
     RUN_TEST(test_the_rail_puts_the_rows_in_the_softkeys);
     RUN_TEST(test_the_rail_keeps_the_measurement_on_screen);
     RUN_TEST(test_the_arrows_move_the_cursor_in_a_rail);

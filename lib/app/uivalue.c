@@ -156,7 +156,7 @@ static int uv_hook_adjust(app_t *a, uint8_t hook, int dir, uint8_t aux)
  * an offset into app_t, or into the sound settings (UVF_SND). */
 const uivalue_t uivalues[MI_COUNT] = {
     [MI_BACKLIGHT] = { .name = "backlight", .off = offsetof(app_t, backlight_pct), .press = 10,
-                       .min = 10, .max = 100, .type = UV_INT, .fmt = UVF_PCT,
+                       .min = 10, .max = 100, .type = UV_INT, .fmt = UVF_SUFFIX, .tab = "%",
                        .mode = UVM_CLAMP, .flags = UVF_SNAP, .width = 1, .item = MI_BACKLIGHT },
     [MI_DIM] = { .name = "dim", .tab = menu_dim_s, .off = offsetof(app_t, dim_idx), .press = 1,
                   .min = 0, .max = MENU_NDIM - 1, .type = UV_ENUM, .fmt = UVF_MIN16,
@@ -190,7 +190,7 @@ const uivalue_t uivalues[MI_COUNT] = {
                    .mode = UVM_SPECIAL, .hook = UVH_SPEED, .width = 1, .ntab = APP_NSPEED,
                    .item = MI_SPEED },
     [MI_THRESHOLD] = { .name = "cont_threshold", .off = offsetof(app_t, cont_threshold), .press = 1,
-                       .min = 1, .max = 1000, .type = UV_INT, .fmt = UVF_OHM,
+                       .min = 1, .max = 1000, .type = UV_INT, .fmt = UVF_SUFFIX, .tab = " \xCE\xA9",
                        .mode = UVM_SPECIAL, .hook = UVH_THRESHOLD, .width = 2,
                        .item = MI_THRESHOLD },
     [MI_DIODE_TH] = { .name = "diode_threshold", .off = offsetof(app_t, diode_th_dv), .press = 1,
@@ -222,10 +222,10 @@ const uivalue_t uivalues[MI_COUNT] = {
                     .mode = UVM_TOGGLE, .width = 1, .ntab = 2, .item = MI_BEEPER },
     [MI_BEEP_PITCH] = { .name = "beep_pitch", .off = offsetof(sound_t, pitch_hz), .press = 10,
                         .min = SND_PITCH_MIN, .max = SND_PITCH_MAX, .type = UV_INT,
-                        .fmt = UVF_HZ, .mode = UVM_SPECIAL, .hook = UVH_PITCH,
+                        .fmt = UVF_SUFFIX, .tab = " Hz", .mode = UVM_SPECIAL, .hook = UVH_PITCH,
                         .flags = UVF_SND, .width = 2, .item = MI_BEEP_PITCH },
     [MI_BEEP_VOL] = { .name = "beep_volume", .off = offsetof(sound_t, volume),
-                      .press = SND_VOL_STEP, .min = SND_VOL_MIN, .max = 100,                       .type = UV_INT, .fmt = UVF_PCT, .mode = UVM_CLAMP,
+                      .press = SND_VOL_STEP, .min = SND_VOL_MIN, .max = 100,                       .type = UV_INT, .fmt = UVF_SUFFIX, .tab = "%", .mode = UVM_CLAMP,
                       .flags = UVF_SOUND | UVF_SND, .width = 1, .aux = SND_TEST, .item = MI_BEEP_VOL },
     [MI_BEEP_STYLE] = { .name = "beep_style", .tab = snd_style_name, .off = offsetof(sound_t, style),
                         .press = 1, .min = 0, .max = SND_NSTYLE - 1, .type = UV_ENUM,
@@ -233,11 +233,11 @@ const uivalue_t uivalues[MI_COUNT] = {
                         .flags = UVF_SND | UVF_STYLE, .width = 4, .ntab = SND_NSTYLE,
                         .item = MI_BEEP_STYLE },
     [MI_BEEP_ATTACK] = { .name = "beep_attack", .off = offsetof(sound_t, attack_ms), .press = 1,
-                         .min = 0, .max = 50, .type = UV_INT, .fmt = UVF_MS,
+                         .min = 0, .max = 50, .type = UV_INT, .fmt = UVF_SUFFIX, .tab = " ms",
                          .mode = UVM_SPECIAL, .hook = UVH_SOUND,
                          .flags = UVF_SND | UVF_CUSTOM, .width = 1, .aux = 0, .item = MI_BEEP_ATTACK },
     [MI_BEEP_RELEASE] = { .name = "beep_release", .off = offsetof(sound_t, release_ms), .press = 1,
-                          .min = 0, .max = 300, .type = UV_INT, .fmt = UVF_MS,
+                          .min = 0, .max = 300, .type = UV_INT, .fmt = UVF_SUFFIX, .tab = " ms",
                           .mode = UVM_SPECIAL, .hook = UVH_SOUND,
                           .flags = UVF_SND | UVF_CUSTOM, .width = 2, .aux = 1, .item = MI_BEEP_RELEASE },
     [MI_BEEP_GLIDE] = { .name = "beep_glide", .off = offsetof(sound_t, glide_pct), .press = 1,
@@ -251,7 +251,7 @@ const uivalue_t uivalues[MI_COUNT] = {
                           .hook = UVH_SOUND, .flags = UVF_SND | UVF_CUSTOM, .width = 4,
                           .ntab = SND_NPAT, .aux = 4, .item = MI_BEEP_PATTERN },
     [MI_CLICK_LEN] = { .name = "click_len", .off = offsetof(sound_t, click_ms), .press = 1,
-                       .min = 10, .max = 80, .type = UV_INT, .fmt = UVF_MS,
+                       .min = 10, .max = 80, .type = UV_INT, .fmt = UVF_SUFFIX, .tab = " ms",
                        .mode = UVM_SPECIAL, .hook = UVH_SOUND, .flags = UVF_SND, .width = 1,
                        .aux = 3, .item = MI_CLICK_LEN },
     [MI_CLICK_VOL] = { .name = "click_volume", .off = offsetof(sound_t, click_vol),
@@ -331,6 +331,16 @@ int uivalue_get(const app_t *a, int item)
 
 /* ---- the text --------------------------------------------------------------- */
 
+/* A value that stands for an entry in a list, held in range: a value out
+ * of the list (a setting read back from flash, a value set over SCPI) shows
+ * the nearest end of it. */
+static int list_index(const uivalue_t *u, int value)
+{
+    if (value < 0) return 0;
+    if (value >= u->ntab) return u->ntab - 1;
+    return value;
+}
+
 void uivalue_text_of(const app_t *a, int item, int value, char *out, size_t cap)
 {
     const uivalue_t *u = &uivalues[item];
@@ -338,33 +348,30 @@ void uivalue_text_of(const app_t *a, int item, int value, char *out, size_t cap)
     switch (u->fmt) {
     case UVF_NAMES: {
         const char *const *n = (const char *const *)u->tab;
-        int i = value < 0 ? 0 : (value >= u->ntab ? u->ntab - 1 : value);
+        int i = list_index(u, value);
         snprintf(out, cap, "%s", n[i]);
         break;
     }
     case UVF_NUMS16: {
         const uint16_t *v = (const uint16_t *)u->tab;
-        int i = value < 0 ? 0 : (value >= u->ntab ? u->ntab - 1 : value);
+        int i = list_index(u, value);
         snprintf(out, cap, "%u", v[i]);
         break;
     }
     case UVF_NUMS32: {
         const uint32_t *v = (const uint32_t *)u->tab;
-        int i = value < 0 ? 0 : (value >= u->ntab ? u->ntab - 1 : value);
+        int i = list_index(u, value);
         snprintf(out, cap, "%lu", (unsigned long)v[i]);
         break;
     }
-    case UVF_PCT:    snprintf(out, cap, "%u%%", (unsigned)value); break;
+    case UVF_SUFFIX: snprintf(out, cap, "%u%s", (unsigned)value, (const char *)u->tab); break;
     case UVF_PCTOFF: snprintf(out, cap, value ? "%u%%" : "OFF", (unsigned)value); break;
     case UVF_PCTSIGN:
         snprintf(out, cap, value ? "%+d%%" : "OFF", value);
         break;
-    case UVF_MS:     snprintf(out, cap, "%u ms", (unsigned)value); break;
-    case UVF_HZ:     snprintf(out, cap, "%u Hz", (unsigned)value); break;
-    case UVF_OHM:    snprintf(out, cap, "%u \xCE\xA9", (unsigned)value); break;
     case UVF_OHM16: {
         const uint16_t *v = (const uint16_t *)u->tab;
-        int i = value < 0 ? 0 : (value >= u->ntab ? u->ntab - 1 : value);
+        int i = list_index(u, value);
         snprintf(out, cap, "%u \xCE\xA9", v[i]);
         break;
     }
@@ -390,14 +397,14 @@ void uivalue_text_of(const app_t *a, int item, int value, char *out, size_t cap)
     }
     case UVF_MIN16: {
         const uint16_t *v = (const uint16_t *)u->tab;
-        int i = value < 0 ? 0 : (value >= u->ntab ? u->ntab - 1 : value);
+        int i = list_index(u, value);
         if (!v[i]) snprintf(out, cap, "NEVER");
         else snprintf(out, cap, "%u min", v[i] / 60u);
         break;
     }
     case UVF_MIN8: {
         const uint8_t *v = (const uint8_t *)u->tab;
-        int i = value < 0 ? 0 : (value >= u->ntab ? u->ntab - 1 : value);
+        int i = list_index(u, value);
         if (!v[i]) snprintf(out, cap, "NEVER");
         else snprintf(out, cap, "%u min", v[i]);
         break;

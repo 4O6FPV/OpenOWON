@@ -117,7 +117,7 @@ double mat_exp(double x)
 {
     if (x != x) return x;                            /* NaN */
     if (x > 709.78) return from_bits(0x7ff0000000000000ULL);   /* too big */
-    if (x < -745.2) return 0.0;                      /* too small */
+    if (x < -745.1332191019411) return 0.0;          /* too small */
 
     /* x = k*ln2 + r, with |r| <= 0.3466 and k a whole number. The two
      * parts of ln2 (they add up to it exactly) keep the reduction right. */

@@ -184,8 +184,8 @@ typedef struct {
 
 /* The digit machinery holds a fraction whose denominator is up to 2^124 and
    an integer part below 2^127.  A value outside that (below 2e-22, above
-   1.7e38) is scaled into [1,10) in floating point, which is right to about
-   13 places: more than any format here prints. */
+   3.8e22 for the fixed form) is scaled into [1,10) in floating point, which
+   is right to about 13 places: more than any format here prints. */
 #define FRAC_MAX_K   124
 #define INT_MAX_E    74
 
@@ -426,10 +426,10 @@ int fmt_fixed(char *out, size_t cap, double v, int dec, int width)
     nint = s.nint;
     if (s.out) {
         /* Out of range: the value is below 2e-22 (its digits do not fit the
-           arithmetic) or above 1.7e38 (its integer part does not).  The
+           arithmetic) or above 3.8e22 (its integer part does not).  The
            meter has no such value; the fixed form of a value below 2e-22
            is zero at any number of decimals we print, and the fixed form of
-           one above 1.7e38 is not a number we can hold. */
+           one above 3.8e22 is not a number we can hold. */
         if (s.neg) res[p++] = '-';
         res[p++] = '0';
         if (dec > 0) {

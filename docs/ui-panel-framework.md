@@ -201,7 +201,15 @@ framework needs, and one step short of the feature that tests it:
 | 6 | our own decimal printing | `lib/fmt/`, 4,400 bytes |
 | 7 | the threshold alarm on the engine | **not here** - see below |
 
-**Stage 7 is the Buzz alarm**, and it is not ported in this branch: it is a
+**One item of the plan is not here: the plan's common page was to carry a
+**SAVE** row, so that saving a reading is a row and F5 keeps no job of its
+own. The rail holds five keys and **BACK** takes one of them, so the page
+has room for four: the Speed, Beeper, Theme and dBm reference rows, the
+last of which is what F5 stepped in stock. Saving a reading is on the
+**saved screen's F1** instead (docs/features.md), which is where it is on
+the meter today.
+
+Stage 7 is the Buzz alarm**, and it is not ported in this branch: it is a
 feature that is in flight on other branches (`feature/buzz-*`, a dozen of
 them), and the newest version of it is hand-written inside `app.c` and
 `panel.c`. Porting it is a rewrite, not a merge, and it would duplicate
@@ -214,7 +222,7 @@ built by hand was 134,924 bytes; built on the engine it was 137,668 (the
 hooks cost more than the rows). With a row that names a setting, and with
 the framework's own costs now paid for, the alarm should land at or below
 the hand-written version. The flash budget is the check
-(`docs/flash-budget.md`): the image is 123,336 bytes and must not grow.
+(`docs/flash-budget.md`): the image is 123,288 bytes and must not grow.
 
 ## What ships in this branch
 

@@ -81,7 +81,7 @@ static const panel_row_t common_rows[] = {
     { NULL, NULL, PANEL_SETTING, MI_BEEPER, 0, 0, 0, 0 },
     { NULL, NULL, PANEL_SETTING, MI_THEME, 0, 0, 0, 0 },
     { "dBm REF", NULL, PANEL_SETTING, MI_DBM_REF, 0, 0, 0, 0 },
-    { "BACK", NULL, PANEL_BACK, 0, 0, 0, 0, 0 },
+    { "BACK", NULL, PANEL_BACK, 0, 0, 0, 0 },
 };
 
 static const panel_page_t default_pages[] = {
@@ -475,12 +475,20 @@ bool panel_key(struct app *a, app_key_t k)
         }
         case KEY_UP: case KEY_DOWN:
             /* The arrows are the cursor: they move along the softkeys, so
-             * the row that LEFT and RIGHT change can be chosen. */
+             * the row that LEFT and RIGHT change can be chosen. An empty
+             * row is no key at all, so the cursor steps over it - it would
+             * otherwise sit on a softkey that is not drawn, and the
+             * highlight would vanish. */
             {
                 int n = pg->nrows;
-                int sel = a->panel_sel + (k == KEY_DOWN ? 1 : -1);
-                while (sel < 0) sel += n;
-                while (sel >= n) sel -= n;
+                int sel = a->panel_sel;
+                for (int i = 0; i < n; i++) {
+                    sel += (k == KEY_DOWN ? 1 : -1);
+                    while (sel < 0) sel += n;
+                    while (sel >= n) sel -= n;
+                    const char *lab = row_label(&pg->rows[sel]);
+                    if (lab && lab[0]) break;          /* a real key */
+                }
                 a->panel_sel = (uint8_t)sel;
                 a->dirty = true;
             }

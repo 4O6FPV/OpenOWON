@@ -816,6 +816,16 @@ void screen_menu(fb_t *f, const theme_t *th, const char *title,
     screen_menu_ex(f, th, title, items, vals, n, sel, keys, nkeys, NULL);
 }
 
+/* The first of a list to draw, so the chosen entry is in the window: the
+ * selection is kept in the middle where possible. */
+static int scroll_first(int sel, int n, int rows)
+{
+    int first = sel - rows / 2;
+    if (first > n - rows) first = n - rows;
+    if (first < 0) first = 0;
+    return first;
+}
+
 void screen_menu_ex(fb_t *f, const theme_t *th, const char *title,
                     const char *const *items, const char *const *vals, int n, int sel,
                     const softkey_t *keys, int nkeys, const bool *divider_before)
@@ -826,9 +836,7 @@ void screen_menu_ex(fb_t *f, const theme_t *th, const char *title,
     fb_text(f, 12, BAR_H / 2 - 6, title, 2, th->chrome_fg);
 
     /* Keep the selection on screen, centred where possible. */
-    int first = sel - rows / 2;
-    if (first > n - rows) first = n - rows;
-    if (first < 0) first = 0;
+    int first = scroll_first(sel, n, rows);
     for (int i = first; i < n && i < first + rows; i++) {
         int y = BAR_H + 12 + (i - first) * 30;
         const char *v = vals[i] ? vals[i] : "";
@@ -862,6 +870,9 @@ void screen_modal_pick(fb_t *f, const theme_t *th, const char *title,
     const int w = SCR_W - RAIL_W;
     const int rowh = 26, head = 26, pad = 10;
     int rows = n > 6 ? 6 : n;
+    /* A list longer than the box scrolls, so the chosen entry is always
+     * in it (the theme list has eight, the beeper's styles eight). */
+    int first = scroll_first(sel, n, rows);
     int bw = w - 60, bx = (w - bw) / 2;
     int bh = head + pad + rows * rowh + pad;
     /* Below the reading, so the number stays visible; a long list moves up
@@ -874,12 +885,13 @@ void screen_modal_pick(fb_t *f, const theme_t *th, const char *title,
     fb_frame(f, bx, by, bw, bh, th->grid);
     fb_text(f, bx + 12, by + 6, title, 1, th->chrome_fg);
     for (int i = 0; i < rows; i++) {
+        int idx = first + i;
         int y = by + head + pad + i * rowh;
-        if (i == sel) {
+        if (idx == sel) {
             fb_rect(f, bx + 4, y - 4, bw - 8, rowh - 4, th->accent);
-            fb_text(f, bx + 12, y, items[i] ? items[i] : "", 2, th->bg);
+            fb_text(f, bx + 12, y, items[idx] ? items[idx] : "", 2, th->bg);
         } else {
-            fb_text(f, bx + 12, y, items[i] ? items[i] : "", 2, th->fg);
+            fb_text(f, bx + 12, y, items[idx] ? items[idx] : "", 2, th->fg);
         }
     }
 }
