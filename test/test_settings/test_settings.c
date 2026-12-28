@@ -65,9 +65,98 @@ static void test_the_newest_record_wins_even_when_it_is_short(void)
     TEST_ASSERT_EQUAL_UINT8(3, fresh.theme_idx);
 }
 
+/* The layouts do not see each other's records equally, and that is what
+ * makes the boot read the old layout first. */
+static void test_the_layouts_do_not_see_each_other_equally(void)
+{
+    uint8_t pay[SETTINGS_MAX_LEN];
+    memset(pay, 0x5A, sizeof pay);
+
+    /* A record written in the 128 byte layout sits at the start of a page,
+     * so the 256 byte layout's scan finds it too - as a 56 byte record. */
+    sim_flash_reset();
+    store_t a;
+    store_open_sized(&a, &sim_flash_io, STORE_PAGE0, STORE_PAGE1, 128);
+    TEST_ASSERT_EQUAL_INT(0, store_save(&a, pay, 56, SETTINGS_VERSION));
+    store_t w;
+    TEST_ASSERT_TRUE(store_open_sized(&w, &sim_flash_io, STORE_PAGE0, STORE_PAGE1, 256));
+    TEST_ASSERT_TRUE(w.have);
+
+    /* The second slot of the 128 byte layout is not a slot boundary in the
+     * 256 byte layout, so the 256 byte scan walks straight past it: the
+     * record is there, but the scan does not look there. */
+    sim_flash_reset();
+    store_t b;
+    store_open_sized(&b, &sim_flash_io, STORE_PAGE0, STORE_PAGE1, 128);
+    TEST_ASSERT_EQUAL_INT(0, store_save(&b, pay, 56, SETTINGS_VERSION));
+    TEST_ASSERT_EQUAL_INT(0, store_save(&b, pay, 56, SETTINGS_VERSION));
+    store_t w2;
+    TEST_ASSERT_TRUE(store_open_sized(&w2, &sim_flash_io, STORE_PAGE0, STORE_PAGE1, 256));
+    uint8_t got[SETTINGS_MAX_LEN];
+    uint16_t ver = 0;
+    /* The 256 byte scan finds the *first* record (slot 0 is a boundary in
+     * both layouts) but not the second. */
+    TEST_ASSERT_EQUAL_INT(56, store_load(&w2, got, sizeof got, &ver));
+
+    /* The same for the 256 byte layout's second slot against the 512 byte
+     * layout's scan: 256 is not a 512 byte boundary. */
+    sim_flash_reset();
+    store_t c;
+    store_open_sized(&c, &sim_flash_io, STORE_PAGE0, STORE_PAGE1, 256);
+    TEST_ASSERT_EQUAL_INT(0, store_save(&c, pay, 232, SETTINGS_VERSION));
+    TEST_ASSERT_EQUAL_INT(0, store_save(&c, pay, 232, SETTINGS_VERSION));
+    store_t big;
+    TEST_ASSERT_TRUE(store_open_sized(&big, &sim_flash_io, STORE_PAGE0, STORE_PAGE1, 512));
+    uint8_t got2[SETTINGS_MAX_LEN];
+    uint16_t ver2 = 0;
+    TEST_ASSERT_EQUAL_INT(232, store_load(&big, got2, sizeof got2, &ver2));
+}
+
+/* The record cannot outgrow its slot: a payload longer than the slot's
+ * capacity is not a record the store will accept. */
+static void test_a_record_cannot_outgrow_its_slot(void)
+{
+    uint8_t pay[SETTINGS_MAX_LEN];
+    memset(pay, 0x5A, sizeof pay);
+    sim_flash_reset();
+
+    store_t s;
+    store_open_sized(&s, &sim_flash_io, STORE_PAGE0, STORE_PAGE1, 256);
+    /* 240 bytes is the most a 256 byte slot holds (16 of header). */
+    TEST_ASSERT_EQUAL_INT(0, store_save(&s, pay, 240, SETTINGS_VERSION));
+    /* 241 is one too many. */
+    TEST_ASSERT_EQUAL_INT(-1, store_save(&s, pay, 241, SETTINGS_VERSION));
+}
+
+/* Going back to an older firmware loses the settings: its 128 byte scan
+ * does not find a 256 byte record. The calibration is elsewhere in flash
+ * and is not touched, so the meter keeps its accuracy - it just forgets
+ * how the owner had it set up. */
+static void test_an_old_firmware_cannot_read_a_new_record(void)
+{
+    uint8_t pay[SETTINGS_MAX_LEN];
+    memset(pay, 0x5A, sizeof pay);
+    sim_flash_reset();
+
+    store_t n;
+    store_open_sized(&n, &sim_flash_io, STORE_PAGE0, STORE_PAGE1, 256);
+    TEST_ASSERT_EQUAL_INT(0, store_save(&n, pay, 232, SETTINGS_VERSION));
+
+    /* the old layout's scan: nothing */
+    store_t old;
+    store_open_sized(&old, &sim_flash_io, STORE_PAGE0, STORE_PAGE1, 128);
+    TEST_ASSERT_FALSE(old.have);
+    uint8_t got[SETTINGS_MAX_LEN];
+    uint16_t ver = 0;
+    TEST_ASSERT_EQUAL_INT(-1, store_load(&old, got, sizeof got, &ver));
+}
+
 int main(void)
 {
     UNITY_BEGIN();
     RUN_TEST(test_the_newest_record_wins_even_when_it_is_short);
+    RUN_TEST(test_the_layouts_do_not_see_each_other_equally);
+    RUN_TEST(test_a_record_cannot_outgrow_its_slot);
+    RUN_TEST(test_an_old_firmware_cannot_read_a_new_record);
     return UNITY_END();
 }

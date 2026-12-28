@@ -520,6 +520,13 @@ At power-on, the meter comes back as you left it:
 Settings are saved a few seconds after the last change, in storage that a
 power cut mid-save cannot corrupt.
 
+A setting that belongs to one function - a threshold or a tolerance on the
+volts screen, say - is remembered for that function alone, and keeps its
+own value across a power cycle. A setting that belongs to the whole meter
+(the backlight, the theme, the beep) still applies everywhere, as before.
+[settings-record.md](settings-record.md) explains how this is
+stored, and why the record grew when it did.
+
 ## Your own calibration
 
 The meter always uses its factory calibration, which this firmware never

@@ -203,6 +203,13 @@ the change; only the new fields (the functions' own settings) start at
 their defaults. The calibration, the log and the saved readings are
 elsewhere in flash and are not touched.
 
+Going the other way - this firmware, then an older one - loses the
+settings: the old firmware's 128-byte scan does not find a 256-byte
+record, so it starts from defaults. The calibration is untouched, so the
+meter keeps its accuracy.
+[settings-record.md](settings-record.md) is the same ground in plain
+language, for anyone who does not read the code.
+
 **A record shorter than the current one is still applied**, field by field:
 `settings_apply` reads a field only if the record is long enough, and the
 missing ones keep their defaults. That is what lets the record grow again

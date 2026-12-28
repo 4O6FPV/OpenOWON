@@ -73,8 +73,9 @@ in one switch, so it costs code - keep them few.
 Every function has eight settings of its own (`app.pset[MEAS_NFUNC][8]`,
 `int16_t`): 176 bytes of RAM for the whole meter. They are per function, so
 the DC volts alarm and the capacitance alarm do not share a setting. They
-live in RAM only for now; persisting them needs a place in the settings
-record (see the open questions).
+are in the settings record too, so they survive a power cycle (open
+question 4 below; [settings-record.md](settings-record.md) for the plain
+version).
 
 ### The keys
 
