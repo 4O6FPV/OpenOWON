@@ -208,7 +208,9 @@ elsewhere in flash and are not touched.
 missing ones keep their defaults. That is what lets the record grow again
 later without a migration - a record one byte shorter is still the newest
 one, and still wins. The test that checks it is
-`test_an_old_record_is_carried_over_at_boot` in `test/test_app`.
+`test_the_newest_record_wins_even_when_it_is_short` in `test/test_settings`:
+it puts an old 128 byte record *and* a short new-format record in flash, and
+the newer one has to win.
 
 ### 5. Put it on the screen
 

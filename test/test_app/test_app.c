@@ -2968,6 +2968,22 @@ static void test_an_old_record_is_carried_over_at_boot(void)
     TEST_ASSERT_FALSE(store_open_sized(&s, &sim_flash_io, STORE_PAGE0, STORE_PAGE1, 128));
     TEST_ASSERT_EQUAL_INT(0, store_save(&s, old, 56, SETTINGS_VERSION));
 
+    /* The old store finds it again, and it holds what was written. */
+    store_t again;
+    TEST_ASSERT_TRUE(store_open_sized(&again, &sim_flash_io, STORE_PAGE0, STORE_PAGE1, 128));
+    uint8_t back[SETTINGS_MAX_LEN];
+    uint16_t ver = 0;
+    TEST_ASSERT_EQUAL_INT(56, store_load(&again, back, sizeof back, &ver));
+    TEST_ASSERT_EQUAL_UINT8(42, back[18]);              /* the backlight */
+    TEST_ASSERT_EQUAL_UINT8(3, back[19]);               /* the theme */
+
+    /* The new store, looking at 256 byte slots, sees the same record as a
+     * short one - which is why the boot reads the old layout first. */
+    store_t wide;
+    TEST_ASSERT_TRUE(store_open_sized(&wide, &sim_flash_io, STORE_PAGE0, STORE_PAGE1, 256));
+    TEST_ASSERT_EQUAL_INT(56, store_load(&wide, back, sizeof back, &ver));
+
+    /* And the boot carries the old record over. */
     app_t fresh;
     app_init(&fresh, sim_board_platform());
     TEST_ASSERT_EQUAL_UINT8(42, fresh.backlight_pct);
