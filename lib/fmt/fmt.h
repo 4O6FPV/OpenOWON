@@ -19,6 +19,13 @@
    do.  The test in test/test_fmt compares this against snprintf() over
    thousands of values, ties included.
 
+   The one place the host's libc is not the oracle is the "#" form of
+   "%g": when the value rounds up across a power of ten, glibc drops
+   the trailing zeros the flag asks for and prints "1.e+05", where
+   newlib and the C standard give "1.0000e+05".  The test checks that
+   form against the standard, worked out from the host's own "%e",
+   which every libc agrees on.  See docs/flash-budget.md.
+
    Two limits, both outside anything the meter prints:
 
    - The fixed form of a value of 3.8e22 (2^75) or more is out of range (the

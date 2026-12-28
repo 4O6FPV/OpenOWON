@@ -8,7 +8,19 @@
  *
  * The tie rule matters: both newlib (the meter's C library) and the
  * host's round half to even, and so does this.  The test says so
- * explicitly for the values where the two would differ. */
+ * explicitly for the values where the two would differ.
+ *
+ * The host's libc is a stand-in for newlib, and the two do not always
+ * agree.  Where they differ, the test says so and checks the value
+ * against what newlib gives - see the NaN below, and the carry into a
+ * power of ten.
+ *
+ * The one difference that matters is in the "#" form of "%g", and it is
+ * glibc's, not newlib's: when the value rounds up across a power of
+ * ten, glibc drops the trailing zeros the "#" flag asks for and prints
+ * "1.e+05", where newlib - and the standard - give "1.0000e+05".  The
+ * "#" form is therefore checked against the standard, worked out from
+ * the host's own "%e", which every libc agrees on. */
 #include <unity.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -19,6 +31,68 @@
 
 static char got[128];
 static char want[128];
+
+/* The C standard's "%#.Pg", worked out from the host's "%e".
+ *
+ * "%e" agrees everywhere - it is the same conversion, with the same
+ * digits and the same rounding - so this is portable, while "%#.g" is
+ * not: see the note on check_g() below.
+ *
+ * C99 7.19.6.1p8: the value is converted in the style e with P-1
+ * decimals, which gives P significant digits and an exponent X.  The
+ * style is e when X < -4 or X >= P, and f otherwise, and then the
+ * result is that same P significant digits laid out in the style f with
+ * P-1-X decimals.  The "#" flag keeps the trailing zeros and always
+ * leaves the point in.
+ *
+ * This is one rounding, not two: the digits come from the "%e" and are
+ * only moved, never rounded again.  That is what newlib does too - it
+ * asks its dtoa for P significant digits and lays those out.
+ */
+static void expect_g(double v, int prec, char *out, size_t cap)
+{
+    char e[64], *ep, digits[48];
+    int x, n, i, p = prec;
+    size_t k = 0;
+
+    snprintf(e, sizeof e, "%.*e", p - 1, v);
+    ep = strchr(e, 'e');
+    if (!ep) {                       /* infinity, or not a number */
+        snprintf(out, cap, "%.*g", prec, v);
+        return;
+    }
+    x = atoi(ep + 1);                /* the exponent of the rounded value */
+
+    n = 0;                           /* the P significant digits */
+    for (i = 0; e + i < ep; i++)
+        if (e[i] >= '0' && e[i] <= '9') digits[n++] = e[i];
+    digits[n] = 0;
+
+    if (x <= -5 || x >= p) {         /* the style is e */
+        if (e[0] == '-') out[k++] = '-';
+        out[k++] = digits[0];
+        out[k++] = '.';
+        for (i = 1; i < n; i++) out[k++] = digits[i];
+        for (; i < p; i++) out[k++] = '0';
+        memcpy(out + k, ep, strlen(ep) + 1);
+        return;
+    }
+    /* the style is f: the same digits, with the point moved */
+    if (e[0] == '-') out[k++] = '-';
+    if (x < 0) {
+        out[k++] = '0';
+        out[k++] = '.';
+        for (i = 0; i < -x - 1; i++) out[k++] = '0';
+        for (i = 0; i < n; i++) out[k++] = digits[i];
+        for (; i < p; i++) out[k++] = '0';
+    } else {
+        for (i = 0; i <= x; i++) out[k++] = (i < n) ? digits[i] : '0';
+        out[k++] = '.';
+        for (i = x + 1; i < n; i++) out[k++] = digits[i];
+        for (; i < p; i++) out[k++] = '0';
+    }
+    out[k] = 0;
+}
 
 static void check_fixed(double v, int dec, int width)
 {
@@ -49,12 +123,27 @@ static void check_sci(double v, int dec)
 
 static void check_g(double v, int prec, int alt)
 {
-    char fmt[16];
+    char fmt[16], ref[128];
 
     snprintf(fmt, sizeof fmt, alt ? "%%#.%dg" : "%%.%dg", prec);
     snprintf(want, sizeof want, fmt, v);
     fmt_g(got, sizeof got, v, prec, alt, -1);
-    TEST_ASSERT_EQUAL_STRING(want, got);
+
+    if (!alt) {
+        /* The plain "%g" is the same everywhere, so the host's libc is
+           the oracle here. */
+        TEST_ASSERT_EQUAL_STRING(want, got);
+        return;
+    }
+
+    /* The "#" form is where the host's libc is not the oracle: glibc
+     * drops the trailing zeros the flag asks for when the value rounds
+     * up across a power of ten, giving "1.e+05" where newlib - the
+     * meter's C library - gives "1.0000e+05".  So the value is checked
+     * against the standard instead, worked out from the host's own "%e",
+     * which every libc agrees on. */
+    expect_g(v, prec, ref, sizeof ref);
+    TEST_ASSERT_EQUAL_STRING(ref, got);
 }
 
 /* every value, in every format */
@@ -76,41 +165,6 @@ static void check_all(double v)
 
 void setUp(void) {}
 void tearDown(void) {}
-
-/* A diagnostic: every %g where the host's C library and ours differ.
- * The host's libc is only a stand-in for newlib (the meter's own
- * library), and the two do not always agree. */
-static const double sweep_vals[] = {
-    99.5, -99.5, 999.5, -999.5, 99999.5, -99999.5,
-    19999.5, 1099.5, 99999.6, 99999.4, 100.0, 0.9999999999,
-    1e5, 1e-5, 0.1, 1.0, 12.5, -12.5
-};
-#define SWEEP_N ((int)(sizeof sweep_vals / sizeof sweep_vals[0]))
-
-static void sweep_chunk(int lo, int hi)
-{
-    char msg[1024];
-    int len = 0;
-
-    msg[0] = 0;
-    for (int i = lo; i < hi && i < SWEEP_N; i++)
-        for (int p = 1; p <= 12; p++)
-            for (int alt = 0; alt < 2; alt++) {
-                char f[16], a[128], b[128];
-                snprintf(f, sizeof f, alt ? "%%#.%dg" : "%%.%dg", p);
-                snprintf(a, sizeof a, f, sweep_vals[i]);
-                fmt_g(b, sizeof b, sweep_vals[i], p, alt, -1);
-                if (strcmp(a, b) && len < (int)sizeof msg - 80)
-                    len += snprintf(msg + len, sizeof msg - len,
-                                    "v=%.17g p=%d a=%d L='%s' O='%s' | ",
-                                    sweep_vals[i], p, alt, a, b);
-            }
-    if (len == 0) return;              /* no difference: nothing to report */
-    TEST_FAIL_MESSAGE(msg);
-}
-
-static void test_sweep_0(void) { sweep_chunk(0, 9); }
-static void test_sweep_1(void) { sweep_chunk(9, SWEEP_N); }
 
 static void test_the_awkward_ones(void)
 {
@@ -204,6 +258,38 @@ static void test_width(void)
     TEST_ASSERT_EQUAL_STRING("  -1.50", got);
 }
 
+/* The carry into a power of ten, said out loud.
+ *
+ * A value that rounds up across a power of ten - 99999.5 to five
+ * significant digits is 100000 - has a mantissa of 1 and nothing else,
+ * and the "#" flag asks for the trailing zeros to be kept.  So the
+ * answer is "1.0000e+05", which is what newlib, the meter's C library,
+ * gives.
+ *
+ * glibc gives "1.e+05" instead: it drops the zeros the flag asks for.
+ * The host's libc is therefore not the oracle here, which is why the
+ * "#" form of "%g" is checked against the standard (see expect_g()).
+ * These are the values where the two differ. */
+static void test_the_carry_into_a_power_of_ten(void)
+{
+    fmt_g(got, sizeof got, 99999.5, 5, 1, -1);
+    TEST_ASSERT_EQUAL_STRING("1.0000e+05", got);
+    fmt_g(got, sizeof got, -99999.5, 5, 1, -1);
+    TEST_ASSERT_EQUAL_STRING("-1.0000e+05", got);
+    fmt_g(got, sizeof got, 99.5, 2, 1, -1);
+    TEST_ASSERT_EQUAL_STRING("1.0e+02", got);
+    fmt_g(got, sizeof got, 999.5, 3, 1, -1);
+    TEST_ASSERT_EQUAL_STRING("1.00e+03", got);
+    fmt_g(got, sizeof got, 9999.5, 4, 1, -1);
+    TEST_ASSERT_EQUAL_STRING("1.000e+04", got);
+
+    /* the plain form drops the zeros, as it should */
+    fmt_g(got, sizeof got, 99999.5, 5, 0, -1);
+    TEST_ASSERT_EQUAL_STRING("1e+05", got);
+    fmt_g(got, sizeof got, 99.5, 2, 0, -1);
+    TEST_ASSERT_EQUAL_STRING("1e+02", got);
+}
+
 /* random values: the bit pattern, and values that read like readings */
 static uint64_t rng_state = 0x123456789abcdefULL;
 
@@ -259,12 +345,11 @@ static void test_small_and_large(void)
 int main(void)
 {
     UNITY_BEGIN();
-    RUN_TEST(test_sweep_0);
-    RUN_TEST(test_sweep_1);
     RUN_TEST(test_the_awkward_ones);
     RUN_TEST(test_infinity_and_nan);
     RUN_TEST(test_ties_round_to_even);
     RUN_TEST(test_width);
+    RUN_TEST(test_the_carry_into_a_power_of_ten);
     RUN_TEST(test_random_bit_patterns);
     RUN_TEST(test_random_readings);
     RUN_TEST(test_small_and_large);

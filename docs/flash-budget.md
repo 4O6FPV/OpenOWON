@@ -87,6 +87,14 @@ thousands of values with both the C library and `lib/fmt` and compares the
 strings, including the awkward ones (rounding ties, `0.000109`, the extremes
 of every range), and every simulator screen is byte for byte the same.
 
+One place the host's libc is not the oracle: the `#` form of `%g`. When a
+value rounds up across a power of ten - `99999.5` to five significant digits
+is `100000` - the mantissa is `1` and nothing else, and the `#` flag asks for
+the trailing zeros to be kept, so the answer is `1.0000e+05`. glibc drops
+them and prints `1.e+05`; newlib, the meter's C library, keeps them, as the
+C standard says. The test therefore checks that form against the standard,
+worked out from the host's own `%e`, which every libc agrees on.
+
 Two limits, both outside anything the meter prints: the fixed form of a
 value of 1.7e38 or more is out of range (the integer part's digits do not
 fit the arithmetic), and a value below 2e-22 is scaled into [1,10) in
