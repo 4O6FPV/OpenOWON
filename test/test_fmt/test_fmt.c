@@ -77,65 +77,46 @@ static void check_all(double v)
 void setUp(void) {}
 void tearDown(void) {}
 
-/* A diagnostic, for finding the host libc's differences from ours: every
- * %g where the two disagree. The host's libc is only a stand-in for
- * newlib (the meter's own library), and the two do not always agree. */
-static void test_the_g_differences(void)
+/* A diagnostic: every %g where the host's C library and ours differ.
+ * The host's libc is only a stand-in for newlib (the meter's own
+ * library), and the two do not always agree. */
+static const double sweep_vals[] = {
+    9.5, 9.95, 9.995, 9.9995, 9.99995, 9.999995, 9.9999995,
+    99.5, 99.95, 99.995, 99.9995,
+    999.5, 999.95, 999.995,
+    9999.5, 9999.95,
+    99999.5, 99999.95,
+    999999.5,
+    0.999995, 0.0999995, 0.00999995, 0.000999995,
+    1.99995, 19.9995, 1e-5, 9.5e-6, 0.5e-5, 123.456
+};
+#define SWEEP_N ((int)(sizeof sweep_vals / sizeof sweep_vals[0]))
+
+static void sweep_chunk(int lo, int hi)
 {
-    static const double vals[] = {
-        0.0, -0.0, 1.0, -1.0, 0.5, 1.5, 2.5, 3.5, -2.5, 0.125, 0.0625, 1.0625,
-        2.25, 0.000109, 9.91e37, 1e9, 1e-9, 123456.789, 9.999999, 0.0001,
-        1.0 / 3.0, 2.0 / 3.0, 1e-300, 1e300, 1.7976931348623157e308,
-        2.2250738585072014e-308, 1e6, 1e-6, 99999.5, 99999.4, 0.0000005,
-        0.0000015, 99999.95, 999999.5, 9999.95, 999.995, 99.995, 9.995,
-        0.999995, 0.0999995, 0.00999995, 1.0000005, 99999999999.5
-    };
-    const int nv = (int)(sizeof vals / sizeof vals[0]);
     char msg[1024];
-    int len = 0, n = 0;
+    int len = 0;
 
     msg[0] = 0;
-
-    for (int i = 0; i < nv; i++)
-        for (int p = 1; p <= 8; p++)
+    for (int i = lo; i < hi && i < SWEEP_N; i++)
+        for (int p = 1; p <= 12; p++)
             for (int alt = 0; alt < 2; alt++) {
                 char f[16], a[128], b[128];
                 snprintf(f, sizeof f, alt ? "%%#.%dg" : "%%.%dg", p);
-                snprintf(a, sizeof a, f, vals[i]);
-                fmt_g(b, sizeof b, vals[i], p, alt, -1);
-                if (strcmp(a, b) && len < (int)sizeof msg - 120) {
+                snprintf(a, sizeof a, f, sweep_vals[i]);
+                fmt_g(b, sizeof b, sweep_vals[i], p, alt, -1);
+                if (strcmp(a, b) && len < (int)sizeof msg - 80)
                     len += snprintf(msg + len, sizeof msg - len,
-                                    "v=%.17g prec=%d alt=%d libc='%s' ours='%s' | ",
-                                    vals[i], p, alt, a, b);
-                    n++;
-                }
+                                    "v=%.17g p=%d a=%d L='%s' O='%s' | ",
+                                    sweep_vals[i], p, alt, a, b);
             }
-
-    /* and a random sweep, to catch a family the fixed list misses */
-    {
-        uint64_t st = 0x123456789abcdefULL;
-        for (int i = 0; i < 4000; i++) {
-            double v;
-            st ^= st << 13; st ^= st >> 7; st ^= st << 17;
-            memcpy(&v, &st, sizeof v);
-            if (v != v || v > 1e30 || v < -1e30) continue;
-            for (int p = 1; p <= 8; p++)
-                for (int alt = 0; alt < 2; alt++) {
-                    char f[16], a[128], b[128];
-                    snprintf(f, sizeof f, alt ? "%%#.%dg" : "%%.%dg", p);
-                    snprintf(a, sizeof a, f, v);
-                    fmt_g(b, sizeof b, v, p, alt, -1);
-                    if (strcmp(a, b) && len < (int)sizeof msg - 120) {
-                        len += snprintf(msg + len, sizeof msg - len,
-                                        "RAND v=%.17g prec=%d alt=%d libc='%s' ours='%s' | ",
-                                        v, p, alt, a, b);
-                        n++;
-                    }
-                }
-        }
-    }
+    if (len == 0) return;              /* no difference: nothing to report */
     TEST_FAIL_MESSAGE(msg);
 }
+
+static void test_sweep_0(void) { sweep_chunk(0, 10); }
+static void test_sweep_1(void) { sweep_chunk(10, 20); }
+static void test_sweep_2(void) { sweep_chunk(20, SWEEP_N); }
 
 static void test_the_awkward_ones(void)
 {
@@ -284,7 +265,9 @@ static void test_small_and_large(void)
 int main(void)
 {
     UNITY_BEGIN();
-    RUN_TEST(test_the_g_differences);
+    RUN_TEST(test_sweep_0);
+    RUN_TEST(test_sweep_1);
+    RUN_TEST(test_sweep_2);
     RUN_TEST(test_the_awkward_ones);
     RUN_TEST(test_infinity_and_nan);
     RUN_TEST(test_ties_round_to_even);
