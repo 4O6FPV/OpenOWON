@@ -5871,8 +5871,8 @@ static void test_bar_follows_each_sample_at_high(void)
     panel_matches_draw("bar at HIGH");
 }
 
-/* HOLD freezes the bar with the digits; RUN lets it go again. */
-static void test_bar_freezes_in_hold(void)
+/* HOLD keeps the bar running while the digits hold. */
+static void test_bar_runs_in_hold(void)
 {
     app.bargraph = 1;
     set_speed(APP_SPEED_VLO);
@@ -5881,14 +5881,13 @@ static void test_bar_freezes_in_hold(void)
     app_key(&app, KEY_RUNSTOP);                              /* Hold */
     TEST_ASSERT_TRUE(app.hold);
     sim_board_run(&app, 300);
-    float held = app.view.bar_frac;
+    TEST_ASSERT_FLOAT_WITHIN(0.002f, 0.4f, app.view.bar_frac);
     char r[24];
     snprintf(r, sizeof r, "%s", app.view.reading);
     w->dcv = 2.2;
     sim_board_run(&app, 3000);
     READS(r);
-    TEST_ASSERT_EQUAL_FLOAT(held, app.view.bar_frac);
-    TEST_ASSERT_FLOAT_WITHIN(0.002f, 0.4f, held);
+    TEST_ASSERT_FLOAT_WITHIN(0.002f, 0.44f, app.view.bar_frac);
     app_key(&app, KEY_RUNSTOP);                              /* Auto-hold */
     app_key(&app, KEY_RUNSTOP);                              /* Run */
     TEST_ASSERT_FALSE(app.hold);
@@ -6192,7 +6191,7 @@ int main(void)
     RUN_TEST(test_math_change_clears_rel_across_db);
     RUN_TEST(test_bar_follows_each_sample_at_vlo);
     RUN_TEST(test_bar_follows_each_sample_at_high);
-    RUN_TEST(test_bar_freezes_in_hold);
+    RUN_TEST(test_bar_runs_in_hold);
     RUN_TEST(test_bar_sample_over_and_rel);
     RUN_TEST(test_bar_setting_persists_and_scpi);
     return UNITY_END();
