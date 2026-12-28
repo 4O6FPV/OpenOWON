@@ -77,6 +77,38 @@ static void check_all(double v)
 void setUp(void) {}
 void tearDown(void) {}
 
+/* A diagnostic, for finding the host libc's differences from ours: every
+ * %g where the two disagree. The host's libc is only a stand-in for
+ * newlib (the meter's own library), and the two do not always agree. */
+static void test_the_g_differences(void)
+{
+    static const double vals[] = {
+        0.0, -0.0, 1.0, -1.0, 0.5, 1.5, 2.5, 3.5, -2.5, 0.125, 0.0625, 1.0625,
+        2.25, 0.000109, 9.91e37, 1e9, 1e-9, 123456.789, 9.999999, 0.0001,
+        1.0 / 3.0, 2.0 / 3.0, 1e-300, 1e300, 1.7976931348623157e308,
+        2.2250738585072014e-308, 1e6, 1e-6, 99999.5, 99999.4, 0.0000005,
+        0.0000015
+    };
+    const int nv = (int)(sizeof vals / sizeof vals[0]);
+    int n = 0;
+
+    for (int i = 0; i < nv; i++)
+        for (int p = 1; p <= 8; p++)
+            for (int alt = 0; alt < 2; alt++) {
+                char f[16], a[128], b[128];
+                snprintf(f, sizeof f, alt ? "%%#.%dg" : "%%.%dg", p);
+                snprintf(a, sizeof a, f, vals[i]);
+                fmt_g(b, sizeof b, vals[i], p, alt, -1);
+                if (strcmp(a, b)) {
+                    printf("DIFFG v=%.17g prec=%d alt=%d libc='%s' ours='%s'\n",
+                           vals[i], p, alt, a, b);
+                    n++;
+                }
+            }
+    printf("DIFFG TOTAL %d\n", n);
+    TEST_ASSERT_TRUE(1);
+}
+
 static void test_the_awkward_ones(void)
 {
     check_all(0.0);
@@ -224,6 +256,7 @@ static void test_small_and_large(void)
 int main(void)
 {
     UNITY_BEGIN();
+    RUN_TEST(test_the_g_differences);
     RUN_TEST(test_the_awkward_ones);
     RUN_TEST(test_infinity_and_nan);
     RUN_TEST(test_ties_round_to_even);
