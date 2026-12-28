@@ -1199,6 +1199,7 @@ static void autohold(app_t *a, double mean, bool over, int r)
      * conversions; two in a row in tolerance hold within ~3 s / ~6 s */
     uint8_t need = app_window_ms(a) ? APP_AH_STABLE_SLOW_N : APP_AH_STABLE_N;
     if (a->ah_stable < need || !real) return;
+    a->ah_trig = a->ah_stable == need;
     if (a->ah_holding) {
         double held = a->ah_value;
         double nf = cap ? APP_AH_CAP_NEW_FRAC : APP_AH_NEW_FRAC;
@@ -1850,6 +1851,7 @@ void app_build_view(app_t *a)
              a->rel ? "REL " : "", v->hires ? "HI-RES " : "",
              a->math == MATH_STATS ? "STATS" : a->math == MATH_DBM ? (a->db_mode ? "dB" : "dBm") : "");
     for (size_t n = strlen(v->status); n && v->status[n - 1] == ' '; n--) v->status[n - 1] = 0;
+    v->hold = a->hold || (a->autohold && a->ah_holding && !a->ah_trig);
 
     char b1[16], b2[16], b3[16];
     uint32_t now = a->p->millis();
@@ -2110,32 +2112,32 @@ static void draw_screen(const app_t *a, fb_t *f)
         return;
     }
     if (a->screen == SCREEN_RECORD) {
-        screen_plot_ex(f, th, &a->rec_trace, v->sub, v->unit, keys, UI_NKEYS, NULL, v->cursor);
+        screen_plot_ex(f, th, &a->rec_trace, v->sub, v->hold, v->unit, keys, UI_NKEYS, NULL, v->cursor);
         return;
     }
     if (a->screen == SCREEN_GRAPH) {
         char title[80];                   /* reading (24) + two spaces + status (48) */
         snprintf(title, sizeof title, "%s%s%s", v->reading, v->status[0] ? "  " : "", v->status);
         if (a->graph_hist) {
-            screen_hist(f, th, &a->trace, title, v->unit, keys, UI_NKEYS);
+            screen_hist(f, th, &a->trace, title, v->hold, v->unit, keys, UI_NKEYS);
             return;
         }
         float fixed[2];
         bool fx = a->graph_fixed && graph_scale(a, fixed);
-        screen_plot(f, th, &a->trace, title, v->unit, keys, UI_NKEYS, fx ? fixed : NULL);
+        screen_plot(f, th, &a->trace, title, v->hold, v->unit, keys, UI_NKEYS, fx ? fixed : NULL);
         return;
     }
     theme_t low;                          /* the energy line sits low: only a thin horizon under it */
     if (v->sub2[0] && th->glow_h > 8) { low = *th; low.glow_h = 8; th = &low; }
     if (a->mini) {                        /* B58: the unit goes small, the history under the digits */
         const int w = SCR_W - RAIL_W, uw = fb_text_w(v->unit, 3);
-        screen_measure(f, th, v->low ? "" : v->reading, "", v->status, keys, UI_NKEYS, v->range, v->func, a->fixed_digits);
+        screen_measure(f, th, v->low ? "" : v->reading, "", v->status, v->hold, keys, UI_NKEYS, v->range, v->func, a->fixed_digits);
         fb_text(f, w - 12 - uw, BAR_H + 128, v->unit, 3, th->accent);
         int mx = 12, my = BAR_H + 118, mw = w - 24 - uw - 16, mh = 46;
         if (a->mini == 1) ui_mini_trend(f, th, &a->trace, mx, my, mw, mh);
         else ui_mini_hist(f, th, &a->trace, mx, my, mw, mh);
     } else
-        screen_measure(f, th, v->low ? "" : v->reading, v->unit, v->status, keys, UI_NKEYS, v->range, v->func, a->fixed_digits);
+        screen_measure(f, th, v->low ? "" : v->reading, v->unit, v->status, v->hold, keys, UI_NKEYS, v->range, v->func, a->fixed_digits);
     if (v->low)       /* issue #71: the big font has no L or W; the word, dim, where the digits go */
         fb_word_right(f, SCR_W - RAIL_W - 12, BAR_H + 48, v->reading, 4, th->dim);   /* centred on the big font's 96 rows */
     if (v->hires) {   /* issue #24: the extra digit again, dim, on its own pixels: resolution, not accuracy */

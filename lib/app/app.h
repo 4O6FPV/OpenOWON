@@ -123,6 +123,7 @@ typedef struct {
     char key_value[UI_NKEYS][12];
     uint8_t key_off;                  /* bit i: soft key i does nothing now (drawn greyed) */
     bool overload;
+    bool hold;
     bool hires;               /* the reading's last digit is HI-RES's extra one (issue #24) */
     bool low;                 /* AC below 1% of the range: reading is "LOW", drawn as a word (issue #71) */
     int8_t  battery;          /* B47: 0-100, -1 not measured */
@@ -217,6 +218,7 @@ typedef struct app {
     int       ah_range;
     double    ah_prev;                /* last reading, for the stability test */
     uint8_t   ah_stable;              /* consecutive readings in tolerance */
+    bool      ah_trig;                /* auto-hold: just reached stability */
     bool      rel;
     int8_t    rel_code;               /* REL: the range the difference was last formatted on (-1: none) */
     double    rel_value;
