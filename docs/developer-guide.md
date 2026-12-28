@@ -203,6 +203,13 @@ the change; only the new fields (the functions' own settings) start at
 their defaults. The calibration, the log and the saved readings are
 elsewhere in flash and are not touched.
 
+**A record shorter than the current one is still applied**, field by field:
+`settings_apply` reads a field only if the record is long enough, and the
+missing ones keep their defaults. That is what lets the record grow again
+later without a migration - a record one byte shorter is still the newest
+one, and still wins. The test that checks it is
+`test_an_old_record_is_carried_over_at_boot` in `test/test_app`.
+
 ### 5. Put it on the screen
 
 For a preference, add a row to the settings table (`lib/app/uivalue.c`):

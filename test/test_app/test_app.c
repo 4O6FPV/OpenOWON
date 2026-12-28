@@ -2946,6 +2946,34 @@ static void test_settings_len_47_and_old_46_record_defaults_wifi_on(void)
     TEST_ASSERT_EQUAL_UINT8(0, fresh.wifi_on);
 }
 
+/* A record written by an older firmware is a 128 byte slot. The boot reads
+ * it with the old layout and carries it over, so the preferences survive
+ * the change of the record's size - and the record can grow again later
+ * without a migration, because a shorter record is still applied field by
+ * field. */
+static void test_an_old_record_is_carried_over_at_boot(void)
+{
+    sim_flash_reset();
+    uint8_t old[SETTINGS_MAX_LEN];
+    app_t seed;
+    app_init(&seed, sim_board_platform());
+    seed.backlight_pct = 42;
+    seed.theme_idx = 3;
+    size_t n = settings_pack(&seed, old, sizeof old);
+    TEST_ASSERT_TRUE(n >= 56);
+
+    /* an old record: the preferences only, in a 128 byte slot */
+    store_t s;
+    /* the flash is empty: the old store finds nothing */
+    TEST_ASSERT_FALSE(store_open_sized(&s, &sim_flash_io, STORE_PAGE0, STORE_PAGE1, 128));
+    TEST_ASSERT_EQUAL_INT(0, store_save(&s, old, 56, SETTINGS_VERSION));
+
+    app_t fresh;
+    app_init(&fresh, sim_board_platform());
+    TEST_ASSERT_EQUAL_UINT8(42, fresh.backlight_pct);
+    TEST_ASSERT_EQUAL_UINT8(3, fresh.theme_idx);
+}
+
 /* The functions' own settings - the panel's per-function slots - survive a
  * power cycle, and each function keeps its own. */
 static void test_settings_function_slots_round_trip(void)
@@ -6257,6 +6285,7 @@ int main(void)
     RUN_TEST(test_bar_freezes_in_hold);
     RUN_TEST(test_bar_sample_over_and_rel);
     RUN_TEST(test_bar_setting_persists_and_scpi);
+    RUN_TEST(test_an_old_record_is_carried_over_at_boot);
     RUN_TEST(test_settings_function_slots_round_trip);
     return UNITY_END();
 }

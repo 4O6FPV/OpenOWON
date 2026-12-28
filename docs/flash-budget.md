@@ -22,7 +22,7 @@ silent.
 | `feature/experimental-table-system` (and our own decimal printing) | 125,824 | 58,496 |
 | `feature/experimental-table-system` (and no libm `log10`) | 124,768 | 59,552 |
 | `feature/experimental-table-system` (and no libm at all) | 123,336 | 60,984 |
-| `feature/experimental-table-system` (and the review's fixes) | **123,288** | **61,032** |
+| `feature/experimental-table-system` (and the review's fixes) | **123,272** | **61,048** |
 
 **The old budget note was stale.** It was written before the label fonts went
 to 2 bits per pixel, and it is the reason the panel framework looked
@@ -126,7 +126,7 @@ term, and the standard deviation on the statistics screen.
   (the argument runs from 0 down to -163).
 - `mat_fmax` and `mat_lround` are the two small ones the app used.
 
-The image went from **124,768 to 123,288 bytes**, and **the image now has
+The image went from **124,768 to 123,272 bytes**, and **the image now has
 no libm in it at all**.
 
 ### The same setting written out four times: about 2,970 bytes
@@ -172,7 +172,7 @@ framework alone, and 8,080 bytes smaller than `main` before the fonts
 changed.
 
 (The cap in `scripts/flash-size.py` came down with the next saving, to
-**123,288**: the image must not grow past what it is now.)
+**123,272**: the image must not grow past what it is now.)
 
 ### The panel framework's hooks: the thing to fix before adding features
 
@@ -227,7 +227,8 @@ only because it was going to carry a dozen menus.
 | `feature/experimental-table-system` | 130,224 | the settings table and F5 = More (-680 on top of that) |
 | `feature/experimental-table-system` | 125,824 | and our own decimal printing (-4,400) |
 | `feature/experimental-table-system` | 124,768 | and no libm `log10` (-1,056) |
-| `feature/experimental-table-system` | **123,336** | and no libm at all (-1,432) |
+| `feature/experimental-table-system` | 123,336 | and no libm at all (-1,432) |
+| `feature/experimental-table-system` | **123,272** | and the review's fixes (-64) |
 | `feature/buzz-per-function-threshold` | 134,924 | the alarm, hand-written |
 | `feature/buzz-panel-framework` | 137,668 | the same alarm on the framework |
 | `main` without the float printing | 121,244 | the float-print win, measured |

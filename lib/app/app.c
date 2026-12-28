@@ -222,23 +222,27 @@ void app_init(app_t *a, const platform_t *p)
      * The record grew to 232 bytes and lives in a 256 byte store slot.  A
      * record written by an older firmware is a 128 byte slot, so it is read
      * with the old layout and carried over: the old slots are read first
-     * (the newest of them), and the new ones only when they are a full
-     * record.  Reading the old layout first matters - the new store's scan
-     * can still see an old record that sits on a 256 byte boundary, and
-     * that one is not the newest. */
+     * (the newest of them), and the new ones after.  Reading the old layout
+     * first matters - the new store's scan can still see an old record that
+     * sits on a 256 byte boundary, and that one is not the newest.
+     *
+     * The new record is applied whatever its length: settings_apply reads
+     * each field only if the record is long enough, so a record from a
+     * firmware that had fewer settings keeps the ones it has and leaves
+     * the rest at their defaults.  That is what lets the record grow
+     * again later without a migration: a record one byte shorter is
+     * still the newest one, and still wins. */
     if (p->store) {
         uint8_t buf[SETTINGS_MAX_LEN];
         uint16_t ver = 0;
-        int n = 0;
         store_t old;
         if (store_open(&old, p->store, STORE_PAGE0, STORE_PAGE1)) {
             int m = store_load(&old, buf, sizeof buf, &ver);
-            if (m > 0) { settings_apply(a, buf, (size_t)m, ver); n = m; }
+            if (m > 0) settings_apply(a, buf, (size_t)m, ver);
         }
         store_open_sized(&a->store, p->store, STORE_PAGE0, STORE_PAGE1, SETTINGS_RECORD_SIZE);
         int k = store_load(&a->store, buf, sizeof buf, &ver);
-        if (k >= SETTINGS_FULL_LEN) settings_apply(a, buf, (size_t)k, ver);
-        else if (n == 0 && k > 0) settings_apply(a, buf, (size_t)k, ver);
+        if (k > 0) settings_apply(a, buf, (size_t)k, ver);
     }
     if (!app_fn_avail(a, a->fn)) a->fn = MEAS_DCV;   /* saved on a board that had it */
     a->saved_len = settings_pack(a, a->saved, sizeof a->saved);
