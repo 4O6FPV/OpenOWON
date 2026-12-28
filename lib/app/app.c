@@ -3,6 +3,7 @@
 #include "clock.h"
 
 #include <math.h>
+#include "mathf.h"
 #include <stdio.h>
 #include <string.h>
 
@@ -1183,7 +1184,7 @@ static void autohold(app_t *a, double mean, bool over, int r)
     double fs = readout_fullscale(a->fn, r);
     double counts = fs > 0 ? fs / 50000.0 : 0.0;
     bool cap = a->fn == MEAS_CAP;
-    double tol = fmax(fabs(mean) * (cap ? APP_AH_CAP_TOL_FRAC : APP_AH_TOL_FRAC), APP_AH_TOL_COUNTS * counts);
+    double tol = mat_fmax(fabs(mean) * (cap ? APP_AH_CAP_TOL_FRAC : APP_AH_TOL_FRAC), APP_AH_TOL_COUNTS * counts);
     bool steady = !over && fabs(mean - a->ah_prev) <= tol;
     a->ah_prev = mean;
     a->ah_stable = steady ? (uint8_t)(a->ah_stable < 255 ? a->ah_stable + 1 : 255) : 0;
@@ -1195,7 +1196,7 @@ static void autohold(app_t *a, double mean, bool over, int r)
     if (a->ah_holding) {
         double held = a->ah_value;
         double nf = cap ? APP_AH_CAP_NEW_FRAC : APP_AH_NEW_FRAC;
-        if (a->ah_range == r && fabs(mean - held) <= fmax(fabs(held) * nf, 50 * counts)) return;
+        if (a->ah_range == r && fabs(mean - held) <= mat_fmax(fabs(held) * nf, 50 * counts)) return;
     }
     a->ah_holding = true;
     a->ah_value = mean;

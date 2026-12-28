@@ -62,13 +62,13 @@ PORTABLE = lib/app/app.c lib/app/acquire.c lib/app/sound.c lib/app/ucal.c lib/ap
            lib/app/app_scpi.c lib/app/clock.c lib/app/power.c lib/app/link.c lib/app/setreg.c lib/app/wifipage.c lib/scpi/scpi.c \
            lib/store/store.c lib/measure/meas.c \
            lib/measure/meas_temp.c lib/ui/ui.c lib/afe/hy3131.c lib/display/lcd.c \
-           lib/console/flashdump.c lib/console/txq.c lib/keypad/keypad.c lib/fmt/fmt.c
+           lib/console/flashdump.c lib/console/txq.c lib/keypad/keypad.c lib/fmt/fmt.c lib/math/mathf.c
 portable: $(FONTS_H)            ## compile the on-meter layers for Cortex-M4, -Werror
 	@test -x $(ARM_CC) || { echo "fetching the ARM toolchain (first run on this machine)"; pio pkg install -e xdm1241 >/dev/null; }
 	@mkdir -p build/portable
 	@for f in $(PORTABLE); do \
 	  $(ARM_CC) -mcpu=cortex-m4 -mthumb -mfloat-abi=hard -mfpu=fpv4-sp-d16 -Os -std=c11 \
-	    -Wall -Wextra -Werror -Ilib/app -Ilib/store -Ilib/datalog -Ilib/savelist -Ilib/scpi -Ilib/measure -Ilib/ui -Ilib/afe -Ilib/display -Ilib/console -Ilib/keypad -Ilib/fmt \
+	    -Wall -Wextra -Werror -Ilib/app -Ilib/store -Ilib/datalog -Ilib/savelist -Ilib/scpi -Ilib/measure -Ilib/ui -Ilib/afe -Ilib/display -Ilib/console -Ilib/keypad -Ilib/fmt -Ilib/math \
 	    -c $$f -o build/portable/$$(basename $$f .c).o || exit 1; done
 	@echo "portable layers build clean for Cortex-M4"
 

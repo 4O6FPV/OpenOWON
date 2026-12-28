@@ -20,7 +20,8 @@ silent.
 | `feature/ui-panel-changes-only` (the panel framework) | 130,904 | 53,416 |
 | `feature/experimental-table-system` (the settings table, and F5 = More) | 130,224 | 54,096 |
 | `feature/experimental-table-system` (and our own decimal printing) | 125,824 | 58,496 |
-| `feature/experimental-table-system` (and no libm `log10`) | **124,768** | **59,552** |
+| `feature/experimental-table-system` (and no libm `log10`) | 124,768 | 59,552 |
+| `feature/experimental-table-system` (and no libm at all) | **123,336** | **60,984** |
 
 **The old budget note was stale.** It was written before the label fonts went
 to 2 bits per pixel, and it is the reason the panel framework looked
@@ -90,6 +91,31 @@ value of 1.7e38 or more is out of range (the integer part's digits do not
 fit the arithmetic), and a value below 2e-22 is scaled into [1,10) in
 floating point, which is right to about 13 places.
 
+### The C library's maths: about 1,400 bytes, taken
+
+The chip has no floating-point hardware, so every double operation is a
+software one, and the C library's maths is large for it. `sqrt` and `exp`
+between them were worth about 1.7 KB of the image, for four calls a second:
+the AC RMS reading, the PT100's closed form, the thermocouple's ITS-90
+term, and the standard deviation on the statistics screen.
+
+`lib/math` has its own:
+
+- `mat_sqrt` is the **correctly rounded** square root - the same answer the
+  C library gives, bit for bit. Newton on the mantissa, and then the last
+  step decided with the *exact* residual (`m - y*y`, computed with Dekker's
+  split), because the step below a value and the step above it are not
+  always the same: at a power of two the one below is half the one above.
+  `test/test_math` compares it with the library's over 420,000 random bit
+  patterns, the extremes, and the values the meter asks for.
+- `mat_exp` reduces the argument with a two-part `ln2` and sums the
+  series; its error is under 1e-15 over the range the thermocouple uses
+  (the argument runs from 0 down to -163).
+- `mat_fmax` and `mat_lround` are the two small ones the app used.
+
+The image went from **124,768 to 123,336 bytes**, and **the image now has
+no libm in it at all**.
+
 ### The same setting written out four times: about 2,970 bytes
 
 `menu_value` (1,280), `menu_adjust` (1,288), `setreg_get` (266) and
@@ -133,7 +159,7 @@ framework alone, and 8,080 bytes smaller than `main` before the fonts
 changed.
 
 (The cap in `scripts/flash-size.py` came down with the next saving, to
-**124,768**: the image must not grow past what it is now.)
+**123,336**: the image must not grow past what it is now.)
 
 ### The panel framework's hooks: the thing to fix before adding features
 
@@ -187,7 +213,8 @@ only because it was going to carry a dozen menus.
 | `feature/ui-panel-changes-only` | 130,904 | the panel framework (+2,600) |
 | `feature/experimental-table-system` | 130,224 | the settings table and F5 = More (-680 on top of that) |
 | `feature/experimental-table-system` | 125,824 | and our own decimal printing (-4,400) |
-| `feature/experimental-table-system` | **124,768** | and no libm `log10` (-1,056) |
+| `feature/experimental-table-system` | 124,768 | and no libm `log10` (-1,056) |
+| `feature/experimental-table-system` | **123,336** | and no libm at all (-1,432) |
 | `feature/buzz-per-function-threshold` | 134,924 | the alarm, hand-written |
 | `feature/buzz-panel-framework` | 137,668 | the same alarm on the framework |
 | `main` without the float printing | 121,244 | the float-print win, measured |

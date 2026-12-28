@@ -227,6 +227,7 @@ lib/datalog/     recording: 10,668 readings at 0x08030000    [host-tested,
                                                              power-cut fuzzed]
 lib/scpi/        SCPI parser: short/long forms, queries, errors  [host-tested]
 lib/fmt/         decimal printing without the C library's float printf [host-tested]
+lib/math/        sqrt and exp without the C library's libm    [host-tested]
 lib/sim/         HOST ONLY: bit-level HY3131, panel decoder, NOR flash, board
 lib/ui/          framebuffer, themes, stock fonts, screens   [host-tested]
 lib/display/     panel driver, 8-bit parallel                [host-tested]

@@ -15,6 +15,7 @@
 #include "app.h"
 
 #include <math.h>
+#include "mathf.h"
 #include <stdio.h>
 #include <string.h>
 
@@ -78,7 +79,7 @@ static bool apply_range_number(app_t *a, meas_fn_t fn, const char *arg)
     if (scpi_match_word(arg, "MINimum")) return set_manual_range(a, fn, 0);
     if (scpi_match_word(arg, "MAXimum")) return set_manual_range(a, fn, n - 1);
     double v;
-    if (!scpi_parse_number(arg, &v) || v != floor(v) || v < 1 || v > n) return false;
+    if (!scpi_parse_number(arg, &v) || !(v >= 1.0 && v <= (double)n) || (double)(int)v != v) return false;
     return set_manual_range(a, fn, (int)v - 1);
 }
 
@@ -497,7 +498,7 @@ static void h_db_ref(scpi_t *s, const scpi_call_t *c)
         scpi_error(s, SCPI_E_PARAM);
         return;
     }
-    a->db_ref_centi = (int32_t)lround(v * 100.0);   /* the Utility menu's dB REFERENCE, kept (issue #28) */
+    a->db_ref_centi = (int32_t)mat_lround(v * 100.0);   /* the Utility menu's dB REFERENCE, kept (issue #28) */
     a->dirty = true;
 }
 
@@ -564,7 +565,7 @@ static void h_beep_freq(scpi_t *s, const scpi_call_t *c)
     double v;
     if (!c->argc || !scpi_parse_number(c->argv[0], &v)) { scpi_error(s, SCPI_E_PARAM); return; }
     if (v < SND_PITCH_MIN || v > SND_PITCH_MAX) { scpi_error(s, SCPI_E_PARAM); return; }
-    a->snd.pitch_hz = (uint16_t)lround(v);
+    a->snd.pitch_hz = (uint16_t)mat_lround(v);
     a->dirty = true;
 }
 
@@ -575,7 +576,7 @@ static void h_beep_vol(scpi_t *s, const scpi_call_t *c)
     double v;
     if (!c->argc || !scpi_parse_number(c->argv[0], &v)) { scpi_error(s, SCPI_E_PARAM); return; }
     if (v < SND_VOL_MIN || v > 100) { scpi_error(s, SCPI_E_PARAM); return; }
-    a->snd.volume = (uint8_t)lround(v);
+    a->snd.volume = (uint8_t)mat_lround(v);
     a->dirty = true;
 }
 
@@ -598,7 +599,7 @@ static void beep_env(scpi_t *s, const scpi_call_t *c, int which, int lo, int hi)
     if (c->query) { scpi_replyf(s, "%d", cur[which]); return; }
     double v;
     if (!c->argc || !scpi_parse_number(c->argv[0], &v) || v < lo || v > hi) { scpi_error(s, SCPI_E_PARAM); return; }
-    int n = (int)lround(v);
+    int n = (int)mat_lround(v);
     switch (which) {
     case 0: a->snd.attack_ms = (uint8_t)n; break;
     case 1: a->snd.release_ms = (uint16_t)n; break;
@@ -851,7 +852,7 @@ static void h_rtd_lead(scpi_t *s, const scpi_call_t *c)
         scpi_error(s, SCPI_E_PARAM);
         return;
     }
-    a->rtd_lead_mohm = (uint16_t)lround(v * 1000.0);
+    a->rtd_lead_mohm = (uint16_t)mat_lround(v * 1000.0);
     a->acq.rtd_lead_ohm = a->rtd_lead_mohm / 1000.0;
     a->dirty = true;
 }
@@ -862,7 +863,7 @@ static void h_cont_thr(scpi_t *s, const scpi_call_t *c)
     if (c->query) { scpi_replyf(s, "%u", a->cont_threshold); return; }
     double v;
     if (!c->argc || !scpi_parse_number(c->argv[0], &v) || v < 1 || v > 1000) { scpi_error(s, SCPI_E_PARAM); return; }
-    a->cont_threshold = (uint16_t)lround(v);
+    a->cont_threshold = (uint16_t)mat_lround(v);
 }
 
 /* ---- recording: our LOG subsystem (stock's record commands are not recovered) -- */

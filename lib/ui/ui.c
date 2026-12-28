@@ -10,6 +10,7 @@
 
 #include "label_font.h"
 #include "fmt.h"
+#include "mathf.h"
 
 /* Sampled from the manual screenshots (docs/manual/screens/). */
 /* Sampled from the manual's screens (docs/ui-development.md): yellow
@@ -677,7 +678,7 @@ static int hist_bins(const trace_t *t, int *bin, int nb, float *lo, float *hi,
     }
     *mean = sum / t->n;
     double var = sq / t->n - *mean * *mean;
-    *sd = var > 0 ? sqrt(var) : 0;
+    *sd = var > 0 ? mat_sqrt(var) : 0;
     return most;
 }
 

@@ -8,6 +8,8 @@
 
 #include <math.h>
 
+#include "mathf.h"
+
 /* ---- PT100, IEC 60751 ---------------------------------------------------- */
 
 #define CVD_A  3.9083e-3
@@ -25,7 +27,7 @@ double meas_pt100_temp(double r, bool *overrange)
 {
     /* Closed form for t >= 0 (the C term vanishes), then Newton below 0 C. */
     double q = 1.0 - r / 100.0;
-    double t = (-CVD_A + sqrt(CVD_A * CVD_A - 4.0 * CVD_B * q)) / (2.0 * CVD_B);
+    double t = (-CVD_A + mat_sqrt(CVD_A * CVD_A - 4.0 * CVD_B * q)) / (2.0 * CVD_B);
     if (r < 100.0) {
         for (int i = 0; i < 20; i++) {
             double f  = meas_pt100_ohm(t) - r;
@@ -71,7 +73,7 @@ double meas_tc_k_mv(double t)
 {
     if (t < 0.0) return poly(k_neg, 11, t);
     double u = t - K_A2;
-    return poly(k_pos, 10, t) + K_A0 * exp(K_A1 * u * u);
+    return poly(k_pos, 10, t) + K_A0 * mat_exp(K_A1 * u * u);
 }
 
 /* The EMF is monotonic over the whole domain, so bisection always converges;
@@ -106,7 +108,7 @@ double meas_cj_gain(int32_t g_raw)
 
 double meas_cold_junction(double v1_mv, double v2_mv, int32_t g_raw)
 {
-    double dv = ldexp(v2_mv - v1_mv, -1);
+    double dv = (v2_mv - v1_mv) * 0.5;       /* ldexp(..., -1), exactly */
     return dv / meas_cj_gain(g_raw) - 273.15 - 16.0;
 }
 

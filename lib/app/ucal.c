@@ -2,6 +2,7 @@
 #include "ucal.h"
 
 #include <math.h>
+#include "mathf.h"
 #include <string.h>
 
 #include "readout.h"
@@ -96,7 +97,7 @@ int ucal_zero(ucal_t *u, meas_fn_t fn, int range, double raw)
     /* raw * (1 + g) + o * fs = 0 */
     double o = -raw * (1.0 + s->g_ppm * 1e-6) / fs * 1e6;
     if (fabs(o) > UCAL_MAX_O_PPM) return -4;
-    s->o_ppm = (int32_t)lround(o);
+    s->o_ppm = (int32_t)mat_lround(o);
     return 0;
 }
 
@@ -110,7 +111,7 @@ int ucal_gain(ucal_t *u, meas_fn_t fn, int range, double raw, double target)
     /* raw * (1 + g) + o * fs = target */
     double g = ((target - s->o_ppm * 1e-6 * fs) / raw - 1.0) * 1e6;
     if (fabs(g) > UCAL_MAX_G_PPM) return -4;
-    s->g_ppm = (int32_t)lround(g);
+    s->g_ppm = (int32_t)mat_lround(g);
     return 0;
 }
 

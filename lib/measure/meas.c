@@ -13,6 +13,8 @@
 #include <math.h>
 #include <string.h>
 
+#include "mathf.h"
+
 #define FULL        8388606.0                  /* 0x4AFFFFFE, 2^23 - 2 */
 #define RMS_FULL    262143.0                   /* 0x410FFFF8 (double), 2^18 - 1 */
 #define K_DC        ((double)1.36667f)         /* 0x3FAEEF0B */
@@ -271,7 +273,7 @@ double meas_ac(const meas_cal_t *cal, meas_fn_t fn, int range,
     rms_sq &= 0x3FFFFFFFFFull;
     double k = (fn == MEAS_ACV) ? k_acv[range] : k_aci[range];
     int slot = (fn == MEAS_ACV && range == 4) ? 3 : range;
-    double v = sqrt((double)rms_sq) / RMS_FULL * k * gain(cal, fn, slot);
+    double v = mat_sqrt((double)rms_sq) / RMS_FULL * k * gain(cal, fn, slot);
     if (fn == MEAS_ACI && !cal_mode && v < fullscale[fn][range] * 0.01)
         v = 0.0;
     return meas_to_si(fn, range, v);
@@ -349,7 +351,7 @@ double meas_cap_slope(const meas_cal_t *cal, int range, double v_prev,
     if (range < 5 || range > 6) return NAN;
     double dv = v_now - v_prev;
     if (dv == 0.0) return NAN;
-    double c = ldexp((double)count, 1) / 1000.0 / dv * 0.00018 * 1000.0
+    double c = (double)count * 2.0 / 1000.0 / dv * 0.00018 * 1000.0
              * gain(cal, MEAS_CAP, range) - (double)cal->zero[MEAS_CAP][range] / 1e4;
     if (overrange && v_now >= (double)0.666666f) *overrange = true;
     return meas_to_si(MEAS_CAP, range, c);
