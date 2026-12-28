@@ -90,7 +90,10 @@ static void test_the_g_differences(void)
         0.0000015
     };
     const int nv = (int)(sizeof vals / sizeof vals[0]);
-    int n = 0;
+    char msg[1024];
+    int len = 0, n = 0;
+
+    msg[0] = 0;
 
     for (int i = 0; i < nv; i++)
         for (int p = 1; p <= 8; p++)
@@ -99,14 +102,14 @@ static void test_the_g_differences(void)
                 snprintf(f, sizeof f, alt ? "%%#.%dg" : "%%.%dg", p);
                 snprintf(a, sizeof a, f, vals[i]);
                 fmt_g(b, sizeof b, vals[i], p, alt, -1);
-                if (strcmp(a, b)) {
-                    printf("DIFFG v=%.17g prec=%d alt=%d libc='%s' ours='%s'\n",
-                           vals[i], p, alt, a, b);
+                if (strcmp(a, b) && len < (int)sizeof msg - 120) {
+                    len += snprintf(msg + len, sizeof msg - len,
+                                    "v=%.17g prec=%d alt=%d libc='%s' ours='%s' | ",
+                                    vals[i], p, alt, a, b);
                     n++;
                 }
             }
-    printf("DIFFG TOTAL %d\n", n);
-    TEST_ASSERT_TRUE(1);
+    TEST_FAIL_MESSAGE(msg);
 }
 
 static void test_the_awkward_ones(void)
