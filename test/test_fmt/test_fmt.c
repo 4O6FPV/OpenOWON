@@ -87,7 +87,8 @@ static void test_the_g_differences(void)
         2.25, 0.000109, 9.91e37, 1e9, 1e-9, 123456.789, 9.999999, 0.0001,
         1.0 / 3.0, 2.0 / 3.0, 1e-300, 1e300, 1.7976931348623157e308,
         2.2250738585072014e-308, 1e6, 1e-6, 99999.5, 99999.4, 0.0000005,
-        0.0000015
+        0.0000015, 99999.95, 999999.5, 9999.95, 999.995, 99.995, 9.995,
+        0.999995, 0.0999995, 0.00999995, 1.0000005, 99999999999.5
     };
     const int nv = (int)(sizeof vals / sizeof vals[0]);
     char msg[1024];
@@ -109,6 +110,30 @@ static void test_the_g_differences(void)
                     n++;
                 }
             }
+
+    /* and a random sweep, to catch a family the fixed list misses */
+    {
+        uint64_t st = 0x123456789abcdefULL;
+        for (int i = 0; i < 4000; i++) {
+            double v;
+            st ^= st << 13; st ^= st >> 7; st ^= st << 17;
+            memcpy(&v, &st, sizeof v);
+            if (v != v || v > 1e30 || v < -1e30) continue;
+            for (int p = 1; p <= 8; p++)
+                for (int alt = 0; alt < 2; alt++) {
+                    char f[16], a[128], b[128];
+                    snprintf(f, sizeof f, alt ? "%%#.%dg" : "%%.%dg", p);
+                    snprintf(a, sizeof a, f, v);
+                    fmt_g(b, sizeof b, v, p, alt, -1);
+                    if (strcmp(a, b) && len < (int)sizeof msg - 120) {
+                        len += snprintf(msg + len, sizeof msg - len,
+                                        "RAND v=%.17g prec=%d alt=%d libc='%s' ours='%s' | ",
+                                        v, p, alt, a, b);
+                        n++;
+                    }
+                }
+        }
+    }
     TEST_FAIL_MESSAGE(msg);
 }
 
