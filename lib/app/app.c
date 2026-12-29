@@ -1214,7 +1214,7 @@ static void autohold(app_t *a, double mean, bool over, int r)
 }
 
 /* B19: the 10 A input's duty. Above APP_HIGH_A on the A jack for
- * APP_HIGH_A_ON_MS: warn under the reading and sound the alarm every second
+ * APP_HIGH_A_ON_MS: warn under the reading and beep the warning every second
  * until the current drops; then ask for APP_HIGH_A_REST_MS of rest. */
 static void high_current(app_t *a, double amps, bool over, uint32_t now)
 {
@@ -1228,8 +1228,8 @@ static void high_current(app_t *a, double amps, bool over, uint32_t now)
     }
     a->high_a = high;
     if (a->high_a_rest && !high && now - a->high_a_off_at >= APP_HIGH_A_REST_MS) a->high_a_rest = false;
-    if (high && now - a->high_a_since >= APP_HIGH_A_ON_MS && now - a->alarm_at >= APP_ALARM_EVERY_MS) {
-        a->alarm_at = now;
+    if (high && now - a->high_a_since >= APP_HIGH_A_ON_MS && now - a->high_a_beep_at >= APP_HIGH_A_BEEP_MS) {
+        a->high_a_beep_at = now;
         app_sound(a, SND_ALARM);
     }
 }

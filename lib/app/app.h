@@ -50,7 +50,7 @@ typedef enum { UCAL_JOB_IDLE = 0, UCAL_JOB_BUSY, UCAL_JOB_DONE, UCAL_JOB_ERR } u
 #define APP_HIGH_A           7.0
 #define APP_HIGH_A_ON_MS     30000u
 #define APP_HIGH_A_REST_MS   30000u
-#define APP_ALARM_EVERY_MS   1000u
+#define APP_HIGH_A_BEEP_MS   1000u   /* the high-current warning beep */
 /* Auto-hold (B15): freeze the display on a stable reading and beep. */
 #define APP_AH_STABLE_N     5     /* display updates in tolerance (~1 s at 200 ms) */
 #define APP_AH_STABLE_SLOW_N 2    /* ... at VLO and ULO: each is a 1-2 s mean (issue #70) */
@@ -171,7 +171,7 @@ typedef struct app {
     uint32_t  high_a_since;
     uint32_t  high_a_off_at;          /* when it last dropped below (rest timer) */
     bool      high_a_rest;            /* resting after a long high-current run */
-    uint32_t  alarm_at;
+    uint32_t  high_a_beep_at;          /* the last high-current warning beep */
     bool      overload;
     bool      sample_over;            /* a conversion flagged over-range since the last update */
     uint8_t   rate_set;               /* SPEED last given to the board, +1 (0: never) */

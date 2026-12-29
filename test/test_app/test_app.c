@@ -2000,7 +2000,7 @@ static void test_pt100_lead_correction(void)
 }
 
 /* B19: the 10 A input may carry over 7 A for 30 s, then needs 30 s off.
- * After 30 s the meter warns and alarms every second; once the load is off
+ * After 30 s the meter warns and beeps every second; once the load is off
  * it counts down the rest. Below 7 A, or on the mA jack, nothing. */
 static void test_ten_amp_duty_warning(void)
 {
@@ -2016,7 +2016,7 @@ static void test_ten_amp_duty_warning(void)
     TEST_ASSERT_EQUAL_UINT(b, sim_board_beeps());             /* under 30 s: quiet */
     sim_board_run(&app, 10000);
     TEST_ASSERT_NOT_NULL(strstr(app.view.sub, "remove the load"));
-    TEST_ASSERT_TRUE(sim_board_beeps() >= b + 4);             /* alarm each second */
+    TEST_ASSERT_TRUE(sim_board_beeps() >= b + 4);             /* warning beep each second */
     w->dci = 0.0;
     sim_board_run(&app, 2000);
     TEST_ASSERT_NOT_NULL(strstr(app.view.sub, "rest"));
