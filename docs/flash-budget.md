@@ -258,6 +258,7 @@ menus.
 | `feature/experimental-table-system` | 124,768 | and no libm `log10` (-1,056) |
 | `feature/experimental-table-system` | 123,336 | and no libm at all (-1,432) |
 | `feature/experimental-table-system` | **123,272** | and the review's fixes (-64) |
+| `feature/experimental-table-system` | **123,476** | and the panel's keys: the Range key, the modal's owner, the dBm reference's box (+208) |
 | `feature/buzz-per-function-threshold` | 134,924 | the alarm, hand-written |
 | `feature/buzz-panel-framework` | 137,668 | the same alarm on the framework |
 | `main` without the float printing | 121,244 | the float-print win, measured |
