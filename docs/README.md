@@ -24,6 +24,7 @@
 | [bench.md](bench.md) | the debug-probe runbook, and what it found: our meter is readout-protected |
 | [ui-development.md](ui-development.md) | designing screens on the host |
 | [ui-panel-framework.md](ui-panel-framework.md) | the second level of menu: a page of rows per function |
+| [decisions.md](decisions.md) | **decision record**: what was decided and why - the panel framework's keys, the themes' highlight, the picker's order |
 | [settings-record.md](settings-record.md) | **what the meter remembers**: the settings record, why it grew, and what it means for the new features |
 | [flash-budget.md](flash-budget.md) | the image's size: what is used, what is free, what each lever is worth |
 | [power-controller.md](power-controller.md) | plan: our own ATtiny202 firmware (short-press power-on, battery, off-drain) |
