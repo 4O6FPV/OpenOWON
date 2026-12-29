@@ -51,24 +51,32 @@ key UTILITY
 run 300
 
 # F5 is always "More": the speed is a row on that page (the first key), and
-# the arrows step it, as they do in the Utility menu: LOW, MID, HIGH.
+# its own key opens the modal, which lists the speeds from HIGH down and
+# cycles through them, round the ends.
 run 300
 key F5
 run 300
 expect key1 LOW
-key RIGHT
-run 300
-expect key1 MID
-key RIGHT
-run 300
-expect key1 HIGH
-key RIGHT
-run 300
-expect key1 HIGH
-key LEFT
-key LEFT
+key F1
 run 300
 expect key1 LOW
+key F1
+run 300
+expect key1 VLO
+key F1
+run 300
+expect key1 ULO
+key F1
+run 300
+expect key1 HIGH
+key F1
+run 300
+expect key1 MID
+key F1
+run 300
+expect key1 LOW
+key F5
+run 300
 key F5
 run 300
 # VLO: the mean of each second, at LOW's conversion rate (the speed over

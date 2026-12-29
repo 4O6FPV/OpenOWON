@@ -1,0 +1,74 @@
+# The panel's keys (docs/defects/): the Range key acts on the row under the
+# cursor, the modal belongs to the key that opened it, and the dBm
+# reference has a modal of its own. Each expect is a check.
+
+set dcv 1.5
+run 3000              # the meter starts on DC volts
+expect reading 1.5000
+expect func DCV
+
+# F5 is "More": the common page, with the reading still on screen.
+key F5
+run 500
+expect key1 LOW            # the speed
+expect key2 ON             # the beeper
+expect key3 stock          # the theme
+expect key4 600 Ω          # the dBm reference
+expect key5                # Back has no value
+
+# The modal belongs to the key that opened it: another soft key closes it,
+# and the value under the cursor does not move.
+key F1              # the speed's modal opens
+run 300
+key F2              # another key: it closes the modal
+run 300
+key F1              # the speed's own key opens it again
+run 300
+key F1              # and cycles it: LOW -> VLO
+run 300
+expect key1 VLO
+
+# The Range key does what the row under the cursor's own key does: it opens
+# that row's modal, and the row's own key cycles it.
+key F5              # close the modal
+run 300
+key LEFT            # the Range key: the speed's modal
+run 300
+key F1              # the speed's own key cycles it: VLO -> ULO
+run 300
+expect key1 ULO
+key LEFT            # the Range key closes the modal
+run 300
+key LEFT            # and opens it again
+run 300
+key F1              # it cycles: ULO -> HIGH
+run 300
+expect key1 HIGH
+key F5              # close the modal
+run 300
+
+# The dBm reference has a modal of its own: the impedances.
+key F4              # the dBm reference row: the modal opens
+run 300
+key F4              # the same key: it cycles, 600 -> 800 ohm
+run 300
+expect key4 800 Ω
+key F5              # close the modal
+run 300
+
+# The Range key carries out BACK when BACK is under the cursor.
+key DOWN            # the cursor moves to Back
+run 300
+key LEFT            # the Range key: back
+run 500
+expect label5 MORE  # the measurement's own softkeys are back
+
+# The dBm reference is the volts' business: on another screen its key is
+# blank and Back keeps its own.
+key CAP
+run 500
+key F5
+run 500
+expect key1 HIGH    # the speed, where the scenario left it
+expect key4         # blank: no dBm reference on this screen
+expect label5 BACK  # and Back keeps the last key

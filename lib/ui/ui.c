@@ -22,14 +22,21 @@ const theme_t theme_stock = { "stock",
     RGB(61,82,101), RGB(119,127,150), RGB(20,250,248), RGB(0,255,0),
     RGB(255,255,255), true, 0, 0, 0, 0 };
 
+/* The accent is the current item's colour: the menu's selected row, the
+ * modal's chosen choice and the soft key under the cursor. So it has to be
+ * a colour of its own - not the soft key labels' and not the values' - or
+ * the current item does not stand out (the dark theme's accent was the
+ * same light blue as its labels). */
 const theme_t theme_dark = { "dark",
-    RGB(12,14,18), RGB(232,238,245), RGB(130,140,152), RGB(80,190,255),
+    RGB(12,14,18), RGB(232,238,245), RGB(130,140,152), RGB(255,190,40),
     RGB(250,110,90), RGB(52,60,72), RGB(80,225,180),
     RGB(28,33,42), RGB(60,70,84), RGB(90,200,255), RGB(60,220,120),
     RGB(226,232,240), false, 0, 0, 0, 0 };
 
+/* White: the amber accent was the same colour as the soft key labels, and
+ * nearly the chrome text. */
 const theme_t theme_amber = { "amber",
-    RGB(10,7,2), RGB(255,176,32), RGB(150,104,20), RGB(255,214,110),
+    RGB(10,7,2), RGB(255,176,32), RGB(150,104,20), RGB(255,255,255),
     RGB(255,90,40), RGB(78,54,10), RGB(255,176,32),
     RGB(40,27,6), RGB(92,64,14), RGB(255,214,110), RGB(210,170,40),
     RGB(255,206,96), false, 0, 0, 0, 0 };
@@ -43,9 +50,11 @@ const theme_t theme_paper = { "paper",
 /* Neon on a night sky (the owner's request, 2026-11-16): hot-pink
  * readings, cyan units and traces, a violet grid, sunset orange for
  * warnings so they stay distinct from the pink, and a sunset-yellow glow
- * on the horizon above the footer. */
+ * on the horizon above the footer. The accent is lime: the cyan one was
+ * the same colour as the soft key labels (and the trace's), so the current
+ * item did not stand out. */
 const theme_t theme_synthwave = { "synthwave",
-    RGB(18,6,36), RGB(255,80,200), RGB(160,128,210), RGB(40,230,255),
+    RGB(18,6,36), RGB(255,80,200), RGB(160,128,210), RGB(140,255,0),
     RGB(255,150,40), RGB(96,36,140), RGB(40,230,255),
     RGB(44,14,80), RGB(84,30,128), RGB(40,230,255), RGB(70,255,170),
     RGB(250,226,255), false, RGB(255,206,64), RGB(190,30,120), 72, 0 };
@@ -64,9 +73,10 @@ const theme_t theme_bench = { "bench",
  * white cards (bar, footer, softkeys) on a cool grey page, ink text and
  * secondary text, blue accent and trace, the page's line colour for value
  * boxes, its red and green, its amber mean line. Its grid lines are too faint for the panel: the axis colour
- * halfway to the background instead. */
+ * halfway to the background instead. The accent is violet: the blue one
+ * was the same colour as the soft key labels. */
 const theme_t theme_studio = { "studio",
-    RGB(242,243,246), RGB(15,18,34), RGB(75,81,99), RGB(37,99,235),
+    RGB(242,243,246), RGB(15,18,34), RGB(75,81,99), RGB(124,58,237),
     RGB(225,29,72), RGB(190,193,203), RGB(37,99,235),
     RGB(255,255,255), RGB(229,231,238), RGB(37,99,235), RGB(5,150,105),
     RGB(15,18,34), false, 0, 0, 0, RGB(217,119,6) };   /* --mean: amber on the blue bars */
@@ -74,9 +84,11 @@ const theme_t theme_studio = { "studio",
 /* Green phosphor, an old HP CRT (EEVblog #345): the Live view page's
  * Phosphor colours (esp32/web/css/app.css). Bright green readings and
  * traces, pale phosphor units and chrome text, dim green grid and bars,
- * the page's red for warnings so they stand out from the green. */
+ * the page's red for warnings so they stand out from the green. The accent
+ * is white: the pale green one was the same colour as the chrome text, so
+ * the current item did not stand out from the values. */
 const theme_t theme_phosphor = { "phosphor",
-    RGB(1,6,3), RGB(51,255,102), RGB(111,207,138), RGB(200,255,214),
+    RGB(1,6,3), RGB(51,255,102), RGB(111,207,138), RGB(255,255,255),
     RGB(255,85,85), RGB(12,60,26), RGB(51,255,102),
     RGB(4,24,12), RGB(12,64,28), RGB(143,233,168), RGB(51,255,102),
     RGB(200,255,214), false, 0, 0, 0, RGB(255,210,77) };   /* --mean: the page's gold */

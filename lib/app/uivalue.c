@@ -508,29 +508,41 @@ size_t uivalue_options(const app_t *a, int item, char *out, size_t cap)
 
 /* ---- the choices (the modal picker) ----------------------------------------- */
 
-/* A row with a list of choices: an enum, or the theme. A row with a number
- * or a text has none, and the picker does not open for it. */
+/* The order some rows are shown in, which is not the order of their values.
+ * The speed's ladder runs ULO..HIGH (lib/app/menu.c), but the list is read
+ * from HIGH down: the fastest speed first, as the speeds are read. The value
+ * it holds does not change - only the order it is shown in - so nothing in
+ * the settings record moves. */
+static const uint8_t speed_shown[APP_NSPEED] = {
+    APP_SPEED_HIGH, APP_SPEED_MID, APP_SPEED_LOW, APP_SPEED_VLO, APP_SPEED_ULO
+};
+
+/* A row with a list of choices: an enum, the theme, or a list of impedances.
+ * A row with a number or a text has none, and the picker does not open for
+ * it. */
 int uivalue_choices(int item)
 {
     const uivalue_t *u = &uivalues[item];
     if (u->fmt == UVF_NAMES) return u->ntab;
     if (u->fmt == UVF_THEME) return APP_NTHEMES;
+    if (u->fmt == UVF_OHM16) return u->ntab;         /* the dBm reference */
     return 0;
 }
 
-const char *uivalue_choice(int item, int i)
+/* The value a choice stands for, and the choice a value is. */
+int uivalue_choice_value(int item, int i)
 {
-    const uivalue_t *u = &uivalues[item];
-    if (u->fmt == UVF_NAMES) {
-        const char *const *n = (const char *const *)u->tab;
-        if (i < 0 || i >= u->ntab) return "";
-        return n[i];
+    if (item == MI_SPEED) return (i >= 0 && i < APP_NSPEED) ? speed_shown[i] : 0;
+    return i;
+}
+
+int uivalue_choice_index(int item, int value)
+{
+    if (item == MI_SPEED) {
+        for (int i = 0; i < APP_NSPEED; i++) if (speed_shown[i] == value) return i;
+        return 0;
     }
-    if (u->fmt == UVF_THEME) {
-        if (i < 0 || i >= APP_NTHEMES) return "";
-        return app_themes[i]->name;
-    }
-    return "";
+    return value;
 }
 
 const char *uivalue_label(int item)
