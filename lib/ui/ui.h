@@ -128,8 +128,9 @@ void  trace_range(const trace_t *t, float *lo, float *hi);
 #define UI_NKEYS 5
 
 /* off: the key does nothing just now (e.g. settings while recording): drawn
- * greyed, in th->dim. */
-typedef struct { const char *label, *value; bool off; } softkey_t;
+ * greyed, in th->dim. sel: the key is the one under the cursor (a rail
+ * menu): drawn in the accent. */
+typedef struct { const char *label, *value; bool off, sel; } softkey_t;
 
 /* Bar graph under the reading (B37): frac is the reading over the range's
  * full scale (clamped to +-1.1). Ticks every 10% (longer at 50%); past full
@@ -176,6 +177,11 @@ void screen_menu(fb_t *f, const theme_t *th, const char *title,
 void screen_menu_ex(fb_t *f, const theme_t *th, const char *title,
                     const char *const *items, const char *const *vals, int n, int sel,
                     const softkey_t *keys, int nkeys, const bool *divider_before);
+/* A modal over the screen: a box with a header and a list of choices, the
+ * one under the cursor highlighted. The panel framework's picker
+ * (docs/ui-panel-framework.md). */
+void screen_modal_pick(fb_t *f, const theme_t *th, const char *title,
+                       const char *const *items, int n, int sel);
 int  screen_menu_rows(void);     /* rows visible at once */
 /* B42: a QR code, size x size modules (21..41), bit y*size+x of `bits` set
  * for a dark module (byte i/8, bit i%8), module_px pixels a module, black

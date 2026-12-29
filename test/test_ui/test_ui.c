@@ -265,6 +265,22 @@ static void test_menu_keeps_selection_visible(void)
     TEST_ASSERT_TRUE(screen_menu_rows() >= 8);
 }
 
+/* The modal picker draws six rows; a longer list scrolls, so the chosen
+ * entry is always in the box (the theme list has eight). */
+static void test_the_modal_picker_scrolls_a_long_list(void)
+{
+    const char *items[8] = { "ONE", "TWO", "THREE", "FOUR", "FIVE", "SIX", "SEVEN", "EIGHT" };
+    for (int sel = 0; sel < 8; sel++) {
+        fb_clear(&f, theme_dark.bg);
+        screen_modal_pick(&f, &theme_dark, "PICK", items, 8, sel);
+        /* the chosen row is drawn in the accent colour, once */
+        /* The chosen row is highlighted in the accent colour. Before the
+           fix it was not drawn at all for the entries past the sixth, so
+           the user could not see which one was chosen. */
+        TEST_ASSERT_TRUE_MESSAGE(rows_with(theme_dark.accent, 40) > 0, "the chosen row is drawn");
+    }
+}
+
 /* Labels drawn in vertical strips (the reading's strips and digit cells,
  * issue #78) come out exactly as drawn whole: every glyph of every font, at
  * every strip position, so each glyph falls wholly outside, one pixel in
@@ -576,6 +592,7 @@ int main(void)
     RUN_TEST(test_screens_actually_paint);
     RUN_TEST(test_plot_fixed_scale_clips_to_the_box);
     RUN_TEST(test_menu_keeps_selection_visible);
+    RUN_TEST(test_the_modal_picker_scrolls_a_long_list);
     RUN_TEST(test_label_strips_match_whole);
     RUN_TEST(test_stock_font_metrics);
     RUN_TEST(test_stock_font_paints_within_bounds);

@@ -15,12 +15,14 @@
 #include "app.h"
 
 #include <math.h>
+#include "mathf.h"
 #include <stdio.h>
 #include <string.h>
 
 #include "clock.h"
 #include "readout.h"
 #include "setreg.h"
+#include "fmt.h"
 
 /* Not time-critical: size over speed (the meter build is -O2, and the image
  * must fit 18 bootloader packs; linker/app.ld). */
@@ -77,7 +79,7 @@ static bool apply_range_number(app_t *a, meas_fn_t fn, const char *arg)
     if (scpi_match_word(arg, "MINimum")) return set_manual_range(a, fn, 0);
     if (scpi_match_word(arg, "MAXimum")) return set_manual_range(a, fn, n - 1);
     double v;
-    if (!scpi_parse_number(arg, &v) || v != floor(v) || v < 1 || v > n) return false;
+    if (!scpi_parse_number(arg, &v) || !(v >= 1.0 && v <= (double)n) || (double)(int)v != v) return false;
     return set_manual_range(a, fn, (int)v - 1);
 }
 
@@ -144,7 +146,7 @@ static void h_meas(scpi_t *s, const scpi_call_t *c)
     if (a->dual) {
         if (!a->sec_have) snprintf(sec, sizeof sec, "9.91E+37");
         else if (a->sec_over) snprintf(sec, sizeof sec, "1E+9");
-        else snprintf(sec, sizeof sec, "%E", a->sec_value);
+        else fmt_sci(sec, sizeof sec, a->sec_value, 6, -1);
     }
     if (c->suffix == 2) {                     /* secondary display */
         /* Stock: "%E" of the frequency with dual display on, NONe otherwise
@@ -156,7 +158,7 @@ static void h_meas(scpi_t *s, const scpi_call_t *c)
     double v;
     if (!a->have) snprintf(prim, sizeof prim, "9.91E+37");    /* SCPI not-a-number */
     else if (!app_measurement(a, &v)) snprintf(prim, sizeof prim, "1E+9");
-    else snprintf(prim, sizeof prim, "%E", v);
+    else fmt_sci(prim, sizeof prim, v, 6, -1);
     /* Stock, dual on: MEAS? gives both, "0.000000E+00,1.460261E+01" */
     if (a->dual && c->suffix != 1) scpi_replyf(s, "%s,%s", prim, sec);
     else scpi_reply(s, prim);
@@ -289,7 +291,11 @@ static void power_reply(scpi_t *s, const scpi_call_t *c, int what)
     if (!a->power) { scpi_error(s, SCPI_E_SETTINGS); return; }
     double v = what == 0 ? a->pw_w : what == 1 ? a->pw_wh : what == 2 ? a->pw_ah : a->pw_ms / 1000.0;
     if (what == 0 && !a->pw_have) scpi_reply(s, "9.91E+37");
-    else scpi_replyf(s, "%E", v);
+    else {
+        char b[32];
+        fmt_sci(b, sizeof b, v, 6, -1);
+        scpi_reply(s, b);
+    }
 }
 static void h_meas_pow(scpi_t *s, const scpi_call_t *c)  { power_reply(s, c, 0); }
 static void h_meas_ener(scpi_t *s, const scpi_call_t *c) { power_reply(s, c, 1); }
@@ -310,7 +316,12 @@ static void h_meas2_show(scpi_t *s, const scpi_call_t *c)
     need_query(s, c, true);
     if (!c->query) return;
     if (!a->dual) { scpi_reply(s, "NONe"); return; }
-    if (a->dual_fn == MEAS_FREQ) { scpi_replyf(s, "%.3fHZ", a->sec_have ? a->sec_value : 0.0); return; }
+    if (a->dual_fn == MEAS_FREQ) {
+        char hz[32];
+        fmt_fixed(hz, sizeof hz, a->sec_have ? a->sec_value : 0.0, 3, -1);
+        scpi_replyf(s, "%sHZ", hz);
+        return;
+    }
     char v[24], u[16], uu[16];
     app_dual_sec_text(a, v, sizeof v, u, sizeof u);
     size_t j = 0;
@@ -335,7 +346,11 @@ static void h_meas_show(scpi_t *s, const scpi_call_t *c)
     const app_view_t *vw = &a->view;
     if (a->math == MATH_DBM && (a->fn == MEAS_DCV || a->fn == MEAS_ACV)) {
         /* the big digits (issue #28); LOW is stock's 0 V, the floor's -90 dBm */
-        if (vw->low || !vw->reading[0]) scpi_replyf(s, "%.2f%s", v, vw->unit);
+        if (vw->low || !vw->reading[0]) {
+            char b[32];
+            fmt_fixed(b, sizeof b, v, 2, -1);
+            scpi_replyf(s, "%s%s", b, vw->unit);
+        }
         else scpi_replyf(s, "%s%s", vw->reading, vw->unit);
         return;
     }
@@ -376,8 +391,11 @@ static void h_meas_show(scpi_t *s, const scpi_call_t *c)
         unit[j] = 0;                                                     /* "mVDC", "Hz" */
     }
     snprintf(out, sizeof out, "%s%.*s%s%s", neg ? "-" : "", pad, "000000", num + neg, unit);
-    if (a->dual && a->dual_fn == MEAS_FREQ)
-        scpi_replyf(s, "%s,%.3fHZ", out, a->sec_have ? a->sec_value : 0.0);   /* stock: "...,14.603HZ" */
+    if (a->dual && a->dual_fn == MEAS_FREQ) {
+        char hz[32];
+        fmt_fixed(hz, sizeof hz, a->sec_have ? a->sec_value : 0.0, 3, -1);
+        scpi_replyf(s, "%s,%sHZ", out, hz);            /* stock: "...,14.603HZ" */
+    }
     else if (a->dual) {                                                     /* B23: "1.2345VDC,0.2300VAC" */
         char v[24], u[16], uu[16];
         app_dual_sec_text(a, v, sizeof v, u, sizeof u);
@@ -457,7 +475,12 @@ static void h_calc_state(scpi_t *s, const scpi_call_t *c)
 static void h_null_offset(scpi_t *s, const scpi_call_t *c)
 {
     app_t *a = APP(s);
-    if (c->query) { scpi_replyf(s, "%7.2f", a->rel ? a->rel_value : 0.0); return; }   /* stock: "   0.00" */
+    if (c->query) {                                       /* stock: "   0.00" */
+        char b[32];
+        fmt_fixed(b, sizeof b, a->rel ? a->rel_value : 0.0, 2, 7);
+        scpi_reply(s, b);
+        return;
+    }
     double v;
     if (!c->argc || !scpi_parse_number(c->argv[0], &v)) { scpi_error(s, SCPI_E_PARAM); return; }
     a->rel = true; a->rel_value = v; a->dirty = true;
@@ -475,7 +498,7 @@ static void h_db_ref(scpi_t *s, const scpi_call_t *c)
         scpi_error(s, SCPI_E_PARAM);
         return;
     }
-    a->db_ref_centi = (int32_t)lround(v * 100.0);   /* the Utility menu's dB REFERENCE, kept (issue #28) */
+    a->db_ref_centi = (int32_t)mat_lround(v * 100.0);   /* the Utility menu's dB REFERENCE, kept (issue #28) */
     a->dirty = true;
 }
 
@@ -500,9 +523,13 @@ static void stat_q(scpi_t *s, const scpi_call_t *c, int which)
     bool on = a->math == MATH_STATS;          /* stock: nan unless statistics are on */
     if ((!on || !a->st_n) && which != 3) { scpi_reply(s, "nan"); return; }
     switch (which) {
-    case 0: scpi_replyf(s, "%f", a->st_min); break;
-    case 1: scpi_replyf(s, "%f", a->st_max); break;
-    case 2: scpi_replyf(s, "%f", a->st_sum / a->st_n); break;
+    case 0: case 1: case 2: {
+        char b[40];
+        double v = which == 0 ? a->st_min : which == 1 ? a->st_max : a->st_sum / a->st_n;
+        fmt_fixed(b, sizeof b, v, 6, -1);
+        scpi_reply(s, b);
+        break;
+    }
     default: scpi_replyf(s, "%lu", (unsigned long)a->st_n); break;
     }
 }
@@ -538,7 +565,7 @@ static void h_beep_freq(scpi_t *s, const scpi_call_t *c)
     double v;
     if (!c->argc || !scpi_parse_number(c->argv[0], &v)) { scpi_error(s, SCPI_E_PARAM); return; }
     if (v < SND_PITCH_MIN || v > SND_PITCH_MAX) { scpi_error(s, SCPI_E_PARAM); return; }
-    a->snd.pitch_hz = (uint16_t)lround(v);
+    a->snd.pitch_hz = (uint16_t)mat_lround(v);
     a->dirty = true;
 }
 
@@ -549,7 +576,7 @@ static void h_beep_vol(scpi_t *s, const scpi_call_t *c)
     double v;
     if (!c->argc || !scpi_parse_number(c->argv[0], &v)) { scpi_error(s, SCPI_E_PARAM); return; }
     if (v < SND_VOL_MIN || v > 100) { scpi_error(s, SCPI_E_PARAM); return; }
-    a->snd.volume = (uint8_t)lround(v);
+    a->snd.volume = (uint8_t)mat_lround(v);
     a->dirty = true;
 }
 
@@ -572,7 +599,7 @@ static void beep_env(scpi_t *s, const scpi_call_t *c, int which, int lo, int hi)
     if (c->query) { scpi_replyf(s, "%d", cur[which]); return; }
     double v;
     if (!c->argc || !scpi_parse_number(c->argv[0], &v) || v < lo || v > hi) { scpi_error(s, SCPI_E_PARAM); return; }
-    int n = (int)lround(v);
+    int n = (int)mat_lround(v);
     switch (which) {
     case 0: a->snd.attack_ms = (uint8_t)n; break;
     case 1: a->snd.release_ms = (uint16_t)n; break;
@@ -684,8 +711,10 @@ static void h_fcal_list(scpi_t *s, const scpi_call_t *c)
         char l[24], v[40], b[64];
         meas_fn_t fn; int r;
         app_cal_row(a, i, &fn, &r, l, sizeof l, v, sizeof v);
-        int k = snprintf(b, sizeof b, "%s%s,%.6f,%ld,%s", i ? ";" : "", l,
-                         cal->coef[fn][r] / 1e6, (long)cal->zero[fn][r],
+        char c[40];
+        fmt_fixed(c, sizeof c, cal->coef[fn][r] / 1e6, 6, -1);
+        int k = snprintf(b, sizeof b, "%s%s,%s,%ld,%s", i ? ";" : "", l, c,
+                         (long)cal->zero[fn][r],
                          meas_cal_slot_ok(cal, fn, r) ? "OK" : "BAD");
         if (k > 0) s->write(s->ctx, b, (size_t)(k < (int)sizeof b ? k : (int)sizeof b - 1));
     }
@@ -707,9 +736,11 @@ static void h_diag_range(scpi_t *s, const scpi_call_t *c)
     for (unsigned i = 0; i < n; i++) {                    /* streamed: one step at a time */
         unsigned j = (unsigned)(a->rlog_n - n + i) % APP_RLOG_N;
         char b[80];
-        int k = snprintf(b, sizeof b, "%st=%lu,fn=%s,from=%u,to=%u,v=%.3E,ovl=%u,hunt=%u", i ? ";" : "",
+        char e[32];
+        fmt_sci(e, sizeof e, (double)a->rlog[j].v, 3, -1);
+        int k = snprintf(b, sizeof b, "%st=%lu,fn=%s,from=%u,to=%u,v=%s,ovl=%u,hunt=%u", i ? ";" : "",
                          (unsigned long)a->rlog[j].t, readout_fn_name((meas_fn_t)a->rlog[j].fn),
-                         a->rlog[j].from, a->rlog[j].to, (double)a->rlog[j].v,
+                         a->rlog[j].from, a->rlog[j].to, e,
                          a->rlog[j].flags & 1u, (a->rlog[j].flags >> 1) & 1u);
         if (k > 0) s->write(s->ctx, b, (size_t)(k < (int)sizeof b ? k : (int)sizeof b - 1));
     }
@@ -779,14 +810,22 @@ static void h_tc_emf(scpi_t *s, const scpi_call_t *c)
     app_t *a = APP(s);
     if (!c->query) { scpi_error(s, SCPI_E_COMMAND); return; }
     bool ok = a->fn == MEAS_TEMP && a->range[MEAS_TEMP] == 0 && isfinite(a->tc_emf_mv);
-    scpi_replyf(s, "%E", ok ? a->tc_emf_mv : 9.91E+37);
+    {
+        char b[32];
+        fmt_sci(b, sizeof b, ok ? a->tc_emf_mv : 9.91E+37, 6, -1);
+        scpi_reply(s, b);
+    }
 }
 
 static void h_tc_cj(scpi_t *s, const scpi_call_t *c)
 {
     app_t *a = APP(s);
     if (!c->query) { scpi_error(s, SCPI_E_COMMAND); return; }
-    scpi_replyf(s, "%E", a->acq.have_cj ? a->acq.t_cj : 9.91E+37);
+    {
+        char b[32];
+        fmt_sci(b, sizeof b, a->acq.have_cj ? a->acq.t_cj : 9.91E+37, 6, -1);
+        scpi_reply(s, b);
+    }
 }
 
 /* Ours (B27): PT100 lead resistance, ohms, or NULL to take it from the
@@ -795,7 +834,12 @@ static void h_tc_cj(scpi_t *s, const scpi_call_t *c)
 static void h_rtd_lead(scpi_t *s, const scpi_call_t *c)
 {
     app_t *a = APP(s);
-    if (c->query) { scpi_replyf(s, "%.3f", a->rtd_lead_mohm / 1000.0); return; }
+    if (c->query) {
+        char b[32];
+        fmt_fixed(b, sizeof b, a->rtd_lead_mohm / 1000.0, 3, -1);
+        scpi_reply(s, b);
+        return;
+    }
     if (!c->argc) { scpi_error(s, SCPI_E_MISSING_PARAM); return; }
     double v;
     if (scpi_match_word(c->argv[0], "NULL")) {
@@ -808,7 +852,7 @@ static void h_rtd_lead(scpi_t *s, const scpi_call_t *c)
         scpi_error(s, SCPI_E_PARAM);
         return;
     }
-    a->rtd_lead_mohm = (uint16_t)lround(v * 1000.0);
+    a->rtd_lead_mohm = (uint16_t)mat_lround(v * 1000.0);
     a->acq.rtd_lead_ohm = a->rtd_lead_mohm / 1000.0;
     a->dirty = true;
 }
@@ -819,7 +863,7 @@ static void h_cont_thr(scpi_t *s, const scpi_call_t *c)
     if (c->query) { scpi_replyf(s, "%u", a->cont_threshold); return; }
     double v;
     if (!c->argc || !scpi_parse_number(c->argv[0], &v) || v < 1 || v > 1000) { scpi_error(s, SCPI_E_PARAM); return; }
-    a->cont_threshold = (uint16_t)lround(v);
+    a->cont_threshold = (uint16_t)mat_lround(v);
 }
 
 /* ---- recording: our LOG subsystem (stock's record commands are not recovered) -- */
@@ -875,7 +919,9 @@ static void h_log_interval(scpi_t *s, const scpi_call_t *c)
 {
     app_t *a = APP(s);
     if (c->query) {
-        scpi_replyf(s, "%g", a->rec_manual ? 0.0 : app_rec_interval_ms[a->rec_int_idx] / 1000.0);
+        char b[32];
+        fmt_g(b, sizeof b, a->rec_manual ? 0.0 : app_rec_interval_ms[a->rec_int_idx] / 1000.0, 6, 0, -1);
+        scpi_reply(s, b);
         return;
     }
     if (a->log.active) { scpi_error(s, SCPI_E_SETTINGS); return; }
@@ -976,7 +1022,9 @@ static void h_log_data(scpi_t *s, const scpi_call_t *c)
     for (uint32_t i = i0; i < i1; i++) {
         float f = 0;
         dlog_get(d, i, &f);
-        int len = snprintf(buf, sizeof buf, "%s%E", i > i0 ? "," : "", isfinite(f) ? (double)f : 1E+9);
+        char e[32];
+        fmt_sci(e, sizeof e, isfinite(f) ? (double)f : 1E+9, 6, -1);
+        int len = snprintf(buf, sizeof buf, "%s%s", i > i0 ? "," : "", e);
         s->write(s->ctx, buf, (size_t)len);
     }
     s->write(s->ctx, "\r\n", 2);

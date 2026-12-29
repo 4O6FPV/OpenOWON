@@ -191,7 +191,7 @@ for each key is a bench item.
 | F2 | (graph screen: scale, auto ↔ the range's full scale) |
 | F3 | numeric ↔ graph |
 | F4 | clear stats and trace |
-| F5 | mA/A input, frequency/period, or dBm reference, by context; elsewhere the F5 KEY shortcut (graph screen: pause). No 2W/4W: the XDM1241 has no 4-wire input, and stock maps `CONF:FRES` to resistance |
+| F5 | More: the function's own page (the mA/A input) or the common page (speed, beeper, theme, dBm reference); graph screen: pause | No 2W/4W: the XDM1241 has no 4-wire input, and stock maps `CONF:FRES` to resistance |
 | F6 | next theme |
 | UTILITY | the Utility menu (below) |
 | RECORD | the record screen (below) |
@@ -432,10 +432,16 @@ once real captures exist.
 
 ## Settings persistence
 
+The plain-language version of this section is
+[settings-record.md](settings-record.md): what a settings record is, why it
+grew from 56 to 232 bytes, and what it costs.
+
 `lib/store` keeps power-on settings (function, ranges per function,
 autorange, period mode, dBm reference, continuity threshold, beeper,
-backlight, theme, every Utility menu row, and the recording mode and interval) in two 2 KB pages at 0x0803B800, with append-only 128-byte
-records. Each record has a sequence number and CRC32, and the magic word is
+backlight, theme, every Utility menu row, and the recording mode and interval) in two 2 KB pages at 0x0803B800, with append-only 256-byte
+records (the record itself is 232 bytes; it grew for the functions' own
+settings, `app_t.pset`). Each record has a sequence number and CRC32, and
+the magic word is
 written last.
 
 - **Power cuts.** `test_store` cuts power at every operation of a save, at
@@ -443,15 +449,27 @@ written last.
   reboot the meter holds exactly the old or the new settings, and the next
   save works.
 - **Wear.** Saves wait until settings have been stable for 3 s
-  (`SETTINGS_SAVE_DELAY_MS`), and one page erase serves 16 saves. A failed
-  save is retried 3 s later.
+  (`SETTINGS_SAVE_DELAY_MS`), and one page erase serves 8 saves - it was 16
+  with the old 128-byte records, because half as many fit on a 2 KB page.
+  A failed save is retried 3 s later.
 - **Two address guards.** `lib/store` touches only its own two pages; the HAL
   rechecks independently and never goes near 0x0803D800.
 - **On the meter it is off** until `HAL_STORE_ENABLED` is set
   (`lib/hal/hal_pins.h`), after the v3 dump shows those pages are unused.
 
 The record only ever grows (`settings.c` lists the layout). An older, shorter
-record loads, and fields it lacks keep their defaults.
+record loads, and fields it lacks keep their defaults. The length is what
+tells the layouts apart, not the version number, so the record can grow
+again without a migration: a record one field shorter is still the newest
+one and still wins.
+
+A record written by the firmware before this change sits in a 128-byte
+slot, so the boot reads that layout first and the 256-byte layout after
+it - reading the old one first matters, because the new layout's scan can
+still see an old record that happens to sit on a 256-byte boundary, and
+that one is not the newest. Going back to an older firmware does lose the
+settings: its 128-byte scan does not find a 256-byte record. The
+calibration is in a different part of the flash and is not touched.
 
 ## Not yet built
 

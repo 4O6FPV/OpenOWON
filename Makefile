@@ -58,27 +58,33 @@ test: $(FONTS_H)                ## host unit tests, no hardware
 # The layers that will run on the meter, compiled for the Cortex-M4 with
 # warnings as errors. Catches host-only code creeping into portable layers.
 ARM_CC  = $(HOME)/.platformio/packages/toolchain-gccarmnoneeabi/bin/arm-none-eabi-gcc
-PORTABLE = lib/app/app.c lib/app/acquire.c lib/app/sound.c lib/app/ucal.c lib/app/readout.c lib/app/settings.c lib/app/menu.c lib/datalog/datalog.c lib/savelist/savelist.c \
+PORTABLE = lib/app/app.c lib/app/acquire.c lib/app/sound.c lib/app/ucal.c lib/app/readout.c lib/app/settings.c lib/app/menu.c lib/app/uivalue.c lib/datalog/datalog.c lib/savelist/savelist.c \
            lib/app/app_scpi.c lib/app/clock.c lib/app/power.c lib/app/link.c lib/app/setreg.c lib/app/wifipage.c lib/scpi/scpi.c \
            lib/store/store.c lib/measure/meas.c \
            lib/measure/meas_temp.c lib/ui/ui.c lib/afe/hy3131.c lib/display/lcd.c \
-           lib/console/flashdump.c lib/console/txq.c lib/keypad/keypad.c
+           lib/console/flashdump.c lib/console/txq.c lib/keypad/keypad.c lib/fmt/fmt.c lib/math/mathf.c
 portable: $(FONTS_H)            ## compile the on-meter layers for Cortex-M4, -Werror
 	@test -x $(ARM_CC) || { echo "fetching the ARM toolchain (first run on this machine)"; pio pkg install -e xdm1241 >/dev/null; }
 	@mkdir -p build/portable
 	@for f in $(PORTABLE); do \
 	  $(ARM_CC) -mcpu=cortex-m4 -mthumb -mfloat-abi=hard -mfpu=fpv4-sp-d16 -Os -std=c11 \
-	    -Wall -Wextra -Werror -Ilib/app -Ilib/store -Ilib/datalog -Ilib/savelist -Ilib/scpi -Ilib/measure -Ilib/ui -Ilib/afe -Ilib/display -Ilib/console -Ilib/keypad \
+	    -Wall -Wextra -Werror -Ilib/app -Ilib/store -Ilib/datalog -Ilib/savelist -Ilib/scpi -Ilib/measure -Ilib/ui -Ilib/afe -Ilib/display -Ilib/console -Ilib/keypad -Ilib/fmt -Ilib/math \
 	    -c $$f -o build/portable/$$(basename $$f .c).o || exit 1; done
 	@echo "portable layers build clean for Cortex-M4"
 
 fw-all: $(FONTS_H)              ## build the target images (pin-free, serial console, panel test, UI, dumper, bench)
 	pio run -e xdm1241 -e xdm1241-serial -e xdm1241-panel -e xdm1241-ui -e xdm1241-dumper -e xdm1241-bench
 
+size: $(FONTS_H)                ## the image's size: used, free in the 18-pack region, by area
+	python3 scripts/flash-size.py
+
+flash-budget: $(FONTS_H)       ## fail if the image grew past the cap in scripts/flash-size.py
+	python3 scripts/flash-size.py
+
 test-scripts:        ## tests for the analysis and bench scripts
 	@for t in scripts/test_*.py; do python3 $$t || exit 1; done
 
-check: test fw-all test-scripts sim portable link-web-test  ## everything that runs without hardware
+check: test fw-all test-scripts sim portable link-web-test flash-budget  ## everything that runs without hardware
 
 fw: $(FONTS_H)                  ## build the target firmware
 	pio run
@@ -97,7 +103,7 @@ installer: $(FONTS_H)           ## build the installer app for this machine (bui
 clean:               ## remove build artefacts
 	rm -rf build .pio
 
-.PHONY: link-release help ui sim screens storyboard reel test test-scripts portable fw-all check fw triage probe clean installer
+.PHONY: link-release help ui sim screens storyboard reel test test-scripts portable fw-all fw flash-budget size check triage probe clean installer
 
 # ---- OpenOWON Link: the ESP32-C3 front end (docs/link.md) -------------------
 link-bundle:                    ## gzip the page into esp32/data/web.bin

@@ -13,6 +13,8 @@
 #include <math.h>
 #include <string.h>
 
+#include "mathf.h"
+
 #define FULL        8388606.0                  /* 0x4AFFFFFE, 2^23 - 2 */
 #define RMS_FULL    262143.0                   /* 0x410FFFF8 (double), 2^18 - 1 */
 #define K_DC        ((double)1.36667f)         /* 0x3FAEEF0B */
@@ -271,7 +273,7 @@ double meas_ac(const meas_cal_t *cal, meas_fn_t fn, int range,
     rms_sq &= 0x3FFFFFFFFFull;
     double k = (fn == MEAS_ACV) ? k_acv[range] : k_aci[range];
     int slot = (fn == MEAS_ACV && range == 4) ? 3 : range;
-    double v = sqrt((double)rms_sq) / RMS_FULL * k * gain(cal, fn, slot);
+    double v = mat_sqrt((double)rms_sq) / RMS_FULL * k * gain(cal, fn, slot);
     if (fn == MEAS_ACI && !cal_mode && v < fullscale[fn][range] * 0.01)
         v = 0.0;
     return meas_to_si(fn, range, v);
@@ -349,7 +351,7 @@ double meas_cap_slope(const meas_cal_t *cal, int range, double v_prev,
     if (range < 5 || range > 6) return NAN;
     double dv = v_now - v_prev;
     if (dv == 0.0) return NAN;
-    double c = ldexp((double)count, 1) / 1000.0 / dv * 0.00018 * 1000.0
+    double c = (double)count * 2.0 / 1000.0 / dv * 0.00018 * 1000.0
              * gain(cal, MEAS_CAP, range) - (double)cal->zero[MEAS_CAP][range] / 1e4;
     if (overrange && v_now >= (double)0.666666f) *overrange = true;
     return meas_to_si(MEAS_CAP, range, c);
@@ -457,11 +459,40 @@ const uint16_t meas_dbm_rref[MEAS_NRREF] = {
     50, 75, 93, 110, 124, 125, 135, 150, 250, 300, 500, 600, 800, 900, 1000, 1200, 8000
 };
 
+/* log10 without libm: the binary exponent, then the series
+ *
+ *   ln(m) = 2 * (t + t^3/3 + t^5/5 + ...),   t = (m-1)/(m+1)
+ *
+ * with m in [1,2), so |t| <= 1/3 and the series is short.  Six terms are
+ * enough: the error is under 2e-8 in log10, which is 2e-7 dB - the dB
+ * reading is shown to 0.01 dB, so this is far below what it can show.
+ *
+ * The C library's log10 pulls 2.5 KB of libm into the image (its log, its
+ * exp and the tables), for one call (docs/flash-budget.md). */
+static double fast_log10(double x)
+{
+    union { double d; uint64_t u; } b;
+    int e;
+    double m, t, t2, s;
+
+    b.d = x;
+    e = (int)((b.u >> 52) & 0x7ff) - 1023;         /* the exponent */
+    b.u = (b.u & 0x000fffffffffffffULL) | (1ULL << 52) | (1023ULL << 52);
+    m = b.d;                                      /* 1 <= m < 2 */
+    t = (m - 1.0) / (m + 1.0);
+    t2 = t * t;
+    s = t * (2.0 + t2 * (0.666666666666666667 + t2 * (0.4 + t2 *
+        (0.285714285714285714 + t2 * (0.222222222222222222 + t2 *
+        (0.181818181818181818 + t2 * 0.153846153846153846))))));
+    /* log10(x) = (e + ln(m)/ln 2) * log10(2) */
+    return ((double)e + s * 1.44269504088896340736) * 0.30102999566398119521;
+}
+
 double meas_dbm(double v, double rref)
 {
     double p = v * v / rref * 1000.0;
     if (p == 0.0 || !isnormal(p)) p = 1e-9;
-    return 10.0 * log10(p);
+    return 10.0 * fast_log10(p);
 }
 
 double meas_db(double v, double rref, int32_t ref_centi_dbm)

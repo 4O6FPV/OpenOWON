@@ -24,9 +24,10 @@ calibration is used as is and never modified.
 - **Data logging:** 10,668 readings (stock: 1,000), from every 15 ms to
   every 5 minutes, kept through power cuts, browsable on screen and
   downloadable over USB.
-- **Saved readings:** F5 saves the reading on screen to a list of 169, each
-  in its own unit (volts, then amps, then ohms...), with its time; reviewed
-  on the meter as a list or downloaded over USB.
+- **Saved readings:** press **RECORD** twice to open the saved list and
+  **F1** to save the reading on screen: a list of 169, each in its own unit
+  (volts, then amps, then ohms...), with its time; reviewed on the meter as
+  a list or downloaded over USB.
 - **Power and energy:** watts, Wh and Ah from current and voltage on one
   connection.
 - **More measurement tools:** auto-hold, a bar graph, AC + DC on one
@@ -34,7 +35,7 @@ calibration is used as is and never modified.
   duty-cycle alarm for the 10 A input.
 - **A nicer meter to use:** eight colour themes, steady digits that don't
   shift as the reading changes, an adjustable beeper with its own key-click
-  volume, an F5 shortcut key, and a backlight that dims without whining.
+  volume, a More menu on F5, and a backlight that dims without whining.
   It switches itself off after an idle time or on an empty battery.
   Every setting is remembered.
 - **Standard SCPI remote control** over USB, compatible with stock's reply

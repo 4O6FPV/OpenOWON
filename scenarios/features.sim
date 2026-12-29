@@ -50,27 +50,45 @@ shot build/sim-34-beep-settings.bmp
 key UTILITY
 run 300
 
-# F5 KEY (0.2.0, forum #326): in DC volts F5 steps the speed, through ULO
-# and VLO since issue #70: LOW, MID, HIGH, ULO, VLO, LOW.
+# F5 is always "More": the speed is a row on that page (the first key), and
+# the arrows step it, as they do in the Utility menu: LOW, MID, HIGH.
 run 300
-expect key5 LOW
 key F5
 run 300
-expect key5 MID
-key F5
+expect key1 LOW
+key RIGHT
+run 300
+expect key1 MID
+key RIGHT
+run 300
+expect key1 HIGH
+key RIGHT
+run 300
+expect key1 HIGH
+key LEFT
+key LEFT
+run 300
+expect key1 LOW
 key F5
 run 300
-expect key5 ULO
-key F5
+# VLO: the mean of each second, at LOW's conversion rate (the speed over
+# SCPI: the More page's row steps the menu's order, and stops at HIGH)
+menu SPEED
+key LEFT
 run 300
-expect key5 VLO
-# VLO: the mean of each second, at LOW's conversion rate
+expect menu VLO
+key UTILITY
+run 300
+expect menu (closed)
 set dcv 1.5
 run 2500
 expect reading 1.5000
-key F5
+menu SPEED
+key RIGHT
 run 300
-expect key5 LOW
+expect menu LOW
+key UTILITY
+run 300
 
 # CLICK VOLUME (0.2.0, forum #325): its own level, down to OFF.
 menu CLICK VOLUME
@@ -182,22 +200,29 @@ set jack_a 0
 # Saved readings (0.2.0, forum #331): a list in mixed units. RECORD twice
 # opens it; SAVE KEY on makes F5 save on the measure screen.
 key V
+run 1000
 key RECORD
 key RECORD
 run 300
 expect sub SAVED 0/169
-key F1
-run 300
-expect key1 ON
-key F5
+expect key1 0           # the count of saved readings
+key F5                  # EXIT, back to the measurement
 set dcv 1.2345
 run 1000
-key F5
+key RECORD              # the saved screen, and SAVE
+key RECORD
+key F1
+run 300
+expect key1 1
+key RECORD              # back to the measurement
 run 100
 key OHM
 set ohm 4700
 run 2500
-key F5
+key RECORD
+key RECORD
+key F1
+key RECORD
 run 100
 send SAVE:DATA?
 run 100
@@ -279,14 +304,6 @@ key LEFT
 run 300
 expect menu 9.92 dBm
 key UTILITY
-key RECORD                 # SAVE KEY off: F5 steps the dBm impedance again
-key RECORD
-run 300
-key F1
-run 300
-expect key1 OFF
-key F5
-run 300
 key V                      # DC volts, then AC
 key V
 set acv 0.774597
@@ -297,8 +314,12 @@ run 1500
 expect reading 0.00
 expect unit dBm
 expect sub 0.7746 V AC   REF 600 Ω
-expect key5 600
 shot build/sim-46-dbm.bmp
+key F5                    # More: the dBm reference is on its fourth key
+run 300
+expect key4 600 Ω
+key F5
+run 300
 key MATH                   # dB
 run 1500
 expect reading -9.92

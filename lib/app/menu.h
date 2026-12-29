@@ -33,7 +33,6 @@ typedef enum {
     MI_LOWBATT_OFF,     /* B48: switch off on an empty cell */
     /* measuring */
     MI_SPEED,
-    MI_F5_KEY,          /* forum #326: the F5 shortcut */
     MI_THRESHOLD,
     MI_DIODE_TH,
     MI_TEMP_UNIT,

@@ -3,10 +3,12 @@
 #include "clock.h"
 
 #include <math.h>
+#include "mathf.h"
 #include <stdio.h>
 #include <string.h>
 
 #include "readout.h"
+#include "fmt.h"
 
 /* Code off the measuring path (keys, setup, saved readings, text for the
  * calibration page) is built for size, as the -Os files are: the image must
@@ -107,7 +109,7 @@ static void set_hunting(app_t *a, bool on)
     acq_set_fast(&a->acq, on);
 }
 
-static void restart(app_t *a)
+void app_restart(app_t *a)
 {
     a->range[a->fn] = avail(a, a->fn, a->range[a->fn]);
     acq_select(&a->acq, a->fn, a->range[a->fn]);
@@ -145,7 +147,7 @@ void app_select(app_t *a, meas_fn_t fn)
         stats_reset(a);
         graph_reset(a);
     }
-    restart(a);
+    app_restart(a);
 }
 
 /* Preferences: what the Utility menu edits. */
@@ -161,7 +163,6 @@ static void prefs_defaults(app_t *a)
     a->dim_idx = 0;
     a->theme_idx = 0;
     a->rate = 0;
-    a->f5_key = F5_SPEED;               /* forum #326 */
     a->fixed_digits = true;             /* forum #327 */
     a->hires = false;                   /* issue #24 */
     a->temp_unit = MEAS_DEG_C;
@@ -175,20 +176,6 @@ static void prefs_defaults(app_t *a)
     a->wifi_on = 1;                     /* B42 */
     a->rec_cursor = -1;
     a->rec_step = 1;
-}
-
-/* F5 where it has no job of its own: the shortcut chosen in Utility -> F5 KEY.
- * Temperature too: the TEMP key steps the sensor (issue #10, forum #345).
- * Applied and saved like the same change made in the menu. */
-static void f5_shortcut(app_t *a)
-{
-    switch (a->f5_key) {
-    case F5_SPEED:  a->rate = app_speed_step(a->rate, 1, true); break;   /* ... HIGH, ULO, VLO, LOW ... */
-    case F5_BEEPER: a->beeper = !a->beeper; break;
-    case F5_THEME:  a->theme_idx = (a->theme_idx + 1) % APP_NTHEMES; break;
-    default:        return;
-    }
-    app_apply_prefs(a);
 }
 
 void app_apply_prefs(app_t *a)
@@ -209,7 +196,7 @@ void app_apply_prefs(app_t *a)
     if (p->afe_rate && a->rate_set != a->rate + 1) {   /* B11: only on change */
         a->rate_set = (uint8_t)(a->rate + 1);
         p->afe_rate(app_ad1_rate(a));                     /* VLO, ULO: LOW's rate (issue #70) */
-        restart(a);                                       /* reconfigure at the new speed */
+        app_restart(a);                               /* reconfigure at the new speed */
     }
     uint32_t baud = a->link ? LINK_BAUD : menu_baud[a->baud_idx];   /* B42: 115200 while claimed */
     if (p->serial_baud && a->baud_set != baud) {      /* only on change */
@@ -230,13 +217,32 @@ void app_init(app_t *a, const platform_t *p)
     prefs_defaults(a);
     a->fn = MEAS_DCV;
 
-    /* Power-on settings, if this board persists them. */
+    /* Power-on settings, if this board persists them.
+     *
+     * The record grew to 232 bytes and lives in a 256 byte store slot.  A
+     * record written by an older firmware is a 128 byte slot, so it is read
+     * with the old layout and carried over: the old slots are read first
+     * (the newest of them), and the new ones after.  Reading the old layout
+     * first matters - the new store's scan can still see an old record that
+     * sits on a 256 byte boundary, and that one is not the newest.
+     *
+     * The new record is applied whatever its length: settings_apply reads
+     * each field only if the record is long enough, so a record from a
+     * firmware that had fewer settings keeps the ones it has and leaves
+     * the rest at their defaults.  That is what lets the record grow
+     * again later without a migration: a record one byte shorter is
+     * still the newest one, and still wins. */
     if (p->store) {
         uint8_t buf[SETTINGS_MAX_LEN];
         uint16_t ver = 0;
-        store_open(&a->store, p->store, STORE_PAGE0, STORE_PAGE1);
-        int n = store_load(&a->store, buf, sizeof buf, &ver);
-        if (n > 0) settings_apply(a, buf, (size_t)n, ver);
+        store_t old;
+        if (store_open(&old, p->store, STORE_PAGE0, STORE_PAGE1)) {
+            int m = store_load(&old, buf, sizeof buf, &ver);
+            if (m > 0) settings_apply(a, buf, (size_t)m, ver);
+        }
+        store_open_sized(&a->store, p->store, STORE_PAGE0, STORE_PAGE1, SETTINGS_RECORD_SIZE);
+        int k = store_load(&a->store, buf, sizeof buf, &ver);
+        if (k > 0) settings_apply(a, buf, (size_t)k, ver);
     }
     if (!app_fn_avail(a, a->fn)) a->fn = MEAS_DCV;   /* saved on a board that had it */
     a->saved_len = settings_pack(a, a->saved, sizeof a->saved);
@@ -255,7 +261,7 @@ void app_init(app_t *a, const platform_t *p)
     pwr_init(&a->pwr);
     a->pwr_left_shown = -1;
     app_apply_prefs(a);
-    restart(a);
+    app_restart(a);
 }
 
 /* ---- keys ------------------------------------------------------------------ */
@@ -269,12 +275,12 @@ static void set_range(app_t *a, int r)
     rg_clear(a);                                 /* issue #32: a manual range forgets the guard */
     if (r == a->range[a->fn]) return;
     a->range[a->fn] = r;
-    restart(a);
+    app_restart(a);
 }
 
 /* Does the board offer the A jack for this current function? (On our
  * meter AC current has only the mA jack's lower ranges, 2026-11-16.) */
-static bool a_jack_avail(const app_t *a)
+bool app_jack_avail(const app_t *a)
 {
     return !a->p->range_avail || a->p->range_avail(a->fn, READOUT_CURRENT_A_FIRST);
 }
@@ -344,7 +350,7 @@ static bool saved_key(app_t *a, app_key_t k)
     bool armed = a->save_clear_armed;
     a->save_clear_armed = false;
     switch (k) {
-    case KEY_F1: a->save_key = !a->save_key; return true;
+    case KEY_F1: app_save_point(a); return true;              /* save this reading */
     case KEY_F2: save_delete_last(&a->slist); break;
     case KEY_F3:
         if (!armed) { a->save_clear_armed = n > 0; return true; }
@@ -577,6 +583,7 @@ static bool dual_key(app_t *a, app_key_t k)
 APP_COLD void app_key(app_t *a, app_key_t k)
 {
     a->dirty = true;
+    if (a->panel_level && panel_key(a, k)) return;   /* the panel owns the keys */
     if (a->menu_open && a->wifi_page && wifi_page_key(a, k)) return;   /* B42 */
     if (a->menu_open && a->cal_page && cal_page_key(a, k)) return;   /* B32 */
     if (a->menu_open && menu_key(a, k)) return;
@@ -625,19 +632,10 @@ APP_COLD void app_key(app_t *a, app_key_t k)
         break;
     case KEY_F4: stats_reset(a); graph_reset(a); if (a->power) app_power_clear(a); break;
     case KEY_F5:
-        if (a->save_key && a->screen == SCREEN_MEASURE) app_save_point(a);   /* forum #331 */
-
-        else if ((a->fn == MEAS_DCI || a->fn == MEAS_ACI) && a_jack_avail(a)) {   /* mA jack <-> A jack */
-            a->range[a->fn] = a->range[a->fn] >= READOUT_CURRENT_A_FIRST ? READOUT_CURRENT_A_FIRST - 1
-                                                                       : READOUT_CURRENT_A_FIRST;
-            restart(a);
-        }
-        else if (a->fn == MEAS_DCI || a->fn == MEAS_ACI) { }    /* no A jack: F5 greyed */
-        else if (a->math == MATH_DBM) {
-            a->rref_idx = (a->rref_idx + 1) % MEAS_NRREF;
-            graph_reset(a);                                    /* the dBm figures move */
-        }
-        else f5_shortcut(a);                                   /* F5 is free here */
+        /* F5 is always "More": the panel framework (docs/ui-panel-framework.md).
+         * The function's own page if it has one (the current functions: the
+         * mA/A input), else the common page. */
+        if (panel_page_for(a) != PANEL_NONE) panel_open(a, panel_page_for(a));
         break;
     case KEY_MATH:   /* off -> STATS -> dBm -> dB -> off; dBm and dB in volts only (issue #28) */
         app_math_set(a, a->math == MATH_OFF ? MATH_STATS : a->math == MATH_STATS || !a->db_mode ? MATH_DBM
@@ -739,7 +737,7 @@ void app_reset_defaults(app_t *a)
     a->fn = MEAS_DCV;
     stats_reset(a);
     graph_reset(a);
-    restart(a);
+    app_restart(a);
 }
 
 void app_factory_defaults(app_t *a)
@@ -776,7 +774,7 @@ int app_rec_start(app_t *a)
         a->rec_fast = true;
         a->p->afe_rate(APP_RATE_REC);
         a->rate_set = 0;                         /* SPEED is put back when it stops */
-        restart(a);
+        app_restart(a);
     }
     a->dirty = true;
     return 0;
@@ -847,7 +845,7 @@ static void range_step(app_t *a, int nr, double v, bool over)
         a->rg_low = a->rg_vlow = 0;
     } else if (a->rg_k >= 0) a->rg_at = now;
     a->range[a->fn] = nr;
-    restart(a);
+    app_restart(a);
     set_hunting(a, true);
     a->hunt_from = (int8_t)from;
     /* B60: short over-range timeouts only when climbing; a range a reading
@@ -1189,7 +1187,7 @@ static void autohold(app_t *a, double mean, bool over, int r)
     double fs = readout_fullscale(a->fn, r);
     double counts = fs > 0 ? fs / 50000.0 : 0.0;
     bool cap = a->fn == MEAS_CAP;
-    double tol = fmax(fabs(mean) * (cap ? APP_AH_CAP_TOL_FRAC : APP_AH_TOL_FRAC), APP_AH_TOL_COUNTS * counts);
+    double tol = mat_fmax(fabs(mean) * (cap ? APP_AH_CAP_TOL_FRAC : APP_AH_TOL_FRAC), APP_AH_TOL_COUNTS * counts);
     bool steady = !over && fabs(mean - a->ah_prev) <= tol;
     a->ah_prev = mean;
     a->ah_stable = steady ? (uint8_t)(a->ah_stable < 255 ? a->ah_stable + 1 : 255) : 0;
@@ -1205,7 +1203,7 @@ static void autohold(app_t *a, double mean, bool over, int r)
     if (a->ah_holding && !a->ah_away) {
         double held = a->ah_value;
         double nf = cap ? APP_AH_CAP_NEW_FRAC : APP_AH_NEW_FRAC;
-        if (a->ah_range == r && fabs(mean - held) <= fmax(fabs(held) * nf, 50 * counts)) return;
+        if (a->ah_range == r && fabs(mean - held) <= mat_fmax(fabs(held) * nf, 50 * counts)) return;
     }
     a->ah_holding = true;
     a->ah_away = false;
@@ -1453,10 +1451,18 @@ void app_step(app_t *a)
 static void fmt_si(char *out, size_t cap, double v)
 {
     static const char *pfx[] = { "n", "u", "m", "", "k", "M" };
+    if (cap == 0) return;
     double av = fabs(v);
     int i = av == 0 ? 3 : av < 1e-6 ? 0 : av < 1e-3 ? 1 : av < 1 ? 2 : av < 1e3 ? 3 : av < 1e6 ? 4 : 5;
     static const double mul[] = { 1e9, 1e6, 1e3, 1, 1e-3, 1e-6 };
-    snprintf(out, cap, "%#.6g%s", v * mul[i], pfx[i]);  /* 5.5 digits */
+    char num[20];
+    if (cap < 2) { if (cap) out[0] = 0; return; }
+    fmt_g(num, sizeof num, v * mul[i], 6, 1, -1);      /* 5.5 digits, the zeros kept */
+    size_t k = strlen(num);
+    if (k + 2 > cap) k = cap - 2;
+    memcpy(out, num, k);
+    out[k] = pfx[i][0];              /* the prefix is one letter or none */
+    out[k + 1] = 0;
 }
 
 /* B21: five significant digits with an m / k prefix on `base`: "451.20" "mW". */
@@ -1540,15 +1546,15 @@ const char *app_point_text(uint8_t fn, uint8_t tag, float f, char *num, size_t n
     double v = f;
     unit[0] = 0;
     if (!isfinite(f)) { snprintf(num, ncap, "OVERLOAD"); return name; }
-    if (tag & 0x20) { snprintf(num, ncap, "%.6g", v); snprintf(unit, ucap, "W"); return name; }   /* B21 */
+    if (tag & 0x20) { fmt_g(num, ncap, v, 6, 0, -1); snprintf(unit, ucap, "W"); return name; }   /* B21 */
     if (tag & 0x18) {                                   /* dBm / dB */
-        snprintf(num, ncap, "%.2f", v);
+        fmt_fixed(num, ncap, v, 2, -1);
         snprintf(unit, ucap, "%s", (tag & 0x10) ? "dB" : "dBm");
         return name;
     }
     if (fn == MEAS_TEMP) {
         static const char *const tu[] = { "C", "F", "K" };
-        snprintf(num, ncap, "%.1f", v);
+        fmt_fixed(num, ncap, v, 1, -1);
         snprintf(unit, ucap, "%s", tu[(tag & 3) % 3]);
         return name;
     }
@@ -1607,7 +1613,9 @@ static void saved_view(app_t *a, app_view_t *v)
 {
     if (!a->slist.io) snprintf(v->sub, sizeof v->sub, "SAVED: no storage");
     else snprintf(v->sub, sizeof v->sub, "SAVED %lu/%u", (unsigned long)save_count(&a->slist), SAVE_CAP);
-    key(v, 0, "SAVE KEY", a->save_key ? "ON" : "OFF");
+    char num[16];
+    snprintf(num, sizeof num, "%lu", (unsigned long)save_count(&a->slist));
+    key(v, 0, "SAVE", num);
     key(v, 1, "DELETE", "LAST");
     key(v, 2, "CLEAR", a->save_clear_armed ? "SURE?" : "");
     key(v, 4, "EXIT", 0);
@@ -1834,12 +1842,17 @@ void app_build_view(app_t *a)
             if (!over && !low) snprintf(vt, sizeof vt, "%s %s   ", v->reading, v->unit);
             else if (low) snprintf(vt, sizeof vt, "LOW   ");
         }
-        if (a->rel)                                              /* issue #29: dB against REL's level */
-            snprintf(v->sub, sizeof v->sub, "%sREL %.2f dBm", vt,
-                     no_minus_zero(meas_dbm(a->rel_value, meas_dbm_rref[a->rref_idx])));
-        else if (a->db_mode) snprintf(v->sub, sizeof v->sub, "%sREF %.2f dBm", vt, a->db_ref_centi / 100.0);
+        char db[16];
+        if (a->rel) {                                            /* issue #29: dB against REL's level */
+            fmt_fixed(db, sizeof db, no_minus_zero(meas_dbm(a->rel_value, meas_dbm_rref[a->rref_idx])), 2, -1);
+            snprintf(v->sub, sizeof v->sub, "%sREL %s dBm", vt, db);
+        }
+        else if (a->db_mode) {
+            fmt_fixed(db, sizeof db, a->db_ref_centi / 100.0, 2, -1);
+            snprintf(v->sub, sizeof v->sub, "%sREF %s dBm", vt, db);
+        }
         else snprintf(v->sub, sizeof v->sub, "%sREF %u " "\xCE\xA9", vt, meas_dbm_rref[a->rref_idx]);
-        if (vt[0] && !low) snprintf(v->reading, sizeof v->reading, "%.2f", no_minus_zero(db_of(a, shown)));
+        if (vt[0] && !low) fmt_fixed(v->reading, sizeof v->reading, no_minus_zero(db_of(a, shown)), 2, -1);
         snprintf(v->unit, sizeof v->unit, "%s", a->db_mode || a->rel ? "dB" : "dBm");
         v->hires = false;
         v->bar = false;                                          /* a bar of volts under dB: no */
@@ -1927,17 +1940,24 @@ void app_build_view(app_t *a)
     } else if (db_on(a)) {
         /* issue #28: written with the reading, above */
     } else if (a->fn == MEAS_FREQ && a->have) {
-        snprintf(v->sub, sizeof v->sub, "DUTY %.1f%%", a->aux);
+        char duty[24];
+        fmt_fixed(duty, sizeof duty, a->aux, 1, -1);
+        snprintf(v->sub, sizeof v->sub, "DUTY %s%%", duty);
     } else if (a->fn == MEAS_TEMP && r == 0 && a->acq.have_cj) {
         /* B26: the raw EMF beside the cold junction, to check a probe
          * against a reference without the meter's conversion. */
-        int n = snprintf(v->sub, sizeof v->sub, "CJ %.1f %s", meas_temp_unit(a->acq.t_cj, a->temp_unit),
-                         tunits[a->temp_unit]);
-        if (isfinite(a->tc_emf_mv) && n > 0 && (size_t)n < sizeof v->sub)
-            snprintf(v->sub + n, sizeof v->sub - (size_t)n, "   EMF %.3f mV", a->tc_emf_mv);
+        char cj[24], emf[24];
+        fmt_fixed(cj, sizeof cj, meas_temp_unit(a->acq.t_cj, a->temp_unit), 1, -1);
+        int n = snprintf(v->sub, sizeof v->sub, "CJ %s %s", cj, tunits[a->temp_unit]);
+        if (isfinite(a->tc_emf_mv) && n > 0 && (size_t)n < sizeof v->sub) {
+            fmt_fixed(emf, sizeof emf, a->tc_emf_mv, 3, -1);
+            snprintf(v->sub + n, sizeof v->sub - (size_t)n, "   EMF %s mV", emf);
+        }
     } else if (a->fn == MEAS_TEMP && r >= 1 && isfinite(a->rtd_ohm)) {
         /* B27: the sensor's resistance and the lead correction in use */
-        snprintf(v->sub, sizeof v->sub, "R %.2f \xCE\xA9   LEADS %u.%02u \xCE\xA9", a->rtd_ohm,
+        char r[24];
+        fmt_fixed(r, sizeof r, a->rtd_ohm, 2, -1);
+        snprintf(v->sub, sizeof v->sub, "R %s \xCE\xA9   LEADS %u.%02u \xCE\xA9", r,
                  a->rtd_lead_mohm / 1000u, (a->rtd_lead_mohm % 1000u) / 10u);
     } else if (a->rel) {
         fmt_si(b1, sizeof b1, a->rel_value);
@@ -1976,7 +1996,24 @@ void app_build_view(app_t *a)
         saved_view(a, v);
         return;
     }
-    if (a->screen == SCREEN_GRAPH) {
+    if (a->panel_level && panel_view(a) == PANEL_VIEW_RAIL) {
+        /* A rail page: the rows are the softkeys, and the measurement stays
+         * on screen behind them (docs/ui-panel-framework.md). The rail owns
+         * all four of them, so the screen's own keys are cleared. */
+        int cur = panel_rail_cursor(a);
+        bool any = false;
+        for (int i = 0; i < PANEL_RAIL_ROWS; i++) {
+            const char *lab = NULL;
+            char val[16];
+            if (panel_rail_row(a, i, &lab, val, sizeof val)) {
+                key(v, i, lab, val);
+                if (i == cur) v->key_sel |= 1u << i;
+                any = true;
+            }
+        }
+        if (!any) key(v, 4, "BACK", 0);    /* a page with no rows at all */
+    }
+    else if (a->screen == SCREEN_GRAPH) {
         uint32_t sec = app_span_seconds(a, a->span_idx);
         if (sec < 120) snprintf(b1, sizeof b1, "%lu s", (unsigned long)sec);
         else snprintf(b1, sizeof b1, "%lu min", (unsigned long)((sec + 30) / 60));
@@ -1988,30 +2025,38 @@ void app_build_view(app_t *a)
         key(v, 1, "RANGE", ranged ? (a->autorange ? "AUTO" : "MAN") : "-");
     }
     static const char *const mini_name[3] = { "NUM", "NUM+G", "NUM+H" };
-    key(v, 2, "VIEW", a->screen != SCREEN_GRAPH ? mini_name[a->mini % 3] : a->graph_hist ? "HISTO" : "GRAPH");
-    key(v, 3, "CLEAR", "");
-    if (a->screen == SCREEN_GRAPH) { }
-    else if (a->save_key) {                                    /* forum #331: F5 saves */
-        snprintf(b1, sizeof b1, "%lu", (unsigned long)save_count(&a->slist));
-        key(v, 4, "SAVE", b1);
+    if (a->panel_level && panel_view(a) == PANEL_VIEW_RAIL) {
+        /* the rail owns the softkeys: the screen's own VIEW and CLEAR are
+         * not drawn (docs/ui-panel-framework.md) */
     }
-
+    else {
+        key(v, 2, "VIEW", a->screen != SCREEN_GRAPH ? mini_name[a->mini % 3] : a->graph_hist ? "HISTO" : "GRAPH");
+        key(v, 3, "CLEAR", "");
+    }
+    if (a->panel_level && panel_view(a) == PANEL_VIEW_RAIL) { }
+    else if (a->screen == SCREEN_GRAPH) { }
+    else if (a->panel_level) {                                 /* a full page owns the keys */
+        key(v, 0, "UP", 0);
+        key(v, 1, "DOWN", 0);
+        key(v, 2, "+", 0);
+        key(v, 3, "-", 0);
+        key(v, 4, "BACK", 0);
+    }
+    else if (panel_page_for(a) != PANEL_NONE) key(v, 4, "MORE", 0);   /* the function's own menu */
     else if (a->fn == MEAS_DCI || a->fn == MEAS_ACI) {
         key(v, 4, "INPUT", r >= READOUT_CURRENT_A_FIRST ? "A" : "mA");
-        if (!a_jack_avail(a)) v->key_off |= 1u << 4;          /* the board has no A-jack rows */
+        if (!app_jack_avail(a)) v->key_off |= 1u << 4;          /* the board has no A-jack rows */
     }
     else if (a->math == MATH_DBM) { snprintf(b1, sizeof b1, "%u", meas_dbm_rref[a->rref_idx]); key(v, 4, "REF", b1); }
-    else if (a->f5_key < F5_OFF) {                             /* the F5 shortcut */
-        static const char *const lbl[] = { "SPEED", "BEEPER", "THEME" };
-        static const menu_item_t item[] = { MI_SPEED, MI_BEEPER, MI_THEME };
-        menu_value(a, item[a->f5_key], b1, sizeof b1);
-        key(v, 4, lbl[a->f5_key], b1);
-    }
     else key(v, 4, 0, 0);
     /* Our panel has five softkeys (docs/hardware.md): the theme lives in the
      * UTILITY menu, and in dual mode the last key is EXIT. */
-    if (a->dual && a->screen == SCREEN_MEASURE) key(v, 4, "EXIT", a->power ? "POWER" : "DUAL");
-    if (a->power && a->screen == SCREEN_MEASURE) key(v, 3, "CLEAR", "Wh");
+    /* while a page is open it owns the softkeys, so the screen's own
+     * labels do not fight it */
+    if (!a->panel_level && a->dual && a->screen == SCREEN_MEASURE)
+        key(v, 4, "EXIT", a->power ? "POWER" : "DUAL");
+    if (!a->panel_level && a->power && a->screen == SCREEN_MEASURE)
+        key(v, 3, "CLEAR", "Wh");
     if (a->save_note[0] && a->screen == SCREEN_MEASURE) {      /* "SAVED #3", for a moment */
         if ((int32_t)(a->p->millis() - a->save_note_until) < 0)
             snprintf(v->sub, sizeof v->sub, "%s", a->save_note);
@@ -2050,6 +2095,11 @@ static void draw_screen(const app_t *a, fb_t *f)
         keys[i].label = v->key_label[i][0] ? v->key_label[i] : 0;
         keys[i].value = v->key_value[i][0] ? v->key_value[i] : 0;
         keys[i].off = (v->key_off >> i) & 1u;
+        keys[i].sel = (v->key_sel >> i) & 1u;
+    }
+    if (a->panel_level && panel_view(a) != PANEL_VIEW_RAIL) {
+        panel_draw(a, f, th, keys, UI_NKEYS);   /* a full page over the screen */
+        return;
     }
     if (a->menu_open && a->wifi_page) {  /* B42 */
         const char *lp[WIFI_NLINES];
@@ -2105,11 +2155,11 @@ static void draw_screen(const app_t *a, fb_t *f)
             lp[i] = lab[i]; vp[i] = val[i];
         }
         if (!n) {                            /* the keys aren't labelled: say which, by the screen */
-            static const char *const off[] = { "Nothing saved yet.", "Turn SAVE KEY on (the key",
-                                               "beside it), then EXIT.", "While measuring, the key",
-                                               "beside SAVE saves a reading." };
-            m = a->save_key ? 3 : 5;
-            for (int i = 0; i < m; i++) { lp[i] = a->save_key ? off[i ? i + 2 : 0] : off[i]; vp[i] = ""; }
+            static const char *const off[] = { "Nothing saved yet.", "The SAVE key saves the",
+                                               "reading you are taking.", "It is on the saved",
+                                               "readings screen.", "" };
+            m = 5;
+            for (int i = 0; i < m; i++) { lp[i] = off[i]; vp[i] = ""; }
             sel = -1; first = 0;               /* no row highlighted */
         }
         screen_menu_ex(f, th, v->sub, lp, vp, m, sel - first, keys, UI_NKEYS, NULL);
@@ -2158,6 +2208,7 @@ static void draw_screen(const app_t *a, fb_t *f)
         int ss = fb_text_w(v->sub2, 2) <= SCR_W - RAIL_W - 24 ? 2 : 1;
         fb_text(f, 12, BAR_H + 198 + (fb_text_h(2) - fb_text_h(ss)) / 2, v->sub2, ss, th->fg);
     }
+    if (a->panel_level) panel_draw_picker(a, f, th);   /* the modal over the measurement */
 }
 
 /* B48: a power-off notice goes over every screen, a band across the middle. */
@@ -2207,6 +2258,8 @@ static uint32_t frame_rest_key(const app_t *a)
         bool cal_page, wifi_page;
         int16_t save_sel;
         uint32_t save_used, save_count;
+        uint8_t panel_level, panel_sel, panel_pick, panel_stack[PANEL_STACK];
+        int16_t pset[MEAS_NFUNC][PANEL_NSLOT];
     } s;
     memset(&s, 0, sizeof s);              /* padding too: hashed as bytes */
     s.theme = a->theme;
@@ -2226,6 +2279,11 @@ static uint32_t frame_rest_key(const app_t *a)
     s.save_sel = a->save_sel;
     s.save_used = a->slist.used;
     s.save_count = a->slist.count;
+    s.panel_level = a->panel_level;
+    s.panel_sel = a->panel_sel;
+    s.panel_pick = a->panel_pick;
+    memcpy(s.panel_stack, a->panel_stack, sizeof s.panel_stack);
+    memcpy(s.pset, a->pset, sizeof s.pset);
     h = fnv1a_more(h, &s, sizeof s);
     if (!a->menu_open && (a->screen == SCREEN_GRAPH || (a->screen == SCREEN_MEASURE && a->mini)))
         h = fnv1a_more(h, &a->trace, sizeof a->trace);

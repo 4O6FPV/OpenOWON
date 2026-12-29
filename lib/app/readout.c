@@ -4,6 +4,7 @@
 #include <math.h>
 #include <stdio.h>
 #include <string.h>
+#include "fmt.h"
 
 static double fs_si(meas_fn_t fn, int range)
 {
@@ -126,17 +127,17 @@ size_t readout_value_ex(char *out, size_t cap, meas_fn_t fn, int range, double s
     else if (overload)
         n = snprintf(out, cap, "overload");
     else if (fn == MEAS_TEMP)
-        n = snprintf(out, cap, "%.1f", si);
+        n = fmt_fixed(out, cap, si, 1, -1);
     else if (fn == MEAS_FREQ) {
         /* range is the unit code (meas_freq_code); si is Hz or s */
         double v = si / meas_pow10(meas_unit_exp(fn, range));
         int dec = 5 - int_digits((int)fabs(v));
-        n = snprintf(out, cap, "%.*f", dec < 0 ? 0 : dec, v);
+        n = fmt_fixed(out, cap, v, dec < 0 ? 0 : dec, -1);
     }
     else if (fn == MEAS_CONT)
-        n = snprintf(out, cap, "%.1f", si);
+        n = fmt_fixed(out, cap, si, 1, -1);
     else if (fn == MEAS_DIODE)
-        n = snprintf(out, cap, "%.4f", si);
+        n = fmt_fixed(out, cap, si, 4, -1);
     else {
         int fs = meas_fullscale(fn, range);
         int dec = 5 - int_digits(fs);
@@ -144,7 +145,7 @@ size_t readout_value_ex(char *out, size_t cap, meas_fn_t fn, int range, double s
         dec += extra;
         double v = si / meas_pow10(meas_unit_exp(fn, range));
         if (fabs(v) < 0.5 * meas_pow10(-dec)) v = 0.0;   /* no "-0.000" */
-        n = snprintf(out, cap, "%.*f", dec, v);
+        n = fmt_fixed(out, cap, v, dec, -1);
     }
     return n < 0 ? 0u : (size_t)n;
 }

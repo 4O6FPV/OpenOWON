@@ -6,6 +6,7 @@
 
 #include "app.h"
 #include "readout.h"
+#include "fmt.h"
 
 /* Not time-critical: size over speed (the meter build is -O2, and the image
  * must fit 18 bootloader packs; linker/app.ld). */
@@ -47,11 +48,14 @@ void link_sample(app_t *a, const acq_sample_t *s)
     if (a->hold) flags |= LINK_F_HOLD;
     if (a->rel) flags |= LINK_F_REL;
     if (a->autorange) flags |= LINK_F_AUTO;
-    char b[96];
-    int n = snprintf(b, sizeof b, "%cR,%lu,%s,%d,%x,%.7E", LINK_RS, (unsigned long)a->link_seq++,
-                     app_scpi_fn_name(a->fn), a->range[a->fn], flags, s->value);
-    if (a->dual && a->link_have_sec && n > 0 && (size_t)n < sizeof b)
-        n += snprintf(b + n, sizeof b - (size_t)n, ",%.7E", a->link_sec);
+    char b[96], e[32], es[32];
+    fmt_sci(e, sizeof e, s->value, 7, -1);
+    int n = snprintf(b, sizeof b, "%cR,%lu,%s,%d,%x,%s", LINK_RS, (unsigned long)a->link_seq++,
+                     app_scpi_fn_name(a->fn), a->range[a->fn], flags, e);
+    if (a->dual && a->link_have_sec && n > 0 && (size_t)n < sizeof b) {
+        fmt_sci(es, sizeof es, a->link_sec, 7, -1);
+        n += snprintf(b + n, sizeof b - (size_t)n, ",%s", es);
+    }
     if (n > 0 && (size_t)n < sizeof b - 2) { b[n++] = '\r'; b[n++] = '\n'; out(a, b, (size_t)n); }
 }
 

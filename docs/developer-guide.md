@@ -59,7 +59,7 @@ Almost all feature work happens and is proven on the host.
   GD32 registers, gated by            HY3131 model, panel decoder,
   hal_pins.h                          flash model, virtual clock
 
-  shared by both: lib/measure  lib/afe  lib/display  lib/ui  lib/store  lib/datalog  lib/scpi
+  shared by both: lib/measure  lib/afe  lib/display  lib/ui  lib/store  lib/datalog  lib/scpi  lib/fmt  lib/math
 ```
 
 | Library | What it does | Tested by |
@@ -71,6 +71,8 @@ Almost all feature work happens and is proven on the host.
 | `lib/store` | power-safe settings records | `test_store` (power cut at every write) |
 | `lib/datalog` | the 10,668-point log | `test_datalog` (power cut at every write) |
 | `lib/scpi` | SCPI parser | `test_scpi` |
+| `lib/fmt` | decimal printing without the C library's float printf | `test_fmt` (against `snprintf`) |
+| `lib/math` | the square root and the exponential, without the C library's libm | `test_math` (against `sqrt` and `exp`) |
 | `lib/app` | the application | `test_app` (end to end), `test_ranging` (timing) |
 | `lib/hal` | GD32 board support, RTT console | on the meter |
 
@@ -187,23 +189,69 @@ if (len >= 28 && b[27] >= 10 && b[27] <= 300) a->diode_threshold_mv = b[27] * 10
 An older, shorter record then still loads, and the new field keeps its
 default. Saving is debounced and power-safe; you don't call anything.
 
+The record lives in a **256 byte** store record (`SETTINGS_RECORD_SIZE`),
+because it now carries the **functions' own settings** - the panel's
+per-function slots, `app_t.pset[fn][slot]`, one int16 each, so a
+function's own page settings survive a power cycle. The store's records
+come in 128, 256 or 512 bytes (`lib/store`), so this is a change of the
+record size, not of the page: the settings pages are 2 KB each and hold
+eight records.
+
+**A record written by an older firmware is a 128 byte slot.** `app_init`
+reads the old layout first and carries it over, so the preferences survive
+the change; only the new fields (the functions' own settings) start at
+their defaults. The calibration, the log and the saved readings are
+elsewhere in flash and are not touched.
+
+Going the other way - this firmware, then an older one - loses the
+settings: the old firmware's 128-byte scan does not find a 256-byte
+record, so it starts from defaults. The calibration is untouched, so the
+meter keeps its accuracy.
+[settings-record.md](settings-record.md) is the same ground in plain
+language, for anyone who does not read the code.
+
+**A record shorter than the current one is still applied**, field by field:
+`settings_apply` reads a field only if the record is long enough, and the
+missing ones keep their defaults. That is what lets the record grow again
+later without a migration - a record one byte shorter is still the newest
+one, and still wins. The test that checks it is
+`test_the_newest_record_wins_even_when_it_is_short` in `test/test_settings`:
+it puts an old 128 byte record *and* a short new-format record in flash, and
+the newer one has to win.
+
 ### 5. Put it on the screen
 
-For a preference, add a row to the Utility menu (`lib/app/menu.c`):
-1. a `MI_` entry in the enum in `menu.h`;
-2. its label in `menu_labels`;
-3. its text in `menu_value`;
-4. its step in `menu_adjust`.
+For a preference, add a row to the settings table (`lib/app/uivalue.c`):
+1. a `MI_` entry in the enum in `menu.h`, and the label in `menu_labels`;
+2. a row in `uivalues[]` saying where the value lives (`off` - an offset
+   into `app_t`), its range, how it prints (`fmt`) and how a press changes
+   it (`mode`);
+3. nothing else. The Utility menu, the per-function pages and SCPI all read
+   that row, so a plain setting needs **no code at all** beyond the row.
+
+A setting whose value needs real behaviour (the beeper's envelope, the
+speed's own order, a read-only text from the board) keeps one hook
+function, and one case in one switch - not a case in four.
 
 Labels are UTF-8 in the anti-aliased label font: write units in their real
 case ("min", "mA", "°C"; `docs/ui-development.md`). Changes made
 there apply immediately through `app_apply_prefs`.
 
+A setting that belongs to one function only - a per-function threshold, say
+- goes in the settings record too (step 4 above) and in the function's own
+page rows (`lib/app/panel.c`).
+
 ### 6. Make it controllable remotely
 
-Add a handler and one line to the `cmds[]` table in `lib/app/app_scpi.c`.
-Follow the nearest existing command. `CONTinuity:THREshold` is the model
-here:
+A setting in the table is already in the SCPI registry: give the row a
+`name` (the SCPI name) and add its menu item to `order[]` in
+`lib/app/setreg.c`. That order is part of the wire format
+(`SYST:SETT:LIST?`), so it is fixed there rather than taken from the
+menu's order.
+
+A **command** - something the meter does, not a setting - needs a handler
+and one line to the `cmds[]` table in `lib/app/app_scpi.c`. Follow the
+nearest existing command. `CONTinuity:THREshold` is the model here:
 
 ```c
 { "DIODe:THREshold", h_diode_thr },

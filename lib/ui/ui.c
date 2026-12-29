@@ -9,6 +9,8 @@
 #include <string.h>
 
 #include "label_font.h"
+#include "fmt.h"
+#include "mathf.h"
 
 /* Sampled from the manual screenshots (docs/manual/screens/). */
 /* Sampled from the manual's screens (docs/ui-development.md): yellow
@@ -363,7 +365,7 @@ static void snprint_f(char *out, size_t cap, float v, float span)
         if (dec < 0) dec = 0;
         if (dec > 6) dec = 6;
     }
-    snprintf(out, cap, "%.*f", dec, (double)v);
+    fmt_fixed(out, cap, (double)v, dec, -1);
 }
 
 /* B47: the battery gauge at the right of the top bar, -1 = none. */
@@ -424,7 +426,7 @@ static void rail(fb_t *f, const theme_t *th, const softkey_t *k, int n)
         int ls = fb_text_w(k[i].label, 3) <= bw - 6 ? 3 : 1;
         int ly = k[i].value ? by + 5 : by + bh / 2 - fb_text_h(ls) / 2;
         fb_text(f, x + (RAIL_W - fb_text_w(k[i].label, ls)) / 2, ly, k[i].label, ls,
-                k[i].off ? th->dim : th->label);
+                k[i].sel ? th->accent : k[i].off ? th->dim : th->label);
         if (k[i].value) {
             const int vx = bx + 4, vy = by + 23, vw = bw - 8, vh = bh - 27;
             int vs = fb_text_w(k[i].value, 2) <= vw - 4 ? 2 : 1;
@@ -677,7 +679,7 @@ static int hist_bins(const trace_t *t, int *bin, int nb, float *lo, float *hi,
     }
     *mean = sum / t->n;
     double var = sq / t->n - *mean * *mean;
-    *sd = var > 0 ? sqrt(var) : 0;
+    *sd = var > 0 ? mat_sqrt(var) : 0;
     return most;
 }
 
@@ -815,6 +817,16 @@ void screen_menu(fb_t *f, const theme_t *th, const char *title,
     screen_menu_ex(f, th, title, items, vals, n, sel, keys, nkeys, NULL);
 }
 
+/* The first of a list to draw, so the chosen entry is in the window: the
+ * selection is kept in the middle where possible. */
+static int scroll_first(int sel, int n, int rows)
+{
+    int first = sel - rows / 2;
+    if (first > n - rows) first = n - rows;
+    if (first < 0) first = 0;
+    return first;
+}
+
 void screen_menu_ex(fb_t *f, const theme_t *th, const char *title,
                     const char *const *items, const char *const *vals, int n, int sel,
                     const softkey_t *keys, int nkeys, const bool *divider_before)
@@ -825,9 +837,7 @@ void screen_menu_ex(fb_t *f, const theme_t *th, const char *title,
     fb_text(f, 12, BAR_H / 2 - 6, title, 2, th->chrome_fg);
 
     /* Keep the selection on screen, centred where possible. */
-    int first = sel - rows / 2;
-    if (first > n - rows) first = n - rows;
-    if (first < 0) first = 0;
+    int first = scroll_first(sel, n, rows);
     for (int i = first; i < n && i < first + rows; i++) {
         int y = BAR_H + 12 + (i - first) * 30;
         const char *v = vals[i] ? vals[i] : "";
@@ -848,6 +858,43 @@ void screen_menu_ex(fb_t *f, const theme_t *th, const char *title,
         fb_rect(f, w - 8, y0 + track * first / n, 3, track * rows / n, th->dim);
     }
     rail(f, th, keys, nkeys);
+}
+
+/* ---- the modal picker (the panel framework) -------------------------------- */
+
+/* A box over the screen: a header with the setting's name, the choices, and
+ * the one under the cursor in the accent. The box is as tall as the choices
+ * need and never wider than the content area. */
+void screen_modal_pick(fb_t *f, const theme_t *th, const char *title,
+                       const char *const *items, int n, int sel)
+{
+    const int w = SCR_W - RAIL_W;
+    const int rowh = 26, head = 26, pad = 10;
+    int rows = n > 6 ? 6 : n;
+    /* A list longer than the box scrolls, so the chosen entry is always
+     * in it (the theme list has eight, the beeper's styles eight). */
+    int first = scroll_first(sel, n, rows);
+    int bw = w - 60, bx = (w - bw) / 2;
+    int bh = head + pad + rows * rowh + pad;
+    /* Below the reading, so the number stays visible; a long list moves up
+     * to fit (2026-12-25). */
+    int by = UI_READ_Y + UI_READ_H + 4;
+    if (by + bh > SCR_H - FOOT_H) by = SCR_H - FOOT_H - bh;
+    if (by < BAR_H) by = BAR_H;
+    if (by + bh > SCR_H) by = SCR_H - bh;
+    fb_rect(f, bx, by, bw, bh, th->bar);                 /* the box */
+    fb_frame(f, bx, by, bw, bh, th->grid);
+    fb_text(f, bx + 12, by + 6, title, 1, th->chrome_fg);
+    for (int i = 0; i < rows; i++) {
+        int idx = first + i;
+        int y = by + head + pad + i * rowh;
+        if (idx == sel) {
+            fb_rect(f, bx + 4, y - 4, bw - 8, rowh - 4, th->accent);
+            fb_text(f, bx + 12, y, items[idx] ? items[idx] : "", 2, th->bg);
+        } else {
+            fb_text(f, bx + 12, y, items[idx] ? items[idx] : "", 2, th->fg);
+        }
+    }
 }
 
 /* ---- QR codes (B42) ------------------------------------------------------- */
