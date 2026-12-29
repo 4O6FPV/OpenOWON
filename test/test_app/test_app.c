@@ -368,6 +368,80 @@ static void test_frequency_on_a_4m9_clock(void)
     TEST_ASSERT_EQUAL_STRING("DUTY 25.0%", app.view.sub);
 }
 
+/* While the counter runs the chip is left alone: reading any register of it
+ * shortens the charge cycles, whenever it happens (world.cap_cut). */
+static void test_capacitance_is_counted_quietly(void)
+{
+    static const char *const range[5] = { "50E-9", "500E-9", "5E-6", "50E-6", "500E-6" };
+    static const double share[4] = { 0.12, 0.33, 0.62, 0.80 };
+    double fs = 50e-9;
+    for (int r = 0; r < 5; r++, fs *= 10.0)
+        for (int i = 0; i < 4; i++) {
+            char c[32];
+            double v = 0;
+            w->cap = fs * share[i];
+            w->cap_cut = 0.024;
+            snprintf(c, sizeof c, "CONF:CAP %s", range[r]);
+            sim_board_serial_send(c);
+            sim_board_run(&app, 30000);
+            TEST_ASSERT_TRUE(app_measurement(&app, &v));
+            TEST_ASSERT_DOUBLE_WITHIN(0.0001 * w->cap, w->cap, v);
+        }
+    /* On auto, counts that end shortly before the limit: a few looks only. */
+    static const double near[9] = { 3.95e-6, 4.1e-6, 4.25e-6, 39.5e-6, 41e-6, 42.5e-6, 270e-6, 272e-6, 275e-6 };
+    for (int i = 0; i < 9; i++) {
+        int seen = 0;
+        setUp();
+        w->cap = near[i];
+        w->cap_cut = 0.024;
+        sim_board_serial_send("CONF:CAP AUTO");
+        for (int t = 0; t < 600; t++) {
+            double v = 0;
+            sim_board_run(&app, 50);
+            if (!app_measurement(&app, &v) || v == 0.0) continue;
+            seen++;
+            TEST_ASSERT_DOUBLE_WITHIN(0.003 * w->cap, w->cap, v);
+        }
+        TEST_ASSERT_GREATER_THAN_INT(0, seen);
+    }
+}
+
+/* The interrupt line stuck low: a reading only comes late, at the over-range
+ * limit, as the flag is looked for before that is called. Stuck high: the flag
+ * is looked for all the time, as it used to be. */
+static void test_capacitance_with_a_stuck_interrupt_line(void)
+{
+    for (int irq = -1; irq <= 1; irq += 2) {
+        double v = 0;
+        w->irq = irq;
+        w->cap = 10e-9;
+        sim_board_serial_send("CONF:CAP 50E-9");
+        sim_board_run(&app, 12000);
+        TEST_ASSERT_TRUE(app_measurement(&app, &v));
+        TEST_ASSERT_DOUBLE_WITHIN(0.01 * 10e-9, 10e-9, v);
+        w->cap = 1e-3;
+        sim_board_run(&app, 12000);
+        TEST_ASSERT_TRUE(app.overload);
+    }
+}
+
+/* A count that ends without its done flag is still read, before over range is
+ * called: the counters stand still (acquire.c, ct_stopped). */
+static void test_capacitance_with_a_lost_flag(void)
+{
+    w->cap = 10e-9;
+    w->ct_flag_lost = true;
+    sim_board_serial_send("CONF:CAP 50E-9");
+    sim_board_run(&app, 9000);
+    for (int i = 0; i < 100; i++) {
+        double v = 0;
+        sim_board_run(&app, 100);
+        TEST_ASSERT_TRUE(app_measurement(&app, &v));
+        TEST_ASSERT_FALSE(app.overload);
+        TEST_ASSERT_DOUBLE_WITHIN(0.01 * 10e-9, 10e-9, v);
+    }
+}
+
 /* Capacitance 5 / 50 mF (charge slope): autoranging climbs from the
  * counter ranges, a reading fits the charge, and a small capacitor goes
  * back down. The sim charges like the meter (sim_hy3131.c cap_step_ms). */
@@ -6017,6 +6091,9 @@ int main(void)
     RUN_TEST(test_calibration_page);
     RUN_TEST(test_fast_recording);
     RUN_TEST(test_record_settings_greyed_while_recording);
+    RUN_TEST(test_capacitance_is_counted_quietly);
+    RUN_TEST(test_capacitance_with_a_stuck_interrupt_line);
+    RUN_TEST(test_capacitance_with_a_lost_flag);
     RUN_TEST(test_capacitance_charge_slope);
     RUN_TEST(test_capacitance_autorange_fast);
     RUN_TEST(test_hold_freezes_ranging);

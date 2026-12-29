@@ -75,6 +75,7 @@ static void configure(acq_t *a, const platform_t *p, meas_fn_t fn, int range,
      * a result of the still-filling filter (about a quarter of the input)
      * would be taken as a reading. */
     (void)hy3131_read8(HY_INTF);
+    if (fn == MEAS_CAP && !acq_cap_slope(fn, range)) hy3131_write8(HY_INTE, HY_F_CT);   /* the end of a count on hy3131_irq() */
     if ((fn == MEAS_CAP && !acq_cap_slope(fn, range)) || fn == MEAS_FREQ) ct_restart(fn);   /* the first gate gets the preset too */
     a->t0 = p->millis();
     a->ct_gate_at = a->t0;
@@ -386,11 +387,20 @@ bool acq_poll(acq_t *a, const platform_t *p, acq_sample_t *out)
             a->st = ACQ_IDLE;
             return false;
         }
+        /* Capacitance: reading any register shortens the charge cycles being
+         * counted (on an XDM1241 by up to 2.4%, looking at every step of the
+         * main loop). So the chip is left alone until its interrupt line says
+         * that it is done. Shortly before over range it is asked three times,
+         * for ct_stopped(), in case the flag was lost. */
+        uint32_t lim = a->fn != MEAS_CAP ? 0u : a->ct_short ? acq_ct_short_ms[a->range]
+                     : a->range >= 4 ? ACQ_CT_TIMEOUT_TOP_MS : ACQ_CT_TIMEOUT_MS;
+        if (now - a->ct_gate_at < lim && !hy3131_irq()) {
+            bool early = now - a->ct_gate_at + 250u < lim;
+            if (early) a->ct_prev = UINT32_MAX;      /* nothing from the count before; CTA has 24 bits */
+            if (early || now - a->ct_check_at < 100u) return false;
+        }
         if (!ready(a, need_flag(a->fn)) && !((a->fn == MEAS_CAP || a->fn == MEAS_FREQ) && ct_stopped(a, now))) {
-            if (a->fn != MEAS_CAP) return false;
-            uint32_t lim = a->ct_short ? acq_ct_short_ms[a->range]
-                         : a->range >= 4 ? ACQ_CT_TIMEOUT_TOP_MS : ACQ_CT_TIMEOUT_MS;
-            if (now - a->ct_gate_at < lim) return false;
+            if (a->fn != MEAS_CAP || now - a->ct_gate_at < lim) return false;
             /* No cycle finished: far too big for this range. */
             *out = (acq_sample_t){ .value = NAN, .emf_mv = NAN, .rtd_ohm = NAN, .raw = NAN, .overrange = true };
             ct_restart(MEAS_CAP);

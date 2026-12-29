@@ -112,6 +112,7 @@ typedef struct {
  */
 void     hy3131_init(const hy3131_io_t *io);
 uint8_t  hy3131_read8(uint8_t reg);
+bool     hy3131_irq(void);          /* an enabled event (HY_INTE) has happened; no bus traffic */
 void     hy3131_write8(uint8_t reg, uint8_t val);
 void     hy3131_read_burst(uint8_t reg, uint8_t *dst, unsigned n);
 void     hy3131_write_burst(uint8_t reg, const uint8_t *src, unsigned n);

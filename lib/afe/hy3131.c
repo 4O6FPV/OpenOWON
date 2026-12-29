@@ -95,6 +95,14 @@ void hy3131_write8(uint8_t reg, uint8_t val)
     hy3131_write_burst(reg, &val, 1);
 }
 
+/* With CS high, DO is the chip's interrupt line: high once an event enabled in
+ * HY_INTE has set its flag, until HY_INTF is read (section 7.2 (4)). Asking
+ * puts nothing on the bus. */
+bool hy3131_irq(void)
+{
+    return IO && IO->miso && IO->miso();
+}
+
 /* ---- data conversion ---------------------------------------------------
  * AD1 is 24-bit two's complement: 0x7FFFFF max, 0x800000 min.
  * AD2 / LPF / PKH are 19-bit, already sign-extended by the chip into

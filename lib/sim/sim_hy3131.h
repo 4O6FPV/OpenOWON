@@ -38,6 +38,11 @@ typedef struct {
     double freq, duty;      /* Hz, % */
     double sysclk_hz;       /* the chip's clock (SYSCLK, what the counter counts): 0 is 4 MHz. Meters differ:
                              * 4.0 MHz on one, the datasheet's 4.9152 MHz on another (docs/measurement.md) */
+    double cap_cut;         /* capacitance: a count reads this share low if the chip is read all the time meanwhile (up to
+                             * 0.024 on an XDM1241). For fewer than 100 transfers in proportion: a choice, to tell a few looks
+                             * from constant reading. On the meter it matters when a look lands. */
+    bool ct_flag_lost;      /* a capacitance count ends without its done flag */
+    int irq;                /* DO with CS high: 0 the interrupt line, 1 always high, -1 always low */
     double temp_c;          /* probe temperature */
     double cj_c;            /* cold-junction temperature */
     double noise_counts;    /* RMS noise added to AD1, in counts */

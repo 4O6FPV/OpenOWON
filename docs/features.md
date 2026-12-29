@@ -138,6 +138,10 @@ Capacitance covers 50 nF to 50 mF in seven ranges. A reading takes about
 know the value roughly, choosing the range with UP/DOWN is quicker than
 autoranging.
 
+After version 0.2.5, the ranges up to 500 µF read up to 2.4% higher than
+before, as OWON's V4.9.1 does. A user calibration made on them with 0.2.5
+or earlier has to be redone.
+
 ### Bar graph
 
 Turn on **BAR GRAPH** in the Utility menu for an analog-style bar under the
