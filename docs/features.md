@@ -165,8 +165,9 @@ keep the pace SPEED sets: at VLO and ULO the digits show the mean of each
 a second), an analog-style trend; at mid and high in DC it takes each
 conversion too (up to ~16 a second) where the digits change every 0.2 s.
 SPEED still sets how fast the front end converts. Only the bar's strip is
-redrawn between readings. HOLD and auto-hold freeze the bar with the
-digits. Continuity's bar keeps the display's pace, so its beeper stays as
+redrawn between readings. In HOLD and auto-hold the bar keeps running
+while the digits hold, so a held reading still shows whether the input is
+steady. Continuity's bar keeps the display's pace, so its beeper stays as
 quick as it is.
 
 ### HI-RES: one more digit in DC volts

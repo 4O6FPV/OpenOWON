@@ -1003,6 +1003,25 @@ static void test_continuity_beeps_promptly_while_drawing(void)
     }
 }
 
+/* PR #80: the bar runs on through HOLD, but continuity's bar keeps the
+ * display's pace: with the bar on, the beeper is as prompt as with it off
+ * (redrawing the bar at every continuity sample doubled the delay). */
+static void test_continuity_beeps_promptly_with_the_bar(void)
+{
+    for (int speed = 0; speed <= APP_SPEED_HIGH; speed++) {
+        setUp();
+        uint32_t off = cont_worst_latency(speed);
+        setUp();
+        app.bargraph = 1;
+        uint32_t on = cont_worst_latency(speed);
+        char msg[80];
+        snprintf(msg, sizeof msg, "SPEED %d: beeper %u ms behind the leads, bar on; %u off",
+                 speed, (unsigned)on, (unsigned)off);
+        TEST_MESSAGE(msg);
+        TEST_ASSERT_TRUE_MESSAGE(on <= off, msg);
+    }
+}
+
 /* Issue #78: a changing main reading must not tear through its digits.
  * The panel is snapshotted between blits (as each RAMWR starts) while the
  * reading changes at SPEED HIGH. No column of the reading's rectangle may
@@ -5991,6 +6010,7 @@ int main(void)
     RUN_TEST(test_bar_graph);
     RUN_TEST(test_beep_tone_control);
     RUN_TEST(test_continuity_beeps_promptly_while_drawing);
+    RUN_TEST(test_continuity_beeps_promptly_with_the_bar);
     RUN_TEST(test_reading_changes_without_tearing_through_digits);
     RUN_TEST(test_reading_column_is_drawn_within_one_blit);
     RUN_TEST(test_reading_strips_go_back_to_back);

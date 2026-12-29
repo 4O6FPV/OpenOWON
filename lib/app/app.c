@@ -1139,7 +1139,7 @@ static void sample(app_t *a, const acq_sample_t *s)
     a->bar_val = s->value;
     a->bar_over = s->overrange || readout_overload(a->fn, a->range[a->fn], s->value);
     a->bar_range = (int8_t)a->range[a->fn];
-    if (a->bargraph && a->have && !a->menu_open && a->screen == SCREEN_MEASURE)
+    if (a->bargraph && a->have && a->fn != MEAS_CONT && !a->menu_open && a->screen == SCREEN_MEASURE)
         a->dirty = true;              /* app_render: the bar alone */
     bool was_pinned = a->filt.pinned;
     meas_filter_push(&a->filt, s->value, step);
@@ -1804,7 +1804,7 @@ void app_build_view(app_t *a)
                     : a->fn == MEAS_DCV || a->fn == MEAS_DCI || a->rel ? UI_BAR_CENTRE : UI_BAR_LEFT;
         double bv = shown;
         bool bo = over;
-        if (a->bar_range == r) {
+        if (a->bar_range == r && a->fn != MEAS_CONT) {
             bv = rel_volts(a) ? a->bar_val - a->rel_value : a->bar_val;
             bo = a->bar_over;
             if ((a->fn == MEAS_ACV || a->fn == MEAS_ACI || a->fn == MEAS_CAP) &&
