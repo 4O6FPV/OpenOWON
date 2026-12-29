@@ -182,6 +182,13 @@ void screen_menu_ex(fb_t *f, const theme_t *th, const char *title,
  * (docs/ui-panel-framework.md). */
 void screen_modal_pick(fb_t *f, const theme_t *th, const char *title,
                        const char *const *items, int n, int sel);
+/* The modal draws a window of a long list: this many choices at once, and
+ * the first of them for a cursor at `sel` in a list of `n`. A caller that
+ * builds the names itself (the panel framework does) hands the box exactly
+ * that window - never a shorter list, or the choices past its end are never
+ * drawn. */
+#define UI_MODAL_ROWS 6
+int ui_modal_first(int sel, int n);
 int  screen_menu_rows(void);     /* rows visible at once */
 /* B42: a QR code, size x size modules (21..41), bit y*size+x of `bits` set
  * for a dark module (byte i/8, bit i%8), module_px pixels a module, black

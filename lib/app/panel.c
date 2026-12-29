@@ -606,14 +606,23 @@ void panel_draw_picker(const app_t *a, fb_t *f, const theme_t *th)
 {
     if (!a->panel_pick) return;
     const panel_page_t *pg = current_page(a);
-    int n2 = panel_pick_count(a);
-    const char *names[PANEL_MAXROWS];
-    char namebuf[PANEL_MAXROWS][16];
-    for (int i = 0; i < n2 && i < PANEL_MAXROWS; i++) {
-        panel_pick_name(a, i, namebuf[i], sizeof namebuf[i]);
+    int n = panel_pick_count(a);
+    if (n < 1) return;
+    int sel = pick_index(a);
+    /* The box draws a window of a long list, so it is given exactly that
+     * window and the whole list's length. It used to be given the first
+     * PANEL_MAXROWS names only, which stopped the box at the end of them:
+     * the dBm reference's 800 to 8000 ohms cycled round and showed on the
+     * soft key, but were never drawn. */
+    int rows = n > UI_MODAL_ROWS ? UI_MODAL_ROWS : n;
+    int first = ui_modal_first(sel, n);
+    const char *names[UI_MODAL_ROWS];
+    char namebuf[UI_MODAL_ROWS][16];
+    for (int i = 0; i < rows; i++) {
+        panel_pick_name(a, first + i, namebuf[i], sizeof namebuf[i]);
         names[i] = namebuf[i];
     }
     const panel_row_t *row = pick_row(a);
     screen_modal_pick(f, th, (row && row_label(row)) ? row_label(row) : (pg ? pg->title : ""),
-                      names, n2 > PANEL_MAXROWS ? PANEL_MAXROWS : n2, pick_index(a));
+                      names, rows, sel - first);
 }

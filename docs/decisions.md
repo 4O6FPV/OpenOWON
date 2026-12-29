@@ -101,6 +101,24 @@ for.
 
 **Cost.** A case in `uivalue_choices()`.
 
+### The box is given exactly the window it draws
+
+**Decision.** The modal draws six choices at once and scrolls a longer list
+so the choice under the cursor is always in it. The rule is one function
+(`ui_modal_first()`), used by the box itself and by the panel when it builds
+the names; the panel hands the box exactly the window the box will draw.
+
+**Why.** The panel used to hand the box the first `PANEL_MAXROWS` (twelve)
+names and the full count, so a list longer than twelve stopped at the end of
+what it was given: the dBm reference's 800 to 8000 ohms cycled round and
+showed on the soft key, but were never drawn in the box. Found on the meter
+on 2026-12-29, in the first run of the fixed build. Handing over a window
+instead of a truncated list means no length can be cut short, and the two
+places cannot drift apart.
+
+**Cost.** Six name buffers on the stack instead of twelve, and one small
+function.
+
 ## The rule of thumb behind them
 
 The app reaches the panel only through `panel_key()`, and every one of

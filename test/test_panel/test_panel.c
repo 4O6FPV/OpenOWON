@@ -5,12 +5,14 @@
  * page and goes back, F1/F2 pick a row, F3/F4 change it.
  */
 #include <unity.h>
+#include <stdio.h>
 #include <string.h>
 
 #include "app.h"
 #include "panel.h"
 #include "sim_board.h"
 #include "meas.h"
+#include "uivalue.h"
 
 static app_t app;
 static const panel_page_t *prod_pages;      /* the pages that ship */
@@ -481,6 +483,44 @@ static void test_the_dbm_ref_row_opens_a_modal(void)
     TEST_ASSERT_EQUAL_STRING("600 \xCE\xA9", name);
 }
 
+/* The dBm reference's modal shows every impedance: the box is given the
+ * row's whole list, and the choice under the cursor is always in it. The
+ * box used to be given the first twelve names only, so 800 to 8000 ohms
+ * were never drawn - the value cycled round to them and the soft key showed
+ * them, but the box did not. */
+static void test_the_dbm_ref_modal_shows_every_choice(void)
+{
+    static rgb565_t got[SCR_W * SCR_H], want[SCR_W * SCR_H];
+    static char namebuf[MEAS_NRREF][16];
+    const char *names[MEAS_NRREF];
+    const char *label = NULL;
+    char value[24];
+    fb_t fg, fw;
+
+    app_select(&app, MEAS_DCV);
+    app_key(&app, KEY_F5);
+    app_key(&app, KEY_F4);                         /* dBm REF: the modal opens */
+    TEST_ASSERT_EQUAL_INT(MEAS_NRREF, panel_pick_count(&app));
+    TEST_ASSERT_TRUE(panel_rail_row(&app, 3, &label, value, sizeof value));
+    for (int i = 0; i < MEAS_NRREF; i++) {
+        panel_pick_name(&app, i, namebuf[i], sizeof namebuf[i]);
+        names[i] = namebuf[i];
+    }
+
+    for (int i = 0; i < MEAS_NRREF; i++) {
+        uivalue_set(&app, MI_DBM_REF, i);          /* the cursor on choice i */
+        fb_init(&fg, got, SCR_W, SCR_H);
+        fb_clear(&fg, theme_dark.bg);
+        panel_draw_picker(&app, &fg, &theme_dark);
+        fb_init(&fw, want, SCR_W, SCR_H);
+        fb_clear(&fw, theme_dark.bg);
+        screen_modal_pick(&fw, &theme_dark, label, names, MEAS_NRREF, i);
+        char at[64];
+        snprintf(at, sizeof at, "the box must show choice %d of %d", i + 1, MEAS_NRREF);
+        TEST_ASSERT_EQUAL_MEMORY_MESSAGE(want, got, sizeof want, at);
+    }
+}
+
 /* The dBm reference is the volts' business: the row is not offered on the
  * other screens, and BACK keeps its own key. */
 static void test_the_dbm_ref_row_is_only_on_the_volts_screens(void)
@@ -529,6 +569,7 @@ int main(void)
     RUN_TEST(test_the_speed_modal_is_in_order);
     RUN_TEST(test_the_speed_modal_cycles_in_that_order);
     RUN_TEST(test_the_dbm_ref_row_opens_a_modal);
+    RUN_TEST(test_the_dbm_ref_modal_shows_every_choice);
     RUN_TEST(test_the_dbm_ref_row_is_only_on_the_volts_screens);
     return UNITY_END();
 }

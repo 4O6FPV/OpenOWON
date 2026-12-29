@@ -160,6 +160,13 @@ choice is made; a list too long for the space moves up to fit. Its title is
 the label of the row that opened it ("INPUT"), so the box says what it is
 about.
 
+The box draws **six choices at once** and scrolls a longer list so the one
+under the cursor is always in it (the dBm reference has seventeen). The rule
+is one function, `ui_modal_first()` (`lib/ui/ui.c`), used by the box itself
+and by the panel when it builds the names: the panel hands the box exactly
+the window the box will draw, and never a shorter list - a shorter list
+stops the box at the end of it, and the choices past that are never drawn.
+
 In a rail with no modal open, the arrows do nothing: the softkeys are the
 way in, and a row is only ever chosen by its own key.
 

@@ -838,6 +838,13 @@ static int scroll_first(int sel, int n, int rows)
     return first;
 }
 
+/* The modal's window: the first choice it draws, so the one under the
+ * cursor is in it. */
+int ui_modal_first(int sel, int n)
+{
+    return scroll_first(sel, n, n > UI_MODAL_ROWS ? UI_MODAL_ROWS : n);
+}
+
 void screen_menu_ex(fb_t *f, const theme_t *th, const char *title,
                     const char *const *items, const char *const *vals, int n, int sel,
                     const softkey_t *keys, int nkeys, const bool *divider_before)
@@ -881,10 +888,10 @@ void screen_modal_pick(fb_t *f, const theme_t *th, const char *title,
 {
     const int w = SCR_W - RAIL_W;
     const int rowh = 26, head = 26, pad = 10;
-    int rows = n > 6 ? 6 : n;
+    int rows = n > UI_MODAL_ROWS ? UI_MODAL_ROWS : n;
     /* A list longer than the box scrolls, so the chosen entry is always
-     * in it (the theme list has eight, the beeper's styles eight). */
-    int first = scroll_first(sel, n, rows);
+     * in it (the theme list has eight, the dBm reference's seventeen). */
+    int first = ui_modal_first(sel, n);
     int bw = w - 60, bx = (w - bw) / 2;
     int bh = head + pad + rows * rowh + pad;
     /* Below the reading, so the number stays visible; a long list moves up

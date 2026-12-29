@@ -88,7 +88,8 @@ opens a small box below the reading with the choices: the two jacks for
 impedances for the **dBm reference**. Press the same key again to cycle to
 the next choice (the number changes as you watch), the up and down arrows
 cycle too, and the **Range** key takes the highlighted one and closes the
-box.
+box. A list longer than six shows six at a time, and the box moves with the
+cursor, so every choice can be seen - the dBm reference has seventeen.
 
 The box belongs to the key that opened it: **any other soft key closes
 it**, the way **Back** does, and does nothing else. With no box open, the
