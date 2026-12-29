@@ -1132,15 +1132,13 @@ static void sample(app_t *a, const acq_sample_t *s)
      * coupling discards have already cost ~1 s); the windows follow it. */
     if (!a->have && (a->fn == MEAS_ACV || a->fn == MEAS_ACI) && app_window_ms(a)) a->show_now = true;
     /* Issue #38: the bar takes every conversion, whatever SPEED averages
-     * for the digits; frozen in HOLD. Continuity's bar keeps the display
-     * tick: its samples drive the beeper, and stay as quick as they were. */
-    if (!a->hold) {
-        a->bar_val = s->value;
-        a->bar_over = s->overrange || readout_overload(a->fn, a->range[a->fn], s->value);
-        a->bar_range = (int8_t)a->range[a->fn];
-        if (a->bargraph && a->have && a->fn != MEAS_CONT && !a->menu_open && a->screen == SCREEN_MEASURE)
-            a->dirty = true;              /* app_render: the bar alone */
-    }
+     * for the digits. Continuity's bar keeps the display tick: its samples
+     * drive the beeper, and stay as quick as they were. */
+    a->bar_val = s->value;
+    a->bar_over = s->overrange || readout_overload(a->fn, a->range[a->fn], s->value);
+    a->bar_range = (int8_t)a->range[a->fn];
+    if (a->bargraph && a->have && a->fn != MEAS_CONT && !a->menu_open && a->screen == SCREEN_MEASURE)
+        a->dirty = true;              /* app_render: the bar alone */
     bool was_pinned = a->filt.pinned;
     meas_filter_push(&a->filt, s->value, step);
     /* A step bigger than 10% of full scale restarts the average (stock); show
@@ -1184,6 +1182,7 @@ static void sound_out(app_t *a, uint32_t now)
  * display holds: graph, statistics, recording and SCPI stay live. */
 static void autohold(app_t *a, double mean, bool over, int r)
 {
+    a->ah_trig = false;                   /* PR #79: set only by the reading that takes a hold */
     if (!a->autohold || a->fn == MEAS_CONT) { a->ah_holding = false; return; }
     double fs = readout_fullscale(a->fn, r);
     double counts = fs > 0 ? fs / 50000.0 : 0.0;
@@ -1196,13 +1195,19 @@ static void autohold(app_t *a, double mean, bool over, int r)
     /* VLO / ULO (issue #70): each reading is already a second or two of
      * conversions; two in a row in tolerance hold within ~3 s / ~6 s */
     uint8_t need = app_window_ms(a) ? APP_AH_STABLE_SLOW_N : APP_AH_STABLE_N;
+    if (!real) a->ah_away = true;         /* probes off (or overload) since the hold */
     if (a->ah_stable < need || !real) return;
-    if (a->ah_holding) {
+    /* Once the reading has gone away, the next steady one is a new point
+     * even if it is close to the held one (PR #79); a held reading that
+     * only wavered and settled back is still the same one. */
+    if (a->ah_holding && !a->ah_away) {
         double held = a->ah_value;
         double nf = cap ? APP_AH_CAP_NEW_FRAC : APP_AH_NEW_FRAC;
         if (a->ah_range == r && fabs(mean - held) <= mat_fmax(fabs(held) * nf, 50 * counts)) return;
     }
     a->ah_holding = true;
+    a->ah_away = false;
+    a->ah_trig = true;                    /* the status blinks green for this reading */
     a->ah_value = mean;
     a->ah_range = r;
     app_sound(a, SND_HOLD);
@@ -1814,7 +1819,7 @@ void app_build_view(app_t *a)
                     : a->fn == MEAS_DCV || a->fn == MEAS_DCI || a->rel ? UI_BAR_CENTRE : UI_BAR_LEFT;
         double bv = shown;
         bool bo = over;
-        if (a->bar_range == r && !a->hold && !(a->autohold && a->ah_holding) && a->fn != MEAS_CONT) {
+        if (a->bar_range == r && a->fn != MEAS_CONT) {
             bv = rel_volts(a) ? a->bar_val - a->rel_value : a->bar_val;
             bo = a->bar_over;
             if ((a->fn == MEAS_ACV || a->fn == MEAS_ACI || a->fn == MEAS_CAP) &&
@@ -1863,6 +1868,7 @@ void app_build_view(app_t *a)
              a->rel ? "REL " : "", v->hires ? "HI-RES " : "",
              a->math == MATH_STATS ? "STATS" : a->math == MATH_DBM ? (a->db_mode ? "dB" : "dBm") : "");
     for (size_t n = strlen(v->status); n && v->status[n - 1] == ' '; n--) v->status[n - 1] = 0;
+    v->hold = a->hold || (a->autohold && a->ah_holding && !a->ah_trig);
 
     char b1[16], b2[16], b3[16];
     uint32_t now = a->p->millis();
@@ -2160,32 +2166,32 @@ static void draw_screen(const app_t *a, fb_t *f)
         return;
     }
     if (a->screen == SCREEN_RECORD) {
-        screen_plot_ex(f, th, &a->rec_trace, v->sub, v->unit, keys, UI_NKEYS, NULL, v->cursor);
+        screen_plot_ex(f, th, &a->rec_trace, v->sub, v->hold, v->unit, keys, UI_NKEYS, NULL, v->cursor);
         return;
     }
     if (a->screen == SCREEN_GRAPH) {
         char title[80];                   /* reading (24) + two spaces + status (48) */
         snprintf(title, sizeof title, "%s%s%s", v->reading, v->status[0] ? "  " : "", v->status);
         if (a->graph_hist) {
-            screen_hist(f, th, &a->trace, title, v->unit, keys, UI_NKEYS);
+            screen_hist(f, th, &a->trace, title, v->hold, v->unit, keys, UI_NKEYS);
             return;
         }
         float fixed[2];
         bool fx = a->graph_fixed && graph_scale(a, fixed);
-        screen_plot(f, th, &a->trace, title, v->unit, keys, UI_NKEYS, fx ? fixed : NULL);
+        screen_plot(f, th, &a->trace, title, v->hold, v->unit, keys, UI_NKEYS, fx ? fixed : NULL);
         return;
     }
     theme_t low;                          /* the energy line sits low: only a thin horizon under it */
     if (v->sub2[0] && th->glow_h > 8) { low = *th; low.glow_h = 8; th = &low; }
     if (a->mini) {                        /* B58: the unit goes small, the history under the digits */
         const int w = SCR_W - RAIL_W, uw = fb_text_w(v->unit, 3);
-        screen_measure(f, th, v->low ? "" : v->reading, "", v->status, keys, UI_NKEYS, v->range, v->func, a->fixed_digits);
+        screen_measure(f, th, v->low ? "" : v->reading, "", v->status, v->hold, keys, UI_NKEYS, v->range, v->func, a->fixed_digits);
         fb_text(f, w - 12 - uw, BAR_H + 128, v->unit, 3, th->accent);
         int mx = 12, my = BAR_H + 118, mw = w - 24 - uw - 16, mh = 46;
         if (a->mini == 1) ui_mini_trend(f, th, &a->trace, mx, my, mw, mh);
         else ui_mini_hist(f, th, &a->trace, mx, my, mw, mh);
     } else
-        screen_measure(f, th, v->low ? "" : v->reading, v->unit, v->status, keys, UI_NKEYS, v->range, v->func, a->fixed_digits);
+        screen_measure(f, th, v->low ? "" : v->reading, v->unit, v->status, v->hold, keys, UI_NKEYS, v->range, v->func, a->fixed_digits);
     if (v->low)       /* issue #71: the big font has no L or W; the word, dim, where the digits go */
         fb_word_right(f, SCR_W - RAIL_W - 12, BAR_H + 48, v->reading, 4, th->dim);   /* centred on the big font's 96 rows */
     if (v->hires) {   /* issue #24: the extra digit again, dim, on its own pixels: resolution, not accuracy */

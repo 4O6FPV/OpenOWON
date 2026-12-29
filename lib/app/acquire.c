@@ -75,6 +75,7 @@ static void configure(acq_t *a, const platform_t *p, meas_fn_t fn, int range,
      * a result of the still-filling filter (about a quarter of the input)
      * would be taken as a reading. */
     (void)hy3131_read8(HY_INTF);
+    if (fn == MEAS_CAP && !acq_cap_slope(fn, range)) hy3131_write8(HY_INTE, HY_F_CT);   /* the end of a count on hy3131_irq() */
     if ((fn == MEAS_CAP && !acq_cap_slope(fn, range)) || fn == MEAS_FREQ) ct_restart(fn);   /* the first gate gets the preset too */
     a->t0 = p->millis();
     a->ct_gate_at = a->t0;
@@ -260,15 +261,22 @@ static void cap_start_charge(acq_t *a, const platform_t *p)
     a->cap_sk = a->cap_sv = a->cap_skk = a->cap_skv = 0.0;
 }
 
+/* ms from one conversion of the charge to the next, on this meter's clock. */
+static uint32_t cap_conv_ms(const platform_t *p)
+{
+    uint32_t clk = p->cal && p->cal->sysclk_hz ? p->cal->sysclk_hz : MEAS_SYSCLK_4M;
+    return (ACQ_CAP_CONV_TICKS * 1000u + clk / 2u) / clk;
+}
+
 /* The charge's rise per second by least squares over (conversion index,
  * volts). The index comes from the time since the first point, rounded to
  * whole conversions, so a late poll or a missed conversion doesn't bend it. */
-static double cap_fit(const acq_t *a)
+static double cap_fit(const acq_t *a, uint32_t conv_ms)
 {
     double n = a->cap_n, den = n * a->cap_skk - a->cap_sk * a->cap_sk;
     if (a->cap_n < 2 || den <= 0.0) return NAN;
     double per_conv = (n * a->cap_skv - a->cap_sk * a->cap_sv) / den;
-    return per_conv * 1000.0 / ACQ_CAP_CONV_MS;
+    return per_conv * 1000.0 / conv_ms;
 }
 
 /* Capacitance 5 / 50 mF: rest (phase A), charge (phase B), fit. */
@@ -308,7 +316,8 @@ static bool cap_slope_poll(acq_t *a, const platform_t *p, acq_sample_t *out, uin
         else if (v >= ACQ_CAP_FIT_MAX_V) a->cap_full = true;
         else if (!a->cap_full) {
             if (a->cap_n == 0) a->cap_t0 = now;
-            double k = (double)((now - a->cap_t0 + ACQ_CAP_CONV_MS / 2u) / ACQ_CAP_CONV_MS);
+            uint32_t conv = cap_conv_ms(p);
+            double k = (double)((now - a->cap_t0 + conv / 2u) / conv);
             a->cap_n++;
             a->cap_sk += k; a->cap_sv += v; a->cap_skk += k * k; a->cap_skv += k * v;
         }
@@ -324,7 +333,7 @@ static bool cap_slope_poll(acq_t *a, const platform_t *p, acq_sample_t *out, uin
     if (a->cap_full && a->cap_n == 0 && !(a->cap_rest_v < ACQ_CAP_START_V)) return false;
     out->aux = 0.0; out->emf_mv = NAN; out->rtd_ohm = NAN;
     out->overrange = false; out->secondary = false; out->settling = false;
-    double rate = cap_fit(a);
+    double rate = cap_fit(a, cap_conv_ms(p));
     if (a->cap_n < ACQ_CAP_MIN_PTS) out->value = a->cap_full ? 0.0 : NAN;
     else out->value = meas_cap_rate(p->cal, a->range, rate);
     user_cal(a, a->fn, a->range, out);
@@ -386,11 +395,20 @@ bool acq_poll(acq_t *a, const platform_t *p, acq_sample_t *out)
             a->st = ACQ_IDLE;
             return false;
         }
+        /* Capacitance: reading any register shortens the charge cycles being
+         * counted (on an XDM1241 by up to 2.4%, looking at every step of the
+         * main loop). So the chip is left alone until its interrupt line says
+         * that it is done. Shortly before over range it is asked three times,
+         * for ct_stopped(), in case the flag was lost. */
+        uint32_t lim = a->fn != MEAS_CAP ? 0u : a->ct_short ? acq_ct_short_ms[a->range]
+                     : a->range >= 4 ? ACQ_CT_TIMEOUT_TOP_MS : ACQ_CT_TIMEOUT_MS;
+        if (now - a->ct_gate_at < lim && !hy3131_irq()) {
+            bool early = now - a->ct_gate_at + 250u < lim;
+            if (early) a->ct_prev = UINT32_MAX;      /* nothing from the count before; CTA has 24 bits */
+            if (early || now - a->ct_check_at < 100u) return false;
+        }
         if (!ready(a, need_flag(a->fn)) && !((a->fn == MEAS_CAP || a->fn == MEAS_FREQ) && ct_stopped(a, now))) {
-            if (a->fn != MEAS_CAP) return false;
-            uint32_t lim = a->ct_short ? acq_ct_short_ms[a->range]
-                         : a->range >= 4 ? ACQ_CT_TIMEOUT_TOP_MS : ACQ_CT_TIMEOUT_MS;
-            if (now - a->ct_gate_at < lim) return false;
+            if (a->fn != MEAS_CAP || now - a->ct_gate_at < lim) return false;
             /* No cycle finished: far too big for this range. */
             *out = (acq_sample_t){ .value = NAN, .emf_mv = NAN, .rtd_ohm = NAN, .raw = NAN, .overrange = true };
             ct_restart(MEAS_CAP);

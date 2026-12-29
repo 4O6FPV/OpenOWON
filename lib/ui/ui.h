@@ -150,13 +150,13 @@ void ui_bar(fb_t *f, const theme_t *th, int x, int y, int w, int h, float frac, 
  * drawn for that character. False if the character draws nothing. */
 bool screen_measure_cell(const char *reading, int i, bool tab, int *x, int *y, int *w, int *h);
 void screen_measure(fb_t *f, const theme_t *th, const char *reading,
-                    const char *unit, const char *mode,
+                    const char *unit, const char *mode, bool hold,
                     const softkey_t *keys, int nkeys,
                     const char *range_val, const char *func_val, bool tab);
 /* Trend plot. `title` goes in the top bar (e.g. the live reading); `fixed`
  * is {lo, hi} for a fixed scale, or NULL to fit the trace. */
 void screen_plot(fb_t *f, const theme_t *th, const trace_t *t,
-                 const char *title, const char *unit,
+                 const char *title, bool hold, const char *unit,
                  const softkey_t *keys, int nkeys, const float *fixed);
 /* As screen_plot, with a vertical cursor at trace point `cursor` (-1: none). */
 /* Histogram of a trace, with mean and standard deviation (B38). */
@@ -164,9 +164,9 @@ void screen_plot(fb_t *f, const theme_t *th, const trace_t *t,
 void ui_mini_trend(fb_t *f, const theme_t *th, const trace_t *t, int x, int y, int w, int h);
 void ui_mini_hist(fb_t *f, const theme_t *th, const trace_t *t, int x, int y, int w, int h);
 void screen_hist(fb_t *f, const theme_t *th, const trace_t *t,
-                 const char *title, const char *unit, const softkey_t *keys, int nkeys);
+                 const char *title, bool hold, const char *unit, const softkey_t *keys, int nkeys);
 void screen_plot_ex(fb_t *f, const theme_t *th, const trace_t *t,
-                    const char *title, const char *unit,
+                    const char *title, bool hold, const char *unit,
                     const softkey_t *keys, int nkeys, const float *fixed, int cursor);
 /* A scrolling list of `label ... value` rows with one selected. */
 void screen_menu(fb_t *f, const theme_t *th, const char *title,

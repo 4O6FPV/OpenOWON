@@ -387,6 +387,80 @@ static void test_frequency_on_a_4m9_clock(void)
     TEST_ASSERT_EQUAL_STRING("DUTY 25.0%", app.view.sub);
 }
 
+/* While the counter runs the chip is left alone: reading any register of it
+ * shortens the charge cycles, whenever it happens (world.cap_cut). */
+static void test_capacitance_is_counted_quietly(void)
+{
+    static const char *const range[5] = { "50E-9", "500E-9", "5E-6", "50E-6", "500E-6" };
+    static const double share[4] = { 0.12, 0.33, 0.62, 0.80 };
+    double fs = 50e-9;
+    for (int r = 0; r < 5; r++, fs *= 10.0)
+        for (int i = 0; i < 4; i++) {
+            char c[32];
+            double v = 0;
+            w->cap = fs * share[i];
+            w->cap_cut = 0.024;
+            snprintf(c, sizeof c, "CONF:CAP %s", range[r]);
+            sim_board_serial_send(c);
+            sim_board_run(&app, 30000);
+            TEST_ASSERT_TRUE(app_measurement(&app, &v));
+            TEST_ASSERT_DOUBLE_WITHIN(0.0001 * w->cap, w->cap, v);
+        }
+    /* On auto, counts that end shortly before the limit: a few looks only. */
+    static const double near[9] = { 3.95e-6, 4.1e-6, 4.25e-6, 39.5e-6, 41e-6, 42.5e-6, 270e-6, 272e-6, 275e-6 };
+    for (int i = 0; i < 9; i++) {
+        int seen = 0;
+        setUp();
+        w->cap = near[i];
+        w->cap_cut = 0.024;
+        sim_board_serial_send("CONF:CAP AUTO");
+        for (int t = 0; t < 600; t++) {
+            double v = 0;
+            sim_board_run(&app, 50);
+            if (!app_measurement(&app, &v) || v == 0.0) continue;
+            seen++;
+            TEST_ASSERT_DOUBLE_WITHIN(0.003 * w->cap, w->cap, v);
+        }
+        TEST_ASSERT_GREATER_THAN_INT(0, seen);
+    }
+}
+
+/* The interrupt line stuck low: a reading only comes late, at the over-range
+ * limit, as the flag is looked for before that is called. Stuck high: the flag
+ * is looked for all the time, as it used to be. */
+static void test_capacitance_with_a_stuck_interrupt_line(void)
+{
+    for (int irq = -1; irq <= 1; irq += 2) {
+        double v = 0;
+        w->irq = irq;
+        w->cap = 10e-9;
+        sim_board_serial_send("CONF:CAP 50E-9");
+        sim_board_run(&app, 12000);
+        TEST_ASSERT_TRUE(app_measurement(&app, &v));
+        TEST_ASSERT_DOUBLE_WITHIN(0.01 * 10e-9, 10e-9, v);
+        w->cap = 1e-3;
+        sim_board_run(&app, 12000);
+        TEST_ASSERT_TRUE(app.overload);
+    }
+}
+
+/* A count that ends without its done flag is still read, before over range is
+ * called: the counters stand still (acquire.c, ct_stopped). */
+static void test_capacitance_with_a_lost_flag(void)
+{
+    w->cap = 10e-9;
+    w->ct_flag_lost = true;
+    sim_board_serial_send("CONF:CAP 50E-9");
+    sim_board_run(&app, 9000);
+    for (int i = 0; i < 100; i++) {
+        double v = 0;
+        sim_board_run(&app, 100);
+        TEST_ASSERT_TRUE(app_measurement(&app, &v));
+        TEST_ASSERT_FALSE(app.overload);
+        TEST_ASSERT_DOUBLE_WITHIN(0.01 * 10e-9, 10e-9, v);
+    }
+}
+
 /* Capacitance 5 / 50 mF (charge slope): autoranging climbs from the
  * counter ranges, a reading fits the charge, and a small capacitor goes
  * back down. The sim charges like the meter (sim_hy3131.c cap_step_ms). */
@@ -418,6 +492,57 @@ static void test_capacitance_charge_slope(void)
     sim_board_run(&app, 60000);                                   /* from a capacitor left high */
     TEST_ASSERT_EQUAL_INT(6, app.range[MEAS_CAP]);
     TEST_ASSERT_TRUE(app.overload);
+}
+
+static const char *ask(const char *cmd, uint32_t ms);
+
+/* 5 / 50 mF on both HY3131 clocks: AD1 converts every 246 ms at 4 MHz and
+ * every 200 ms at 4.9152 MHz, and the fit takes the period from the clock
+ * the factory record names. Timed as 246 ms, 200 ms points bend the fit by
+ * an amount that depends on how many there are (on a 4.9152 MHz meter, a
+ * 570 uF part read 594 uF with four points and 754 uF with three). Every
+ * reading counts, not only the last. */
+static void test_capacitance_charge_slope_on_both_clocks(void)
+{
+    static const struct { const char *conf; int range; double c; } k[] = {
+        { "CONF:CAP 5E-3", 5, 1e-3 },     { "CONF:CAP 5E-3", 5, 1.2e-3 },
+        { "CONF:CAP 5E-3", 5, 1.5e-3 },   { "CONF:CAP 5E-3", 5, 2.2e-3 },
+        { "CONF:CAP 5E-3", 5, 4.7e-3 },   { "CONF:CAP 50E-3", 6, 1e-3 },
+        { "CONF:CAP 50E-3", 6, 4.7e-3 },  { "CONF:CAP 50E-3", 6, 18e-3 },
+    };
+    static const uint32_t clk[2] = { MEAS_SYSCLK_4M, MEAS_SYSCLK_4M9152 };
+    char msg[96], bad[96] = "";
+    for (size_t h = 0; h < 2; h++)
+        for (size_t i = 0; i < sizeof k / sizeof k[0]; i++) {
+            meas_cal_t c;
+            meas_cal_defaults(&c);
+            c.sysclk_hz = clk[h];
+            sim_board_init(&c);
+            w = sim_hy3131_world();
+            w->sysclk_hz = clk[h];
+            w->cap = k[i].c;
+            app_init(&app, sim_board_platform());
+            ask(k[i].conf, 50);
+            int n = 0;
+            double worst = 0.0;
+            for (uint32_t t = 0, last = app.samples; t < 30000; t += 50) {
+                sim_board_run(&app, 50);
+                double v;
+                if (app.samples == last) continue;
+                last = app.samples;
+                if (!app_measurement(&app, &v)) continue;    /* none shown yet */
+                n++;
+                double e = v / k[i].c - 1.0;
+                if (fabs(e) > fabs(worst)) worst = e;
+            }
+            snprintf(msg, sizeof msg, "%lu Hz, range %d, %g F: %d readings, worst %+.1f%%",
+                     (unsigned long)clk[h], app.range[MEAS_CAP], k[i].c, n, worst * 100.0);
+            TEST_MESSAGE(msg);
+            TEST_ASSERT_EQUAL_INT(k[i].range, app.range[MEAS_CAP]);
+            TEST_ASSERT_TRUE(n >= 4);
+            if (fabs(worst) > 0.01 && !bad[0]) snprintf(bad, sizeof bad, "%s", msg);
+        }
+    TEST_ASSERT_TRUE_MESSAGE(!bad[0], bad);
 }
 
 /* Fast capacitance autoranging (B60): from CAP selected with the part
@@ -453,8 +578,6 @@ static void test_capacitance_autorange_fast(void)
     }
     TEST_ASSERT_TRUE_MESSAGE(!worst[0], worst);
 }
-
-static const char *ask(const char *cmd, uint32_t ms);
 
 /* B25: the cold junction is re-measured every 10 s while it moves and
  * backs off to once a minute while steady, so readings stop far less
@@ -1019,6 +1142,25 @@ static void test_continuity_beeps_promptly_while_drawing(void)
         snprintf(msg, sizeof msg, "SPEED %d: beeper %u ms behind the leads", speed, (unsigned)worst);
         TEST_MESSAGE(msg);
         TEST_ASSERT_TRUE_MESSAGE(worst <= 25, msg);
+    }
+}
+
+/* PR #80: the bar runs on through HOLD, but continuity's bar keeps the
+ * display's pace: with the bar on, the beeper is as prompt as with it off
+ * (redrawing the bar at every continuity sample doubled the delay). */
+static void test_continuity_beeps_promptly_with_the_bar(void)
+{
+    for (int speed = 0; speed <= APP_SPEED_HIGH; speed++) {
+        setUp();
+        uint32_t off = cont_worst_latency(speed);
+        setUp();
+        app.bargraph = 1;
+        uint32_t on = cont_worst_latency(speed);
+        char msg[80];
+        snprintf(msg, sizeof msg, "SPEED %d: beeper %u ms behind the leads, bar on; %u off",
+                 speed, (unsigned)on, (unsigned)off);
+        TEST_MESSAGE(msg);
+        TEST_ASSERT_TRUE_MESSAGE(on <= off, msg);
     }
 }
 
@@ -1592,11 +1734,64 @@ static void test_auto_hold(void)
     READS("1.5000");
     TEST_ASSERT_EQUAL_UINT(b0 + 2, sim_board_beeps());
 
+    w->dcv = 0.0;                                            /* probes off */
+    sim_board_run(&app, 3000);
+    READS("1.5000");                                         /* still held */
+    TEST_ASSERT_DOUBLE_WITHIN(0.01, 0.0, atof(ask("MEAS?", 5)));   /* SCPI live */
+    TEST_ASSERT_EQUAL_UINT(b0 + 2, sim_board_beeps());       /* idle leads don't hold */
+
+    w->dcv = 1.5001;                                         /* a new point close to the previous one */
+    sim_board_run(&app, 3000);
+    READS("1.5001");
+    TEST_ASSERT_EQUAL_UINT(b0 + 3, sim_board_beeps());
+
     app_key(&app, KEY_RUNSTOP);                              /* Auto-hold -> Run: live again */
     w->dcv = 0.7;
     sim_board_run(&app, 1500);
     READS("0.7000");
     TEST_ASSERT_NULL(strstr(app.view.status, "A-HOLD"));
+}
+
+/* PR #79: the status is red while auto-hold shows a held value. At SPEED
+ * VLO a reading takes a second or two, so probes lifted at the beep land
+ * in the very next reading: the status must turn red all the same. */
+static void test_auto_hold_red_when_lifted_at_the_beep(void)
+{
+    app.rate = APP_SPEED_VLO;
+    app_apply_prefs(&app);
+    app_key(&app, KEY_RUNSTOP);                              /* Run -> Hold -> Auto-hold */
+    app_key(&app, KEY_RUNSTOP);
+    TEST_ASSERT_TRUE(app.autohold);
+    sim_board_run(&app, 500);
+    TEST_ASSERT_FALSE(app.view.hold);                        /* nothing held: green */
+    unsigned b0 = sim_board_beeps();
+    w->dcv = 3.3;
+    for (int t = 0; t < 20000 && sim_board_beeps() == b0; t++) sim_board_run(&app, 1);
+    TEST_ASSERT_EQUAL_UINT(b0 + 1, sim_board_beeps());
+    w->dcv = 0.0;                                            /* probes off at the beep */
+    sim_board_run(&app, 8000);
+    READS("3.3000");
+    TEST_ASSERT_TRUE_MESSAGE(app.view.hold, "a held reading shown with a green status");
+}
+
+/* PR #79: a held, steady reading that wavers once and settles back where it
+ * was is the same reading: no new hold and no second beep. Probes lifted
+ * and put back on a close value do take a new hold (test_auto_hold). */
+static void test_auto_hold_waver_is_not_a_new_hold(void)
+{
+    app_key(&app, KEY_RUNSTOP);
+    app_key(&app, KEY_RUNSTOP);
+    w->dcv = 3.3;
+    sim_board_run(&app, 3000);
+    TEST_ASSERT_TRUE(app.ah_holding);
+    unsigned b0 = sim_board_beeps();
+    w->dcv = 3.36;                                           /* one waver, still a real reading */
+    sim_board_run(&app, 250);
+    w->dcv = 3.3;
+    sim_board_run(&app, 4000);
+    READS("3.3000");
+    TEST_ASSERT_EQUAL_UINT_MESSAGE(b0, sim_board_beeps(), "a waver re-held the same value and beeped");
+    TEST_ASSERT_TRUE(app.view.hold);
 }
 
 /* Auto-hold in capacitance: the meter's readings of a 10 uF part scatter
@@ -5998,8 +6193,8 @@ static void test_bar_follows_each_sample_at_high(void)
     panel_matches_draw("bar at HIGH");
 }
 
-/* HOLD freezes the bar with the digits; RUN lets it go again. */
-static void test_bar_freezes_in_hold(void)
+/* HOLD keeps the bar running while the digits hold. */
+static void test_bar_runs_in_hold(void)
 {
     app.bargraph = 1;
     set_speed(APP_SPEED_VLO);
@@ -6008,14 +6203,13 @@ static void test_bar_freezes_in_hold(void)
     app_key(&app, KEY_RUNSTOP);                              /* Hold */
     TEST_ASSERT_TRUE(app.hold);
     sim_board_run(&app, 300);
-    float held = app.view.bar_frac;
+    TEST_ASSERT_FLOAT_WITHIN(0.002f, 0.4f, app.view.bar_frac);
     char r[24];
     snprintf(r, sizeof r, "%s", app.view.reading);
     w->dcv = 2.2;
     sim_board_run(&app, 3000);
     READS(r);
-    TEST_ASSERT_EQUAL_FLOAT(held, app.view.bar_frac);
-    TEST_ASSERT_FLOAT_WITHIN(0.002f, 0.4f, held);
+    TEST_ASSERT_FLOAT_WITHIN(0.002f, 0.44f, app.view.bar_frac);
     app_key(&app, KEY_RUNSTOP);                              /* Auto-hold */
     app_key(&app, KEY_RUNSTOP);                              /* Run */
     TEST_ASSERT_FALSE(app.hold);
@@ -6115,10 +6309,13 @@ int main(void)
     RUN_TEST(test_cold_junction_refresh_adapts);
     RUN_TEST(test_diode_threshold_setting);
     RUN_TEST(test_auto_hold);
+    RUN_TEST(test_auto_hold_red_when_lifted_at_the_beep);
+    RUN_TEST(test_auto_hold_waver_is_not_a_new_hold);
     RUN_TEST(test_auto_hold_capacitance);
     RUN_TEST(test_bar_graph);
     RUN_TEST(test_beep_tone_control);
     RUN_TEST(test_continuity_beeps_promptly_while_drawing);
+    RUN_TEST(test_continuity_beeps_promptly_with_the_bar);
     RUN_TEST(test_reading_changes_without_tearing_through_digits);
     RUN_TEST(test_reading_column_is_drawn_within_one_blit);
     RUN_TEST(test_reading_strips_go_back_to_back);
@@ -6144,7 +6341,11 @@ int main(void)
     RUN_TEST(test_calibration_page);
     RUN_TEST(test_fast_recording);
     RUN_TEST(test_record_settings_greyed_while_recording);
+    RUN_TEST(test_capacitance_is_counted_quietly);
+    RUN_TEST(test_capacitance_with_a_stuck_interrupt_line);
+    RUN_TEST(test_capacitance_with_a_lost_flag);
     RUN_TEST(test_capacitance_charge_slope);
+    RUN_TEST(test_capacitance_charge_slope_on_both_clocks);
     RUN_TEST(test_capacitance_autorange_fast);
     RUN_TEST(test_hold_freezes_ranging);
     RUN_TEST(test_hold_power_keeps_ranging);
@@ -6319,7 +6520,7 @@ int main(void)
     RUN_TEST(test_math_change_clears_rel_across_db);
     RUN_TEST(test_bar_follows_each_sample_at_vlo);
     RUN_TEST(test_bar_follows_each_sample_at_high);
-    RUN_TEST(test_bar_freezes_in_hold);
+    RUN_TEST(test_bar_runs_in_hold);
     RUN_TEST(test_bar_sample_over_and_rel);
     RUN_TEST(test_bar_setting_persists_and_scpi);
     RUN_TEST(test_an_old_record_is_carried_over_at_boot);

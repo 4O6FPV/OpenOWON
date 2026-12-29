@@ -67,7 +67,7 @@ int main(void)
             { "FUNCTION", "V", false, false }, { "SPEED", "LOW", false, false },
             { 0, 0, false, false }, { "REL", "OFF", false, false },
         };
-        screen_measure(&f, th, "0.1556", "V AC", "TRIGGER", keys, 6, "AUTO 5 V", "ACV", true);
+        screen_measure(&f, th, "0.1556", "V AC", "TRIGGER", false, keys, 6, "AUTO 5 V", "ACV", true);
         snprintf(p, sizeof p, "build/ui-%s-measure.bmp", th->name); write_bmp(p, &f);
         {
             static const softkey_t pk[] = {
@@ -75,7 +75,7 @@ int main(void)
                 { "VIEW", "GRAPH", false, false }, { "CLEAR", 0, false, false },
                 { "PAUSE", "OFF", false, false }, { "THEME", 0, false, false },
             };
-            screen_plot(&f, th, &t, "4.9987", "V DC", pk, 6, NULL);
+            screen_plot(&f, th, &t, "4.9987", false, "V DC", pk, 6, NULL);
         }
         snprintf(p, sizeof p, "build/ui-%s-plot.bmp", th->name);    write_bmp(p, &f);
         screen_menu(&f, th, "UTILITY", items, vals, 10, 1, mk, 6);

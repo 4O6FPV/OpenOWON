@@ -237,8 +237,8 @@ built by hand was 134,924 bytes; built on the engine it was 137,668 (the
 hooks cost more than the rows). With a row that names a setting, and with
 the framework's own costs now paid for, the alarm should land at or below
 the hand-written version. The flash budget is the check
-(`docs/flash-budget.md`): the image is 123,476 bytes, and the app region has
-60,844 bytes free.
+(`docs/flash-budget.md`): the image is 123,812 bytes, and the app region has
+60,508 bytes free.
 
 ## What ships in this branch
 

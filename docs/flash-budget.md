@@ -25,13 +25,15 @@ the table below.
 | `feature/experimental-table-system` (and no libm `log10`) | 124,768 | 59,552 |
 | `feature/experimental-table-system` (and no libm at all) | 123,336 | 60,984 |
 | `feature/experimental-table-system` (and the review's fixes) | 123,272 | 61,048 |
-| `feature/experimental-table-system` (and the panel's keys: the Range key, the modal's owner, the dBm reference's box) | **123,476** | **60,844** |
+| `main` at 0.2.6-rc1 (#76 with #81, #82, #83, #84) | 123,588 | 60,732 |
+| `feature/experimental-table-system` (and the panel's keys: the Range key, the modal's owner, the dBm reference's box) | 123,476 | 60,844 |
+| `feature/experimental-table-system` (merged with `main` at 0.2.6-rc1, the modal window and the warning sweep) | **123,812** | **60,508** |
 
 **The cap is now the region's maximum.** `scripts/flash-size.py` used to carry
 the image's own size as its cap, so every change that grew the image had to
 raise it. The cap is now the region's own size - **184,320 bytes** - so it
 does not move as the work grows, and it cannot be raised past what the
-linker allows. The image is **123,476 bytes**; the region has **60,844
+linker allows. The image is **123,812 bytes**; the region has **60,508
 bytes** free for the work that is left.
 
 **The old budget note was stale.** It was written before the label fonts went
@@ -241,7 +243,7 @@ size, which meant every change that grew the image had to raise it, with a
 reason in the message - a way of making growth visible. Now the free bytes
 are printed by `make size`, and the table above is the history.
 
-Growth is still worth watching, because the region is not endless: **60,844
+Growth is still worth watching, because the region is not endless: **60,508
 bytes free** today. The levers below are what buys more. The panel
 framework's own history is the example of a cost worth paying: **2,600
 bytes**, and it was worth it only because it was going to carry a dozen
@@ -257,8 +259,10 @@ menus.
 | `feature/experimental-table-system` | 125,824 | and our own decimal printing (-4,400) |
 | `feature/experimental-table-system` | 124,768 | and no libm `log10` (-1,056) |
 | `feature/experimental-table-system` | 123,336 | and no libm at all (-1,432) |
-| `feature/experimental-table-system` | **123,272** | and the review's fixes (-64) |
-| `feature/experimental-table-system` | **123,476** | and the panel's keys: the Range key, the modal's owner, the dBm reference's box (+208) |
+| `feature/experimental-table-system` | 123,272 | and the review's fixes (-64) |
+| `feature/experimental-table-system` | 123,476 | and the panel's keys: the Range key, the modal's owner, the dBm reference's box (+208) |
+| `main` (0.2.6-rc1) | 123,588 | merged with #81 (capacitance counted quietly), #82 (5/50 mF on the 4.9152 MHz clock), #83 (bar in HOLD), #84 (HOLD in red) and the RC's version string: +316, the cap raised to it |
+| `feature/experimental-table-system` | **123,812** | merged with `main` at 0.2.6-rc1 (#81-#84 and the RC's version string), the modal window (-4) and the warning sweep; the cap is the region's maximum now (184,320), not the image's size |
 | `feature/buzz-per-function-threshold` | 134,924 | the alarm, hand-written |
 | `feature/buzz-panel-framework` | 137,668 | the same alarm on the framework |
 | `main` without the float printing | 121,244 | the float-print win, measured |

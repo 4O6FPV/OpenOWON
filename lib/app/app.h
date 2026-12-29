@@ -93,7 +93,7 @@ enum { APP_SPEED_LOW = 0, APP_SPEED_MID, APP_SPEED_HIGH, APP_SPEED_VLO, APP_SPEE
 #define APP_NREC_INT       9     /* recording intervals (the first, 15 ms, is B24 fast recording) */
 
 #ifndef APP_VERSION
-#define APP_VERSION "OpenOWON-0.2.5"   /* tools tell us from stock by "OpenOWON" (older builds: "XDM1241-OPEN") */
+#define APP_VERSION "OpenOWON-0.2.6-rc1"   /* tools tell us from stock by "OpenOWON" (older builds: "XDM1241-OPEN") */
 #endif
 
 typedef enum { SCREEN_MEASURE = 0, SCREEN_GRAPH, SCREEN_RECORD, SCREEN_SAVED } app_screen_t;
@@ -120,6 +120,7 @@ typedef struct {
     uint8_t key_off;                  /* bit i: soft key i does nothing now (drawn greyed) */
     uint8_t key_sel;                  /* bit i: soft key i is under the cursor */
     bool overload;
+    bool hold;
     bool hires;               /* the reading's last digit is HI-RES's extra one (issue #24) */
     bool low;                 /* AC below 1% of the range: reading is "LOW", drawn as a word (issue #71) */
     int8_t  battery;          /* B47: 0-100, -1 not measured */
@@ -214,6 +215,8 @@ typedef struct app {
     int       ah_range;
     double    ah_prev;                /* last reading, for the stability test */
     uint8_t   ah_stable;              /* consecutive readings in tolerance */
+    bool      ah_trig;                /* auto-hold: this reading took a hold (status green once) */
+    bool      ah_away;                /* auto-hold: the reading left (not real) since the hold */
     bool      rel;
     int8_t    rel_code;               /* REL: the range the difference was last formatted on (-1: none) */
     double    rel_value;

@@ -74,6 +74,7 @@ static uint64_t    rng = 12345u;
 static uint32_t    ntrans;
 static bool        ct_running;      /* counters counting (ENCTR on, gate not over) */
 static uint32_t    ct_start;        /* t_ms when ENCTR went on */
+static uint32_t    ct_reads;        /* transfers on the bus since then */
 static double      cap_v = 0.097;   /* charge-slope ranges: the capacitor, in meas_cap_volts() units */
 static uint32_t    ac_ms;           /* since the AC path last changed (the step, #61) */
 static unsigned    rate_shift;      /* SPEED: 0 LOW, 1 MID, 2 HIGH: the period halves each step */
@@ -107,6 +108,7 @@ static void reg_write(uint8_t r, uint8_t v)
         } else {
             ct_running = true;
             ct_start = t_ms;
+            ct_reads = 0;
         }
     }
 }
@@ -120,7 +122,7 @@ static void put24(uint8_t r, uint32_t v)
 
 static void bus_cs(bool asserted)
 {
-    if (asserted) { phase = P_ADDR; shift = 0; nbits = 0; ntrans++; }
+    if (asserted) { phase = P_ADDR; shift = 0; nbits = 0; ntrans++; if (t_ms > ct_start) ct_reads++; }
     else phase = P_OFF;
 }
 
@@ -164,6 +166,7 @@ static void bus_clk(bool level)
 
 static bool bus_miso(void)
 {
+    if (phase == P_OFF) return world.irq > 0 || (!world.irq && (regs[HY_INTF] & regs[HY_INTE]));   /* CS high: the interrupt line */
     return phase == P_READ ? (out_byte >> (7 - nbits)) & 1u : false;
 }
 
@@ -342,13 +345,13 @@ static void produce_counters(void)
         if (b < 1) b = 1;
         if (b > 100000) b = 100000;
         ctb = (uint32_t)b;
-        double cc = ratio * b;
+        double cc = ratio * b * (1.0 - world.cap_cut * (ct_reads < 100u ? ct_reads / 100.0 : 1.0));
         ctc = cc > 0xFFFFFF ? 0xFFFFFFu : (uint32_t)lround(cc);
     }
     put24(HY_CTA, cta & 0xFFFFFFu);
     put24(HY_CTB, ctb & 0xFFFFFFu);
     put24(HY_CTC, ctc & 0xFFFFFFu);
-    regs[HY_INTF] |= HY_F_CT;
+    if (cfg_fn != MEAS_CAP || !world.ct_flag_lost) regs[HY_INTF] |= HY_F_CT;
     ct_running = false;                          /* the gate is over: CTA stops */
 }
 
@@ -376,7 +379,9 @@ void sim_hy3131_tick_ms(void)
     bool ct = ((cfg_fn == MEAS_CAP && !slope) || cfg_fn == MEAS_FREQ) && cfg_aux == AFE_AUX_NONE;
     if (slope) {
         cap_step_ms();
-        if (t_ms % AD1_PERIOD_MS == 0) produce_ad1();
+        /* R22 0x07, OSR 32768 unchopped: 30 x 32768 SYSCLK ticks, 246 ms at
+         * 4 MHz, 200 ms at 4.9152 MHz (both measured). */
+        if (t_ms % (uint32_t)lround(30.0 * 32768.0 * 1000.0 / sysclk_hz()) == 0) produce_ad1();
         return;
     }
     /* As the chip: AD2F at the AD2 rate (tens of kHz; every ms here), RMSF

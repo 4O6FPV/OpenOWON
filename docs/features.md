@@ -109,7 +109,7 @@ needed to change it.
 
 | Key | Does |
 | --- | --- |
-| RUN/STOP | cycles **Run → Hold → Auto-hold → Run** (the top bar shows HOLD or A-HOLD). Under remote control: return to the front panel |
+| RUN/STOP | cycles **Run → Hold → Auto-hold → Run** (the top bar shows HOLD or A-HOLD, red while a value is held). Under remote control: return to the front panel |
 | MATH | off → min/max/average → dBm → dB → off (dBm and dB in DC and AC volts only; elsewhere min/max/average → off). See dBm and dB below |
 | UTILITY | the Utility menu |
 | RECORD | the record screen |
@@ -174,6 +174,10 @@ Capacitance covers 50 nF to 50 mF in seven ranges. A reading takes about
 know the value roughly, choosing the range with UP/DOWN is quicker than
 autoranging.
 
+After version 0.2.5, the ranges up to 500 µF read up to 2.4% higher than
+before, as OWON's V4.9.1 does. A user calibration made on them with 0.2.5
+or earlier has to be redone.
+
 ### Bar graph
 
 Turn on **BAR GRAPH** in the Utility menu for an analog-style bar under the
@@ -201,8 +205,9 @@ keep the pace SPEED sets: at VLO and ULO the digits show the mean of each
 a second), an analog-style trend; at mid and high in DC it takes each
 conversion too (up to ~16 a second) where the digits change every 0.2 s.
 SPEED still sets how fast the front end converts. Only the bar's strip is
-redrawn between readings. HOLD and auto-hold freeze the bar with the
-digits. Continuity's bar keeps the display's pace, so its beeper stays as
+redrawn between readings. In HOLD and auto-hold the bar keeps running
+while the digits hold, so a held reading still shows whether the input is
+steady. Continuity's bar keeps the display's pace, so its beeper stays as
 quick as it is.
 
 ### HI-RES: one more digit in DC volts
@@ -242,7 +247,14 @@ or ULO) and is a real
 measurement (not open leads, above 2% of the range), the display freezes
 on it and the meter beeps once. Take the probes away and the reading stays,
 so you can probe a point, look down and read it. Probe the next point and
-the display moves to the new reading with another beep.
+the display moves to the new reading with another beep, even if it is
+close to the last one, once the probes have been away in between. A held
+reading that only wavers and settles back is not a new one.
+
+The top bar's HOLD or A-HOLD is **red while the digits show a held
+value** and green while they are live: A-HOLD is green while it waits for
+a steady reading, turns red when it holds, and flashes green for one
+reading as it takes each new one.
 
 Only the display holds: the graph, statistics, recording and `MEAS?` over
 the serial port keep reading live. Continuity is never held. RUN/STOP is
