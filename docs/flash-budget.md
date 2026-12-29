@@ -22,7 +22,8 @@ silent.
 | `feature/experimental-table-system` (and our own decimal printing) | 125,824 | 58,496 |
 | `feature/experimental-table-system` (and no libm `log10`) | 124,768 | 59,552 |
 | `feature/experimental-table-system` (and no libm at all) | 123,336 | 60,984 |
-| `feature/experimental-table-system` (and the review's fixes) | **123,272** | **61,048** |
+| `feature/experimental-table-system` (and the review's fixes) | 123,272 | 61,048 |
+| `main` at 0.2.6-rc1 (#76 with #81, #82, #83, #84) | **123,588** | **60,732** |
 
 **The old budget note was stale.** It was written before the label fonts went
 to 2 bits per pixel, and it is the reason the panel framework looked
@@ -236,7 +237,8 @@ only because it was going to carry a dozen menus.
 | `feature/experimental-table-system` | 125,824 | and our own decimal printing (-4,400) |
 | `feature/experimental-table-system` | 124,768 | and no libm `log10` (-1,056) |
 | `feature/experimental-table-system` | 123,336 | and no libm at all (-1,432) |
-| `feature/experimental-table-system` | **123,272** | and the review's fixes (-64) |
+| `feature/experimental-table-system` | 123,272 | and the review's fixes (-64) |
+| `main` (0.2.6-rc1) | **123,588** | merged with #81 (capacitance counted quietly), #82 (5/50 mF on the 4.9152 MHz clock), #83 (bar in HOLD), #84 (HOLD in red) and the RC's version string: +316, the cap raised to it |
 | `feature/buzz-per-function-threshold` | 134,924 | the alarm, hand-written |
 | `feature/buzz-panel-framework` | 137,668 | the same alarm on the framework |
 | `main` without the float printing | 121,244 | the float-print win, measured |
