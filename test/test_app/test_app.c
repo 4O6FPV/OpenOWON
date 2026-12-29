@@ -1126,6 +1126,25 @@ static void test_continuity_beeps_promptly_while_drawing(void)
     }
 }
 
+/* PR #80: the bar runs on through HOLD, but continuity's bar keeps the
+ * display's pace: with the bar on, the beeper is as prompt as with it off
+ * (redrawing the bar at every continuity sample doubled the delay). */
+static void test_continuity_beeps_promptly_with_the_bar(void)
+{
+    for (int speed = 0; speed <= APP_SPEED_HIGH; speed++) {
+        setUp();
+        uint32_t off = cont_worst_latency(speed);
+        setUp();
+        app.bargraph = 1;
+        uint32_t on = cont_worst_latency(speed);
+        char msg[80];
+        snprintf(msg, sizeof msg, "SPEED %d: beeper %u ms behind the leads, bar on; %u off",
+                 speed, (unsigned)on, (unsigned)off);
+        TEST_MESSAGE(msg);
+        TEST_ASSERT_TRUE_MESSAGE(on <= off, msg);
+    }
+}
+
 /* Issue #78: a changing main reading must not tear through its digits.
  * The panel is snapshotted between blits (as each RAMWR starts) while the
  * reading changes at SPEED HIGH. No column of the reading's rectangle may
@@ -5994,8 +6013,8 @@ static void test_bar_follows_each_sample_at_high(void)
     panel_matches_draw("bar at HIGH");
 }
 
-/* HOLD freezes the bar with the digits; RUN lets it go again. */
-static void test_bar_freezes_in_hold(void)
+/* HOLD keeps the bar running while the digits hold. */
+static void test_bar_runs_in_hold(void)
 {
     app.bargraph = 1;
     set_speed(APP_SPEED_VLO);
@@ -6004,14 +6023,13 @@ static void test_bar_freezes_in_hold(void)
     app_key(&app, KEY_RUNSTOP);                              /* Hold */
     TEST_ASSERT_TRUE(app.hold);
     sim_board_run(&app, 300);
-    float held = app.view.bar_frac;
+    TEST_ASSERT_FLOAT_WITHIN(0.002f, 0.4f, app.view.bar_frac);
     char r[24];
     snprintf(r, sizeof r, "%s", app.view.reading);
     w->dcv = 2.2;
     sim_board_run(&app, 3000);
     READS(r);
-    TEST_ASSERT_EQUAL_FLOAT(held, app.view.bar_frac);
-    TEST_ASSERT_FLOAT_WITHIN(0.002f, 0.4f, held);
+    TEST_ASSERT_FLOAT_WITHIN(0.002f, 0.44f, app.view.bar_frac);
     app_key(&app, KEY_RUNSTOP);                              /* Auto-hold */
     app_key(&app, KEY_RUNSTOP);                              /* Run */
     TEST_ASSERT_FALSE(app.hold);
@@ -6115,6 +6133,7 @@ int main(void)
     RUN_TEST(test_bar_graph);
     RUN_TEST(test_beep_tone_control);
     RUN_TEST(test_continuity_beeps_promptly_while_drawing);
+    RUN_TEST(test_continuity_beeps_promptly_with_the_bar);
     RUN_TEST(test_reading_changes_without_tearing_through_digits);
     RUN_TEST(test_reading_column_is_drawn_within_one_blit);
     RUN_TEST(test_reading_strips_go_back_to_back);
@@ -6319,7 +6338,7 @@ int main(void)
     RUN_TEST(test_math_change_clears_rel_across_db);
     RUN_TEST(test_bar_follows_each_sample_at_vlo);
     RUN_TEST(test_bar_follows_each_sample_at_high);
-    RUN_TEST(test_bar_freezes_in_hold);
+    RUN_TEST(test_bar_runs_in_hold);
     RUN_TEST(test_bar_sample_over_and_rel);
     RUN_TEST(test_bar_setting_persists_and_scpi);
     return UNITY_END();

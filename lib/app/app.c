@@ -1134,15 +1134,13 @@ static void sample(app_t *a, const acq_sample_t *s)
      * coupling discards have already cost ~1 s); the windows follow it. */
     if (!a->have && (a->fn == MEAS_ACV || a->fn == MEAS_ACI) && app_window_ms(a)) a->show_now = true;
     /* Issue #38: the bar takes every conversion, whatever SPEED averages
-     * for the digits; frozen in HOLD. Continuity's bar keeps the display
-     * tick: its samples drive the beeper, and stay as quick as they were. */
-    if (!a->hold) {
-        a->bar_val = s->value;
-        a->bar_over = s->overrange || readout_overload(a->fn, a->range[a->fn], s->value);
-        a->bar_range = (int8_t)a->range[a->fn];
-        if (a->bargraph && a->have && a->fn != MEAS_CONT && !a->menu_open && a->screen == SCREEN_MEASURE)
-            a->dirty = true;              /* app_render: the bar alone */
-    }
+     * for the digits. Continuity's bar keeps the display tick: its samples
+     * drive the beeper, and stay as quick as they were. */
+    a->bar_val = s->value;
+    a->bar_over = s->overrange || readout_overload(a->fn, a->range[a->fn], s->value);
+    a->bar_range = (int8_t)a->range[a->fn];
+    if (a->bargraph && a->have && a->fn != MEAS_CONT && !a->menu_open && a->screen == SCREEN_MEASURE)
+        a->dirty = true;              /* app_render: the bar alone */
     bool was_pinned = a->filt.pinned;
     meas_filter_push(&a->filt, s->value, step);
     /* A step bigger than 10% of full scale restarts the average (stock); show
@@ -1806,7 +1804,7 @@ void app_build_view(app_t *a)
                     : a->fn == MEAS_DCV || a->fn == MEAS_DCI || a->rel ? UI_BAR_CENTRE : UI_BAR_LEFT;
         double bv = shown;
         bool bo = over;
-        if (a->bar_range == r && !a->hold && !(a->autohold && a->ah_holding) && a->fn != MEAS_CONT) {
+        if (a->bar_range == r && a->fn != MEAS_CONT) {
             bv = rel_volts(a) ? a->bar_val - a->rel_value : a->bar_val;
             bo = a->bar_over;
             if ((a->fn == MEAS_ACV || a->fn == MEAS_ACI || a->fn == MEAS_CAP) &&
