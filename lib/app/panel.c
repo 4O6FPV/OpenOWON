@@ -88,7 +88,7 @@ static const panel_row_t common_rows[] = {
 };
 
 static const panel_page_t default_pages[] = {
-    { "", NULL, 0, PANEL_ANY, PANEL_NEED_NONE },        /* 0: unused */
+    { "", NULL, 0, PANEL_ANY, PANEL_NEED_NONE, PANEL_VIEW_FULL },   /* 0: unused */
     { "MORE", common_rows, 5, PANEL_ANY, PANEL_NEED_NONE, PANEL_VIEW_RAIL },
     { "DC CURRENT", current_rows, 5, MEAS_DCI, PANEL_NEED_AJACK, PANEL_VIEW_RAIL },
     { "AC CURRENT", current_rows, 5, MEAS_ACI, PANEL_NEED_AJACK, PANEL_VIEW_RAIL },

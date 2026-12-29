@@ -65,11 +65,11 @@ static const panel_row_t rows_setting[] = {
 };
 
 static const panel_page_t test_pages[] = {
-    { "", NULL, 0, PANEL_ANY, PANEL_NEED_NONE },                /* 0: unused */
-    { "TEST PAGE", rows_a, 4, MEAS_DCV, PANEL_NEED_NONE },
-    { "SUB PAGE", rows_b, 1, PANEL_ANY, PANEL_NEED_NONE },
-    { "PICK PAGE", rows_pick, 1, MEAS_CAP, PANEL_NEED_NONE },
-    { "PRESET PAGE", rows_preset, 1, MEAS_CAP, PANEL_NEED_NONE },
+    { "", NULL, 0, PANEL_ANY, PANEL_NEED_NONE, PANEL_VIEW_FULL },   /* 0: unused */
+    { "TEST PAGE", rows_a, 4, MEAS_DCV, PANEL_NEED_NONE, PANEL_VIEW_FULL },
+    { "SUB PAGE", rows_b, 1, PANEL_ANY, PANEL_NEED_NONE, PANEL_VIEW_FULL },
+    { "PICK PAGE", rows_pick, 1, MEAS_CAP, PANEL_NEED_NONE, PANEL_VIEW_FULL },
+    { "PRESET PAGE", rows_preset, 1, MEAS_CAP, PANEL_NEED_NONE, PANEL_VIEW_FULL },
     { "SETTINGS PAGE", rows_setting, 3, MEAS_CAP, PANEL_NEED_NONE, PANEL_VIEW_RAIL },
 };
 

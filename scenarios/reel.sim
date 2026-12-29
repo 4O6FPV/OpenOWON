@@ -194,6 +194,12 @@ shot build/sim-reel-15s-theme-synthwave.bmp
 # studio, phosphor; the next step wraps round to stock.
 menu THEME
 key RIGHT
+run 300
+expect menu bench
+key UTILITY
+run 1000
+shot build/sim-reel-15b-theme-bench.bmp
+menu THEME
 key RIGHT
 run 300
 expect menu studio

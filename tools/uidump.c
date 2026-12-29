@@ -54,22 +54,26 @@ int main(void)
     const char *vals[]  = { "80%", "5 MIN", "ON", "50 OHM", "MID", "C", "600 OHM", "DARK",
                             "115200", "" };
     static const softkey_t mk[] = {
-        { "ITEM", "UP" }, { "ITEM", "DOWN" }, { "VALUE", "-" }, { "VALUE", "+" }, { 0, 0 }, { "EXIT", 0 },
+        { "ITEM", "UP", false, false }, { "ITEM", "DOWN", false, false },
+        { "VALUE", "-", false, false }, { "VALUE", "+", false, false },
+        { 0, 0, false, false }, { "EXIT", 0, false, false },
     };
 
     for (unsigned i = 0; i < sizeof themes / sizeof themes[0]; i++) {
         const theme_t *th = themes[i];
         char p[128];
         static const softkey_t keys[] = {
-            { 0, "ACV" }, { "RANGE", "AUTO" }, { "FUNCTION", "V" },
-            { "SPEED", "LOW" }, { 0, 0 }, { "REL", "OFF" },
+            { 0, "ACV", false, false }, { "RANGE", "AUTO", false, false },
+            { "FUNCTION", "V", false, false }, { "SPEED", "LOW", false, false },
+            { 0, 0, false, false }, { "REL", "OFF", false, false },
         };
         screen_measure(&f, th, "0.1556", "V AC", "TRIGGER", keys, 6, "AUTO 5 V", "ACV", true);
         snprintf(p, sizeof p, "build/ui-%s-measure.bmp", th->name); write_bmp(p, &f);
         {
             static const softkey_t pk[] = {
-                { "SPAN", "51 S" }, { "SCALE", "AUTO" }, { "VIEW", "GRAPH" },
-                { "CLEAR", 0 }, { "PAUSE", "OFF" }, { "THEME", 0 },
+                { "SPAN", "51 S", false, false }, { "SCALE", "AUTO", false, false },
+                { "VIEW", "GRAPH", false, false }, { "CLEAR", 0, false, false },
+                { "PAUSE", "OFF", false, false }, { "THEME", 0, false, false },
             };
             screen_plot(&f, th, &t, "4.9987", "V DC", pk, 6, NULL);
         }
