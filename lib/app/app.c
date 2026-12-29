@@ -1186,6 +1186,7 @@ static void sound_out(app_t *a, uint32_t now)
  * display holds: graph, statistics, recording and SCPI stay live. */
 static void autohold(app_t *a, double mean, bool over, int r)
 {
+    a->ah_trig = false;                   /* PR #79: set only by the reading that takes a hold */
     if (!a->autohold || a->fn == MEAS_CONT) { a->ah_holding = false; return; }
     double fs = readout_fullscale(a->fn, r);
     double counts = fs > 0 ? fs / 50000.0 : 0.0;
@@ -1198,14 +1199,19 @@ static void autohold(app_t *a, double mean, bool over, int r)
     /* VLO / ULO (issue #70): each reading is already a second or two of
      * conversions; two in a row in tolerance hold within ~3 s / ~6 s */
     uint8_t need = app_window_ms(a) ? APP_AH_STABLE_SLOW_N : APP_AH_STABLE_N;
+    if (!real) a->ah_away = true;         /* probes off (or overload) since the hold */
     if (a->ah_stable < need || !real) return;
-    a->ah_trig = a->ah_stable == need;
-    if (a->ah_holding && !a->ah_trig) {
+    /* Once the reading has gone away, the next steady one is a new point
+     * even if it is close to the held one (PR #79); a held reading that
+     * only wavered and settled back is still the same one. */
+    if (a->ah_holding && !a->ah_away) {
         double held = a->ah_value;
         double nf = cap ? APP_AH_CAP_NEW_FRAC : APP_AH_NEW_FRAC;
         if (a->ah_range == r && fabs(mean - held) <= fmax(fabs(held) * nf, 50 * counts)) return;
     }
     a->ah_holding = true;
+    a->ah_away = false;
+    a->ah_trig = true;                    /* the status blinks green for this reading */
     a->ah_value = mean;
     a->ah_range = r;
     app_sound(a, SND_HOLD);

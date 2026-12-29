@@ -218,7 +218,8 @@ typedef struct app {
     int       ah_range;
     double    ah_prev;                /* last reading, for the stability test */
     uint8_t   ah_stable;              /* consecutive readings in tolerance */
-    bool      ah_trig;                /* auto-hold: just reached stability */
+    bool      ah_trig;                /* auto-hold: this reading took a hold (status green once) */
+    bool      ah_away;                /* auto-hold: the reading left (not real) since the hold */
     bool      rel;
     int8_t    rel_code;               /* REL: the range the difference was last formatted on (-1: none) */
     double    rel_value;
