@@ -73,6 +73,9 @@ static const char *field(const app_t *a, const char *f)
         return nmoves;
     }
     if (!strncmp(f, "key", 3) && f[3] >= '1' && f[3] <= '6' && !f[4]) return v->key_value[f[3] - '1'];
+    /* The label of a soft key, not its value: what the key says (BACK,
+     * MORE, dBm REF). The values are the settings themselves. */
+    if (!strncmp(f, "label", 5) && f[5] >= '1' && f[5] <= '6' && !f[6]) return v->key_label[f[5] - '1'];
     if (!strcmp(f, "menu")) return a->menu_open ? v->menu_value[a->menu_sel] : "(closed)";
     if (!strcmp(f, "reading")) return v->reading;
     if (!strcmp(f, "notice")) return v->notice;                 /* B48 */

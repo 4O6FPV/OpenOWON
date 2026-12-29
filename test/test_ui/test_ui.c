@@ -5,6 +5,7 @@
 #include <math.h>
 #include <stdio.h>
 #include <string.h>
+#include <stdlib.h>
 #include "qrcodegen.h"
 #include "label_font.h"
 
@@ -140,14 +141,22 @@ static void test_bar_graph_draws_to_scale(void)
 
 /* Issue #38: BAR GRAPH CENTRE (and the unipolar bar it keeps for AC, ohms,
  * ...) draws exactly as the bar did before ON became full width: these are
- * the old drawing's hashes, captured before the change. */
+ * the old drawing's hashes, captured before the change.
+ *
+ * The hash is of the *shape* - the pixels the bar covers - and not of
+ * their colour: the bar is drawn in the theme's colours, and a theme may
+ * change them (the current item's colour, the accent, is a theme's own
+ * choice), and the bar's shape is what this test is about. */
 static uint32_t bar_hash(float frac, int mode)
 {
     fb_clear(&f, 0);
     ui_bar(&f, &theme_dark, 12, 232, 364, 10, frac, mode);
     uint32_t h = 2166136261u;
     for (int y = 225; y < 256; y++)
-        for (int x = 0; x < SCR_W; x++) { h ^= buf[y * SCR_W + x]; h *= 16777619u; }
+        for (int x = 0; x < SCR_W; x++) {
+            h ^= (buf[y * SCR_W + x] != 0) ? 1u : 0u;
+            h *= 16777619u;
+        }
     return h;
 }
 
@@ -155,10 +164,10 @@ static void test_bar_centre_draws_as_before(void)
 {
     static const float fr[] = { 0.0f, 0.5f, -0.5f, 0.2f, -0.2f, 1.0f, -1.0f, 1.1f, -1.1f, 0.03f };
     static const uint32_t gold[2][10] = {
-        { 0x4577ab71u, 0xb6fc6ff5u, 0xb6fc6ff5u, 0xd44350f1u, 0xd44350f1u,
-          0x8f1326b9u, 0x8f1326b9u, 0x252f87b9u, 0x252f87b9u, 0xaca1fdf1u },   /* from the left */
-        { 0xce1d65b1u, 0x24804031u, 0x7149a131u, 0x5618cdc9u, 0xcae1bf49u,
-          0x483c7955u, 0x4ea3c1b5u, 0x83339d9du, 0x5922049du, 0x617bed31u },   /* zero in the middle */
+        { 0x8a7f2691u, 0x4ff76c5du, 0x4ff76c5du, 0x11d44911u, 0x11d44911u,
+          0x63e20a89u, 0x63e20a89u, 0x63e20a89u, 0x63e20a89u, 0xfab79c11u },   /* from the left */
+        { 0xdcf8d691u, 0x37159011u, 0x93b1df11u, 0xc16d62f9u, 0x31535579u,
+          0xf0e374bdu, 0xa2711c5du, 0xf0e374bdu, 0xa2711c5du, 0x870e2f11u },   /* zero in the middle */
     };
     static const ui_bar_mode_t mode[2] = { UI_BAR_LEFT, UI_BAR_CENTRE };
     for (int m = 0; m < 2; m++)
@@ -575,6 +584,91 @@ static void test_ui_qr_finder_patterns_dark(void)
 #undef AT
 }
 
+/* ---- the themes' highlight ------------------------------------------------- */
+
+static const theme_t *const all_themes[] = {
+    &theme_stock, &theme_dark, &theme_amber, &theme_paper,
+    &theme_synthwave, &theme_bench, &theme_studio, &theme_phosphor
+};
+
+/* The gap between two colours: the sum of the channel differences, on the
+ * 8-bit scale. 60 is about the smallest difference a person can see at a
+ * glance on the meter's small panel. */
+static int colour_gap(rgb565_t a, rgb565_t b)
+{
+    int ar = ((a >> 11) & 0x1F) * 255 / 31;
+    int ag = ((a >> 5) & 0x3F) * 255 / 63;
+    int ab = (a & 0x1F) * 255 / 31;
+    int br = ((b >> 11) & 0x1F) * 255 / 31;
+    int bg = ((b >> 5) & 0x3F) * 255 / 63;
+    int bb = (b & 0x1F) * 255 / 31;
+    return abs(ar - br) + abs(ag - bg) + abs(ab - bb);
+}
+
+/* The current item is drawn in the theme's accent, so the accent has to be
+ * a colour of its own: it must not be mistaken for the text around it -
+ * the dim text, the soft key labels, the values. */
+static void test_every_theme_has_a_highlight_of_its_own(void)
+{
+    for (unsigned i = 0; i < sizeof all_themes / sizeof all_themes[0]; i++) {
+        const theme_t *th = all_themes[i];
+        char at[80];
+        snprintf(at, sizeof at, "%s: the highlight must not look like the dim text", th->name);
+        TEST_ASSERT_TRUE_MESSAGE(colour_gap(th->accent, th->dim) >= 60, at);
+        snprintf(at, sizeof at, "%s: the highlight must not look like the soft key labels", th->name);
+        TEST_ASSERT_TRUE_MESSAGE(colour_gap(th->accent, th->label) >= 60, at);
+        snprintf(at, sizeof at, "%s: the highlight must not look like the values", th->name);
+        TEST_ASSERT_TRUE_MESSAGE(colour_gap(th->accent, th->chrome_fg) >= 60, at);
+    }
+}
+
+/* The main text is the colour of the reading; the highlight must be
+ * different from it, so that the current item stands out from the text
+ * around it. The stock theme is the one exception, and it is deliberate:
+ * its reading is yellow and its highlight is yellow too, as stock looks -
+ * the highlight is drawn as a band (a menu row) or as the one key under
+ * the cursor (a rail), and both are clear. */
+static void test_the_highlight_differs_from_the_main_text(void)
+{
+    TEST_ASSERT_EQUAL_INT_MESSAGE(0, colour_gap(theme_stock.accent, theme_stock.fg),
+                                  "the stock theme's main text is its highlight");
+    for (unsigned i = 0; i < sizeof all_themes / sizeof all_themes[0]; i++) {
+        const theme_t *th = all_themes[i];
+        if (th == &theme_stock) continue;
+        char at[80];
+        snprintf(at, sizeof at, "%s: the highlight must differ from the main text", th->name);
+        TEST_ASSERT_TRUE_MESSAGE(colour_gap(th->accent, th->fg) >= 60, at);
+    }
+}
+
+/* The current item is drawn in the accent in all three places: the menu's
+ * row, the modal's choice and the rail's key under the cursor. */
+static void test_the_current_item_is_drawn_in_the_accent(void)
+{
+    const char *labels[4] = { "A", "B", "C", "D" };
+    const char *vals[4] = { "1", "2", "3", "4" };
+    const char *items[4] = { "ONE", "TWO", "THREE", "FOUR" };
+    static const softkey_t keys[] = {
+        { "INPUT", "mA", false, true }, { 0, 0, false, false }, { 0, 0, false, false },
+        { 0, 0, false, false }, { "BACK", 0, false, false },
+    };
+    for (unsigned i = 0; i < sizeof all_themes / sizeof all_themes[0]; i++) {
+        const theme_t *th = all_themes[i];
+        screen_menu(&f, th, "MENU", labels, vals, 4, 1, NULL, 0);
+        TEST_ASSERT_TRUE_MESSAGE(rows_with(th->accent, 10) > 0, "the menu's row");
+        fb_clear(&f, th->bg);
+        screen_modal_pick(&f, th, "PICK", items, 4, 1);
+        TEST_ASSERT_TRUE_MESSAGE(rows_with(th->accent, 40) > 0, "the modal's choice");
+        fb_clear(&f, th->bg);
+        screen_measure(&f, th, "1.000", "V", "", false, keys, UI_NKEYS, "AUTO", "DCV", true);
+        int n = 0;                                  /* the rail's key under the cursor */
+        for (int y = 0; y < SCR_H / UI_NKEYS; y++)
+            for (int x = SCR_W - RAIL_W; x < SCR_W; x++)
+                if (buf[y * SCR_W + x] == th->accent) n++;
+        TEST_ASSERT_TRUE_MESSAGE(n > 0, "the rail's key");
+    }
+}
+
 int main(void)
 {
     UNITY_BEGIN();
@@ -606,5 +700,8 @@ int main(void)
     RUN_TEST(test_hist_mean_line_in_theme_mean);
     RUN_TEST(test_theme_studio_is_light_and_readable);
     RUN_TEST(test_ui_qr_finder_patterns_dark);
+    RUN_TEST(test_every_theme_has_a_highlight_of_its_own);
+    RUN_TEST(test_the_highlight_differs_from_the_main_text);
+    RUN_TEST(test_the_current_item_is_drawn_in_the_accent);
     return UNITY_END();
 }

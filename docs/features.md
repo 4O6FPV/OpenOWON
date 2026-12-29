@@ -76,15 +76,26 @@ DC and AC current have a page of their own. Press **F5** and the softkeys
 become the menu while **the reading stays on screen and keeps updating**:
 **Input** on the first key, three empty keys, and **Back** on the last.
 
-Every other function gets the **common page**: **Speed**, **Beeper**,
-**Theme** and the **dBm reference** on the first four keys, and **Back** on
-the last. Each of them is a setting of the meter itself, so the page shows
-its value and the arrows change it.
-**F1** opens a small box below the reading with the two jacks - mA and A.
-Press **F1** again to cycle to the next one (the number changes as you
-watch), the up and down arrows cycle too, and the **Range** key takes the
-highlighted one and closes the box. The softkeys are the way into the menu;
-the arrows do nothing while it is open.
+Every other function gets the **common page**: **Speed**, **Beeper** and
+**Theme** on the first three keys, and **Back** on the last. On the volts
+screens the **dBm reference** is on the fourth key as well - the dBm maths
+is volts only, so that key is blank on the other screens. Each of them is a
+setting of the meter itself, so the page shows its value.
+
+**The softkeys are the way into the menu.** A key with a list of choices
+opens a small box below the reading with the choices: the two jacks for
+**Input**, the speeds for **Speed**, the themes for **Theme**, the
+impedances for the **dBm reference**. Press the same key again to cycle to
+the next choice (the number changes as you watch), the up and down arrows
+cycle too, and the **Range** key takes the highlighted one and closes the
+box. A list longer than six shows six at a time, and the box moves with the
+cursor, so every choice can be seen - the dBm reference has seventeen.
+
+The box belongs to the key that opened it: **any other soft key closes
+it**, the way **Back** does, and does nothing else. With no box open, the
+**Range** key does what the key under the cursor would do - for **Theme**,
+it opens the theme box - and **Back** on the last key goes back. The up and
+down arrows move the cursor from key to key while no box is open.
 
 Other functions will get menus the same way: a page of rows, one engine for
 all of them, and the same box for any setting that is a list (docs/ui-panel-framework.md).

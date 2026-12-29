@@ -38,7 +38,8 @@ SCREENS = 01-dcv:measure 12-graph:graph 15-record:record 11-stats:stats 14-utili
           35-browse-recording:log-browse 10-thermocouple:thermocouple \
           reel-04-diode-led:diode reel-13-theme-dark:theme-dark reel-14-theme-amber:theme-amber \
           reel-15-theme-paper:theme-paper reel-15s-theme-synthwave:theme-synthwave \
-          reel-15t-theme-studio:theme-studio reel-15p-theme-phosphor:theme-phosphor reel-16-theme-stock:theme-stock \
+          reel-15b-theme-bench:theme-bench reel-15t-theme-studio:theme-studio \
+          reel-15p-theme-phosphor:theme-phosphor reel-16-theme-stock:theme-stock \
           reel-17-mini-trend:mini-trend 39-power:power 40-saved:saved 47-db:db
 # histogram, mini-hist, the hero-* shots and the GIFs come from scripts/readme-media.py.
 screens: sim                    ## refresh docs/screens/ (the README's pictures and GIFs) from the simulator
@@ -78,7 +79,7 @@ fw-all: $(FONTS_H)              ## build the target images (pin-free, serial con
 size: $(FONTS_H)                ## the image's size: used, free in the 18-pack region, by area
 	python3 scripts/flash-size.py
 
-flash-budget: $(FONTS_H)       ## fail if the image grew past the cap in scripts/flash-size.py
+flash-budget: $(FONTS_H)       ## fail if the image outgrew the app region (the cap in scripts/flash-size.py)
 	python3 scripts/flash-size.py
 
 test-scripts:        ## tests for the analysis and bench scripts

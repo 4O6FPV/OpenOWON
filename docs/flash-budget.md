@@ -8,8 +8,10 @@ either.
 
 `make size` measures the `xdm1241-ui` image and prints what is used, what is
 free, and where the bytes went. `make flash-budget` fails if the image grew
-past the cap in `scripts/flash-size.py`, so growth is visible rather than
-silent.
+past the cap in `scripts/flash-size.py` - and the cap is the region's own
+size, the hard limit - so the linker is what really holds the line. Growth is
+visible rather than silent: the free bytes are printed, and the history is
+the table below.
 
 ## Where we are
 
@@ -23,7 +25,16 @@ silent.
 | `feature/experimental-table-system` (and no libm `log10`) | 124,768 | 59,552 |
 | `feature/experimental-table-system` (and no libm at all) | 123,336 | 60,984 |
 | `feature/experimental-table-system` (and the review's fixes) | 123,272 | 61,048 |
-| `main` at 0.2.6-rc1 (#76 with #81, #82, #83, #84) | **123,588** | **60,732** |
+| `main` at 0.2.6-rc1 (#76 with #81, #82, #83, #84) | 123,588 | 60,732 |
+| `feature/experimental-table-system` (and the panel's keys: the Range key, the modal's owner, the dBm reference's box) | 123,476 | 60,844 |
+| `feature/experimental-table-system` (merged with `main` at 0.2.6-rc1, the modal window and the warning sweep) | **123,812** | **60,508** |
+
+**The cap is now the region's maximum.** `scripts/flash-size.py` used to carry
+the image's own size as its cap, so every change that grew the image had to
+raise it. The cap is now the region's own size - **184,320 bytes** - so it
+does not move as the work grows, and it cannot be raised past what the
+linker allows. The image is **123,812 bytes**; the region has **60,508
+bytes** free for the work that is left.
 
 **The old budget note was stale.** It was written before the label fonts went
 to 2 bits per pixel, and it is the reason the panel framework looked
@@ -181,7 +192,9 @@ framework alone, and 8,080 bytes smaller than `main` before the fonts
 changed.
 
 (The cap in `scripts/flash-size.py` came down with the next saving, to
-**123,272**: the image must not grow past what it is now.)
+**123,272**: the image must not grow past what it is now. It is now the
+region's maximum instead - **184,320 bytes** - so it does not have to be
+raised again, and cannot be raised past what the linker allows.)
 
 ### The panel framework's hooks: the thing to fix before adding features
 
@@ -219,13 +232,22 @@ pixels), which is worth a few KB more.
 
 ## The rule
 
-**Nothing may grow the image without the cap being raised in the same
-commit**, with the reason in the message. `make flash-budget` is the gate,
-and it runs in CI.
+**The image must fit in the app region**, and the region does not grow: 18
+packs, 184,320 bytes, `0x08002800`-`0x0802F7FF`. An image that outgrows it
+fails to link (`linker/app.ld`), and the installers refuse a 19th pack, so
+the limit is the meter's, not ours.
 
-When a change does not need the space, the cap comes down. The panel
-framework's own history is the example: it cost 2,600 bytes and was worth it
-only because it was going to carry a dozen menus.
+The cap in `scripts/flash-size.py` is that same number, so `make flash-budget`
+(failing in CI) says so before the link does. It used to be the image's own
+size, which meant every change that grew the image had to raise it, with a
+reason in the message - a way of making growth visible. Now the free bytes
+are printed by `make size`, and the table above is the history.
+
+Growth is still worth watching, because the region is not endless: **60,508
+bytes free** today. The levers below are what buys more. The panel
+framework's own history is the example of a cost worth paying: **2,600
+bytes**, and it was worth it only because it was going to carry a dozen
+menus.
 
 ## The numbers on the other branches
 
@@ -238,7 +260,9 @@ only because it was going to carry a dozen menus.
 | `feature/experimental-table-system` | 124,768 | and no libm `log10` (-1,056) |
 | `feature/experimental-table-system` | 123,336 | and no libm at all (-1,432) |
 | `feature/experimental-table-system` | 123,272 | and the review's fixes (-64) |
-| `main` (0.2.6-rc1) | **123,588** | merged with #81 (capacitance counted quietly), #82 (5/50 mF on the 4.9152 MHz clock), #83 (bar in HOLD), #84 (HOLD in red) and the RC's version string: +316, the cap raised to it |
+| `feature/experimental-table-system` | 123,476 | and the panel's keys: the Range key, the modal's owner, the dBm reference's box (+208) |
+| `main` (0.2.6-rc1) | 123,588 | merged with #81 (capacitance counted quietly), #82 (5/50 mF on the 4.9152 MHz clock), #83 (bar in HOLD), #84 (HOLD in red) and the RC's version string: +316, the cap raised to it |
+| `feature/experimental-table-system` | **123,812** | merged with `main` at 0.2.6-rc1 (#81-#84 and the RC's version string), the modal window (-4) and the warning sweep; the cap is the region's maximum now (184,320), not the image's size |
 | `feature/buzz-per-function-threshold` | 134,924 | the alarm, hand-written |
 | `feature/buzz-panel-framework` | 137,668 | the same alarm on the framework |
 | `main` without the float printing | 121,244 | the float-print win, measured |

@@ -85,8 +85,9 @@ The keys are the Utility menu's, so the meter's two menus feel the same:
 | --- | --- |
 | UP / F1 | the row above |
 | DOWN / F2 | the row below |
-| RIGHT / F3 | change the row (+1) |
-| LEFT / F4 | change the row (-1) |
+| RIGHT / F3 | the row's own key: open its box, or change it (+1) |
+| LEFT (the Range key) | the row's own key, the same as F3 |
+| F4 | change the row (-1) |
 | F5 | back: out of the picker, then out of the sub-page, then out of the panel |
 | any other key | the panel closes and the key does its usual job |
 
@@ -147,11 +148,24 @@ Its keys (2026-12-25, from using it):
 | UP / DOWN | cycle back and on, round at the ends |
 | LEFT (the Range key) | take the highlighted choice and close |
 | F5 | close |
+| any other soft key | close, and nothing else |
+
+The box belongs to the key that opened it: another soft key closes it the
+way F5 does, and does not change the value under the cursor. The Range key
+opens the box of the row the cursor is on, so the box's owner is that
+row's own key - press it again and it cycles, as if it had opened it.
 
 The box sits **below the reading**, so the number stays visible while the
 choice is made; a list too long for the space moves up to fit. Its title is
 the label of the row that opened it ("INPUT"), so the box says what it is
 about.
+
+The box draws **six choices at once** and scrolls a longer list so the one
+under the cursor is always in it (the dBm reference has seventeen). The rule
+is one function, `ui_modal_first()` (`lib/ui/ui.c`), used by the box itself
+and by the panel when it builds the names: the panel hands the box exactly
+the window the box will draw, and never a shorter list - a shorter list
+stops the box at the end of it, and the choices past that are never drawn.
 
 In a rail with no modal open, the arrows do nothing: the softkeys are the
 way in, and a row is only ever chosen by its own key.
@@ -223,7 +237,8 @@ built by hand was 134,924 bytes; built on the engine it was 137,668 (the
 hooks cost more than the rows). With a row that names a setting, and with
 the framework's own costs now paid for, the alarm should land at or below
 the hand-written version. The flash budget is the check
-(`docs/flash-budget.md`): the image is 123,272 bytes and must not grow.
+(`docs/flash-budget.md`): the image is 123,812 bytes, and the app region has
+60,508 bytes free.
 
 ## What ships in this branch
 
@@ -249,8 +264,14 @@ with the **INPUT** row, the mA jack or the A jack.
 ## The common page
 
 Every function gets a page of its own or the **common page**: **Speed**,
-**Beeper**, **Theme** and the **dBm reference** on the first four keys, and
-**Back** on the last. The reading stays on screen and keeps updating.
+**Beeper** and **Theme** on the first three keys, and **Back** on the last.
+On the volts screens the **dBm reference** is on the fourth key as well: the
+dBm maths is volts only, so on the other screens that key is blank and
+**Back** keeps its own. The reading stays on screen and keeps updating.
+
+A row can need something of the board to mean anything (`PANEL_NEED_VOLTS`
+for the dBm reference): a row that does not apply is not drawn, and the
+cursor steps over it, the same as an empty row.
 
 Each of those rows *names a setting* (uivalue.h), so the page is data: a
 setting on it is a row of a table and no code at all. That is what makes

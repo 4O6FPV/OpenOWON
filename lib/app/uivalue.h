@@ -128,10 +128,16 @@ void uivalue_adjust(struct app *a, int item, int dir);
 int uivalue_set(struct app *a, int item, int v);
 /* The choices, for SCPI's options. */
 size_t uivalue_options(const struct app *a, int item, char *out, size_t cap);
-/* The choices of a row that has a list, for the modal picker: how many,
- * and the name of one. 0 when the row has no list (a number, a text). */
+/* The choices of a row that has a list, for the modal picker: how many.
+ * 0 when the row has no list (a number, a text). The name of a choice is
+ * the text the row's own value would show (uivalue_text_of). */
 int uivalue_choices(int item);
-const char *uivalue_choice(int item, int i);
+/* The value a choice stands for, and the choice a value is. Most rows show
+ * their values in order, so the two are the same number; a row may show
+ * them in another order - the speed is shown from HIGH down - and then they
+ * are not, and the picker needs the map. */
+int uivalue_choice_value(int item, int i);
+int uivalue_choice_index(int item, int value);
 /* The row's label, as the Utility menu shows it. */
 const char *uivalue_label(int item);
 

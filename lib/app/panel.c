@@ -66,26 +66,29 @@ void panel_hook_set(app_t *a, uint8_t hook, int16_t value)
  * meter's own state, and a row that changes them needs a hook of its own
  * (docs/ui-panel-framework.md, the open questions). */
 static const panel_row_t current_rows[] = {
-    { "INPUT", NULL, PANEL_HOOK, PANEL_H_INPUT, 0, 0, 0, 0 },
-    { "", NULL, PANEL_INFO, 0, 0, 0, 0, 0 },
-    { "", NULL, PANEL_INFO, 0, 0, 0, 0, 0 },
-    { "", NULL, PANEL_INFO, 0, 0, 0, 0, 0 },
-    { "BACK", NULL, PANEL_BACK, 0, 0, 0, 0, 0 },
+    { "INPUT", NULL, PANEL_HOOK, PANEL_H_INPUT, 0, 0, 0, 0, 0 },
+    { "", NULL, PANEL_INFO, 0, 0, 0, 0, 0, 0 },
+    { "", NULL, PANEL_INFO, 0, 0, 0, 0, 0, 0 },
+    { "", NULL, PANEL_INFO, 0, 0, 0, 0, 0, 0 },
+    { "BACK", NULL, PANEL_BACK, 0, 0, 0, 0, 0, 0 },
 };
 
 /* The common page: what F5 opens on every screen ("More"). The rows name
  * a Utility setting, so they are data - a setting on this page is one row
  * of the table below and no code at all (uivalue.h). */
 static const panel_row_t common_rows[] = {
-    { NULL, NULL, PANEL_SETTING, MI_SPEED, 0, 0, 0, 0 },
-    { NULL, NULL, PANEL_SETTING, MI_BEEPER, 0, 0, 0, 0 },
-    { NULL, NULL, PANEL_SETTING, MI_THEME, 0, 0, 0, 0 },
-    { "dBm REF", NULL, PANEL_SETTING, MI_DBM_REF, 0, 0, 0, 0 },
-    { "BACK", NULL, PANEL_BACK, 0, 0, 0, 0 },
+    { NULL, NULL, PANEL_SETTING, MI_SPEED, 0, 0, 0, 0, 0 },
+    { NULL, NULL, PANEL_SETTING, MI_BEEPER, 0, 0, 0, 0, 0 },
+    { NULL, NULL, PANEL_SETTING, MI_THEME, 0, 0, 0, 0, 0 },
+    /* The dBm reference is the volts' business: the dBm maths is volts
+     * only, so the row is not offered on the other screens (the soft key
+     * is blank there and BACK keeps its own). */
+    { "dBm REF", NULL, PANEL_SETTING, MI_DBM_REF, 0, 0, 0, 0, PANEL_NEED_VOLTS },
+    { "BACK", NULL, PANEL_BACK, 0, 0, 0, 0, 0, 0},
 };
 
 static const panel_page_t default_pages[] = {
-    { "", NULL, 0, PANEL_ANY, PANEL_NEED_NONE },        /* 0: unused */
+    { "", NULL, 0, PANEL_ANY, PANEL_NEED_NONE, PANEL_VIEW_FULL },   /* 0: unused */
     { "MORE", common_rows, 5, PANEL_ANY, PANEL_NEED_NONE, PANEL_VIEW_RAIL },
     { "DC CURRENT", current_rows, 5, MEAS_DCI, PANEL_NEED_AJACK, PANEL_VIEW_RAIL },
     { "AC CURRENT", current_rows, 5, MEAS_ACI, PANEL_NEED_AJACK, PANEL_VIEW_RAIL },
@@ -151,6 +154,17 @@ static int nchoices(const panel_choice_t *c)
     int n = 0;
     if (c) while (c[n].name) n++;
     return n;
+}
+
+/* A row that does not apply to this screen is not there: the soft key is
+ * blank, and the cursor steps over it. */
+static bool row_available(const app_t *a, const panel_row_t *row)
+{
+    switch (row->need) {
+    case PANEL_NEED_VOLTS: return a->fn == MEAS_DCV || a->fn == MEAS_ACV;
+    case PANEL_NEED_AJACK: return app_jack_avail(a);
+    default: return true;
+    }
 }
 
 /* A row's choices: its own, or a hook's. */
@@ -345,14 +359,22 @@ int panel_pick_count(const app_t *a)
     return nchoices(row_choices(row));
 }
 
-const char *panel_pick_name(const app_t *a, int i)
+/* The name of a choice: the text the row's own value would show, for the
+ * value this choice stands for. */
+int panel_pick_name(const app_t *a, int i, char *out, size_t cap)
 {
     const panel_row_t *row = pick_row(a);
-    if (!row) return "";
-    if (row->kind == PANEL_SETTING) return uivalue_choice(row->slot, i);
+    if (!out || !cap) return 0;
+    out[0] = 0;
+    if (!row) return 0;
+    if (row->kind == PANEL_SETTING) {
+        uivalue_text_of(a, row->slot, uivalue_choice_value(row->slot, i), out, cap);
+        return (int)strlen(out);
+    }
     const panel_choice_t *c = row_choices(row);
-    if (!c || i < 0 || i >= nchoices(c)) return "";
-    return c[i].name;
+    if (!c || i < 0 || i >= nchoices(c)) return 0;
+    snprintf(out, cap, "%s", c[i].name);
+    return (int)strlen(out);
 }
 
 /* The choice under the cursor in the picker, and the one it stands for. */
@@ -361,9 +383,12 @@ static int pick_index(const app_t *a)
     const panel_row_t *row = pick_row(a);
     if (!row) return 0;
     if (row->kind == PANEL_SETTING) {
-        int v = uivalue_get(a, row->slot);      /* a setting's value is its index */
+        /* A setting's value is not always its choice's number: the speed is
+         * shown from HIGH down, so the row says which choice a value is. */
+        int v = uivalue_get(a, row->slot);
         int n = uivalue_choices(row->slot);
-        return (v < 0 || v >= n) ? 0 : v;
+        int idx = uivalue_choice_index(row->slot, v);
+        return (idx < 0 || idx >= n) ? 0 : idx;
     }
     const panel_choice_t *c = row_choices(row);
     int n = nchoices(c);
@@ -383,7 +408,7 @@ static void pick_move(app_t *a, int dir)
         int idx = pick_index(a) + dir;
         if (idx < 0) idx = n - 1;                 /* it wraps round */
         if (idx >= n) idx = 0;
-        uivalue_set(a, row->slot, idx);
+        uivalue_set(a, row->slot, uivalue_choice_value(row->slot, idx));
         a->dirty = true;
         return;
     }
@@ -405,6 +430,39 @@ static void pick_close(app_t *a)
     a->dirty = true;
 }
 
+/* The key that owns the modal a row opens: the row's own key. In a rail
+ * that is the soft key the row sits on; in a full page it is F3, the key
+ * that changes the row. */
+static app_key_t row_owner_key(const app_t *a, int i)
+{
+    const panel_page_t *pg = current_page(a);
+    if (pg && pg->view == PANEL_VIEW_RAIL && i >= 0 && i < PANEL_RAIL_ROWS)
+        return (app_key_t)(KEY_F1 + i);
+    return KEY_F3;
+}
+
+/* What a row's own key does: a row with a list of choices opens the modal
+ * (the whole list at once), a row without one steps, and BACK and EXIT do
+ * their own thing. The key that owns the modal is the row's own key, so
+ * pressing it again cycles the choices. */
+static void row_activate(app_t *a, int i)
+{
+    const panel_page_t *pg = current_page(a);
+    if (!pg || i < 0 || i >= pg->nrows) return;
+    const panel_row_t *row = &pg->rows[i];
+    if (!row_available(a, row)) return;                   /* not on this screen */
+    const char *lab = row_label(row);
+    if (!lab || !lab[0]) return;                          /* an empty key */
+    a->panel_sel = (uint8_t)i;
+    if (row_choice_count(row) > 1) {
+        a->panel_pick = (uint8_t)(i + 1);                 /* the modal */
+        a->panel_owner = row_owner_key(a, i);             /* it cycles the choices */
+        a->dirty = true;
+        return;
+    }
+    panel_step(a, row, +1);
+}
+
 /* The rail: the row on soft key i. An empty row has no label and does
  * nothing (the softkey is drawn blank). */
 bool panel_rail_row(const app_t *a, int i, const char **label, char *value, size_t cap)
@@ -415,6 +473,7 @@ bool panel_rail_row(const app_t *a, int i, const char **label, char *value, size
     if (!pg || pg->view != PANEL_VIEW_RAIL) return false;
     if (i < 0 || i >= pg->nrows || i >= PANEL_RAIL_ROWS) return false;
     const panel_row_t *row = &pg->rows[i];
+    if (!row_available(a, row)) return false;              /* not on this screen */
     const char *lab = row_label(row);
     if (!lab || !lab[0]) return false;                     /* an empty button */
     if (label) *label = lab;
@@ -444,35 +503,28 @@ bool panel_key(struct app *a, app_key_t k)
     if (a->panel_pick) {
         /* The modal picker: the key that opened it cycles the choices (press
          * it again and it moves on), the arrows cycle them too, and the
-         * Range key (KEY_LEFT) takes the highlighted one and closes. */
+         * Range key (KEY_LEFT) takes the highlighted one and closes.
+         *
+         * The modal belongs to the key that opened it: any other soft key
+         * closes it, the way F5 does, and does nothing else. */
         switch (k) {
         case KEY_UP:   pick_move(a, -1); return true;
         case KEY_DOWN: case KEY_RIGHT: pick_move(a, +1); return true;
-        case KEY_LEFT: pick_close(a); return true;     /* OK: take it */
+        case KEY_LEFT: pick_close(a); return true;     /* the Range key: take it */
         case KEY_F5:   pick_close(a); return true;     /* and close */
         case KEY_F1: case KEY_F2: case KEY_F3: case KEY_F4:
-            pick_move(a, +1); return true;             /* cycle on */
+            if (k == a->panel_owner) pick_move(a, +1); /* the owner cycles */
+            else pick_close(a);                        /* another key closes it */
+            return true;
         default: panel_close(a); return false;
         }
     }
     const panel_page_t *pg = current_page(a);
     if (pg && pg->view == PANEL_VIEW_RAIL) {
         switch (k) {
-        case KEY_F1: case KEY_F2: case KEY_F3: case KEY_F4: case KEY_F5: {
-            int i = k - KEY_F1;
-            if (i >= pg->nrows) return true;
-            const panel_row_t *row = &pg->rows[i];
-            const char *lab = row_label(row);
-            if (!lab || !lab[0]) return true;                   /* an empty key */
-            a->panel_sel = (uint8_t)i;
-            if (row_choice_count(row) > 1) {
-                a->panel_pick = (uint8_t)(i + 1);                /* the modal */
-                a->panel_owner = k;                              /* it cycles the choices */
-            } else {
-                panel_step(a, row, +1);
-            }
+        case KEY_F1: case KEY_F2: case KEY_F3: case KEY_F4: case KEY_F5:
+            row_activate(a, k - KEY_F1);           /* the soft keys are the rows */
             return true;
-        }
         case KEY_UP: case KEY_DOWN:
             /* The arrows are the cursor: they move along the softkeys, so
              * the row that LEFT and RIGHT change can be chosen. An empty
@@ -486,18 +538,19 @@ bool panel_key(struct app *a, app_key_t k)
                     sel += (k == KEY_DOWN ? 1 : -1);
                     while (sel < 0) sel += n;
                     while (sel >= n) sel -= n;
-                    const char *lab = row_label(&pg->rows[sel]);
-                    if (lab && lab[0]) break;          /* a real key */
+                    const panel_row_t *row = &pg->rows[sel];
+                    const char *lab = row_label(row);
+                    if (lab && lab[0] && row_available(a, row)) break;   /* a real key */
                 }
                 a->panel_sel = (uint8_t)sel;
                 a->dirty = true;
             }
             return true;
-        case KEY_RIGHT: case KEY_LEFT: {
-            const panel_row_t *row = current_row(a);
-            panel_step(a, row, k == KEY_RIGHT ? +1 : -1);
+        case KEY_RIGHT: case KEY_LEFT:
+            /* The Range key does what the row under the cursor's own key
+             * does: it opens the row's modal, or steps the row. */
+            row_activate(a, a->panel_sel);
             return true;
-        }
         default:
             panel_close(a);
             return false;                 /* leave and do its job */
@@ -506,20 +559,16 @@ bool panel_key(struct app *a, app_key_t k)
     switch (k) {
     case KEY_UP: case KEY_F1:   panel_move(a, -1); return true;
     case KEY_DOWN: case KEY_F2: panel_move(a, +1); return true;
-    case KEY_RIGHT: case KEY_F3: {
+    case KEY_RIGHT: case KEY_F3:
         /* A row with choices opens the modal (the whole list at once); a row
-         * without them steps. LEFT always steps back one. */
-        const panel_row_t *row = current_row(a);
-        if (row && row_choice_count(row) > 1 && !a->panel_pick) {
-            a->panel_pick = (uint8_t)(a->panel_sel + 1);
-            a->panel_owner = k;                                  /* it cycles the choices */
-            a->dirty = true;
-            return true;
-        }
-        panel_step(a, row, +1);
+         * without them steps. */
+        row_activate(a, a->panel_sel);
         return true;
-    }
-    case KEY_LEFT: case KEY_F4:  panel_step(a, current_row(a), -1); return true;
+    case KEY_F4:  panel_step(a, current_row(a), -1); return true;
+    case KEY_LEFT:
+        /* The Range key does what the highlighted row's own key does. */
+        row_activate(a, a->panel_sel);
+        return true;
     case KEY_F5: panel_back(a); return true;
     default: panel_close(a); return false;         /* leave and do its job */
     }
@@ -542,8 +591,9 @@ void panel_draw(const app_t *a, fb_t *f, const theme_t *th, const softkey_t *key
     const char *lp[PANEL_MAXROWS], *vp[PANEL_MAXROWS];
     char val[PANEL_MAXROWS][16];
     for (int i = 0; i < m; i++) {
-        lp[i] = row_label(&pg->rows[first + i]);
-        panel_value(a, &pg->rows[first + i], val[i], sizeof val[i]);
+        const panel_row_t *row = &pg->rows[first + i];
+        lp[i] = row_available(a, row) ? row_label(row) : "";
+        panel_value(a, row, val[i], sizeof val[i]);
         vp[i] = val[i];
     }
     screen_menu_ex(f, th, pg->title, lp, vp, m, sel - first, keys, nkeys, NULL);
@@ -556,10 +606,23 @@ void panel_draw_picker(const app_t *a, fb_t *f, const theme_t *th)
 {
     if (!a->panel_pick) return;
     const panel_page_t *pg = current_page(a);
-    int n2 = panel_pick_count(a);
-    const char *names[PANEL_MAXROWS];
-    for (int i = 0; i < n2 && i < PANEL_MAXROWS; i++) names[i] = panel_pick_name(a, i);
+    int n = panel_pick_count(a);
+    if (n < 1) return;
+    int sel = pick_index(a);
+    /* The box draws a window of a long list, so it is given exactly that
+     * window and the whole list's length. It used to be given the first
+     * PANEL_MAXROWS names only, which stopped the box at the end of them:
+     * the dBm reference's 800 to 8000 ohms cycled round and showed on the
+     * soft key, but were never drawn. */
+    int rows = n > UI_MODAL_ROWS ? UI_MODAL_ROWS : n;
+    int first = ui_modal_first(sel, n);
+    const char *names[UI_MODAL_ROWS];
+    char namebuf[UI_MODAL_ROWS][16];
+    for (int i = 0; i < rows; i++) {
+        panel_pick_name(a, first + i, namebuf[i], sizeof namebuf[i]);
+        names[i] = namebuf[i];
+    }
     const panel_row_t *row = pick_row(a);
     screen_modal_pick(f, th, (row && row_label(row)) ? row_label(row) : (pg ? pg->title : ""),
-                      names, n2 > PANEL_MAXROWS ? PANEL_MAXROWS : n2, pick_index(a));
+                      names, rows, sel - first);
 }

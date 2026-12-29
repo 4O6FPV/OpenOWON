@@ -59,6 +59,9 @@ typedef struct {
     int16_t min, max;           /* PANEL_NUM: the range */
     int16_t step;               /* PANEL_NUM: the step per press */
     uint8_t page;               /* PANEL_PAGE: the page to open */
+    uint8_t need;               /* a panel_need_t: what the row needs of the
+                                 * board to mean anything (the dBm reference
+                                 * needs the volts) */
 } panel_row_t;
 
 /* How a page is shown. */
@@ -70,11 +73,13 @@ typedef enum {
                            * this by hand. */
 } panel_view_t;
 
-/* What the board must have for a page to make sense: a page of choices the
- * meter cannot offer is no page at all. */
+/* What the board must have for a page - or a row - to make sense: a page
+ * of choices the meter cannot offer is no page at all, and a row that
+ * does not apply is not drawn. */
 typedef enum {
     PANEL_NEED_NONE = 0,
-    PANEL_NEED_AJACK         /* the A jack for the current functions */
+    PANEL_NEED_AJACK,        /* the A jack for the current functions */
+    PANEL_NEED_VOLTS        /* the volts: the dBm reference is theirs */
 } panel_need_t;
 
 /* A page: a list of rows with a title. `owner` is the function the page
@@ -146,8 +151,9 @@ void panel_draw(const struct app *a, fb_t *f, const theme_t *th,
 void panel_draw_picker(const struct app *a, fb_t *f, const theme_t *th);
 
 /* The modal picker: the choices it offers (the row's names) and the one
- * under the cursor. */
+ * under the cursor. The name of a choice is written into the caller's
+ * buffer: it is the text the row's own value would show. */
 int panel_pick_count(const struct app *a);
-const char *panel_pick_name(const struct app *a, int i);
+int panel_pick_name(const struct app *a, int i, char *out, size_t cap);
 
 #endif

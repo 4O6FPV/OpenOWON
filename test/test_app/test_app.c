@@ -43,7 +43,12 @@ static void pick_jack(app_t *a, int want)  /* 0: the mA jack, 1: the A jack */
     app_key(a, KEY_F5);                     /* MORE: the rail opens */
     app_key(a, KEY_F1);                     /* INPUT: the modal with the jacks */
     int cur = a->range[MEAS_DCI] >= READOUT_CURRENT_A_FIRST ? 1 : 0;
-    if (cur != want) app_key(a, want ? KEY_F2 : KEY_F1);
+    if (cur != want) {
+        /* the modal's cursor moves and the value moves with it; the Range
+         * key takes the choice and closes */
+        app_key(a, want ? KEY_DOWN : KEY_UP);
+        app_key(a, KEY_LEFT);
+    }
     app_key(a, KEY_F5);                     /* close the modal */
     app_key(a, KEY_F5);                     /* back to the measurement */
 }
@@ -3292,11 +3297,14 @@ static void test_f5_opens_more_and_the_speed_row_steps(void)
     app_build_view(&app);
     TEST_ASSERT_EQUAL_STRING("SPEED", app.view.key_label[0]);   /* the rail: the row */
     TEST_ASSERT_EQUAL_STRING("LOW", app.view.key_value[0]);
-    app_key(&app, KEY_RIGHT);                                   /* the speed steps */
-    TEST_ASSERT_EQUAL_UINT8(APP_SPEED_MID, app.rate);
+    app_key(&app, KEY_LEFT);                                   /* the Range key: the modal */
+    TEST_ASSERT_EQUAL_UINT8(1, app.panel_pick);
+    app_key(&app, KEY_DOWN);                                   /* and the modal moves it */
+    TEST_ASSERT_EQUAL_UINT8(APP_SPEED_VLO, app.rate);
     app_build_view(&app);
-    TEST_ASSERT_EQUAL_STRING("MID", app.view.key_value[0]);
+    TEST_ASSERT_EQUAL_STRING("VLO", app.view.key_value[0]);
     TEST_ASSERT_TRUE(app.dirty);                                /* saved like a menu change */
+    app_key(&app, KEY_F5);                                      /* close the modal */
     app_key(&app, KEY_F5);                                      /* BACK */
     TEST_ASSERT_EQUAL_UINT8(0, app.panel_level);
 }
@@ -3333,8 +3341,8 @@ static void test_f5_keeps_its_own_jobs(void)
     TEST_ASSERT_EQUAL_STRING("INPUT", app.view.key_label[0]);  /* the rail: the row */
     TEST_ASSERT_EQUAL_STRING("BACK", app.view.key_label[4]);   /* and F5 goes back */
     app_key(&app, KEY_F1);                                      /* INPUT: the modal */
-    app_key(&app, KEY_F2);                                      /* the A jack */
-    TEST_ASSERT_TRUE(app.range[MEAS_DCI] != ri);
+    app_key(&app, KEY_F1);                                      /* the same key: it cycles */
+    TEST_ASSERT_TRUE(app.range[MEAS_DCI] != ri);               /* to the A jack */
     app_key(&app, KEY_F5);                                      /* close the modal */
     app_key(&app, KEY_F5);                                      /* back */
     TEST_ASSERT_EQUAL_UINT8(0, app.panel_level);
@@ -3343,8 +3351,11 @@ static void test_f5_keeps_its_own_jobs(void)
     TEST_ASSERT_EQUAL_INT(MATH_DBM, app.math);
     int ref = app.rref_idx;
     app_key(&app, KEY_F5);                                            /* MORE */
-    app_key(&app, KEY_F4);                                            /* the dBm reference row */
+    app_key(&app, KEY_F4);                                            /* the dBm reference row: the modal */
+    TEST_ASSERT_EQUAL_UINT8(4, app.panel_pick);                       /* the dBm REF row, + 1 */
+    app_key(&app, KEY_F4);                                            /* the same key: it cycles */
     TEST_ASSERT_EQUAL_INT(ref + 1, app.rref_idx);
+    app_key(&app, KEY_F5);                                            /* close the modal */
     app_key(&app, KEY_F5);                                            /* back out */
     app.math = MATH_OFF;
     app_select(&app, MEAS_DCV);
@@ -4333,7 +4344,9 @@ static void test_dbm_and_db_in_the_big_digits(void)
     TEST_ASSERT_EQUAL_STRING("0.7746 V AC   REF 9.92 dBm", app.view.sub);
     TEST_ASSERT_EQUAL_STRING("MORE", app.view.key_label[4]);
     app_key(&app, KEY_F5);                                        /* MORE */
-    app_key(&app, KEY_F4);                                        /* 600 -> 800 ohm: -1.25 dB */
+    app_key(&app, KEY_F4);                                        /* the dBm reference row: the modal */
+    app_key(&app, KEY_F4);                                        /* the same key: it cycles, 600 -> 800 ohm */
+    app_key(&app, KEY_F5);                                        /* close the modal */
     app_key(&app, KEY_F5);                                        /* back out */
     sim_board_run(&app, 1000);
     READS("-11.17");
@@ -4536,7 +4549,9 @@ static void test_rel_in_dbm_reads_0db_then_6db(void)
     READS("6.02");
     TEST_ASSERT_EQUAL_STRING("1.0000 V AC   REL -3.80 dBm", app.view.sub);   /* volts un-REL'd */
     app_key(&app, KEY_F5);                                        /* MORE */
-    app_key(&app, KEY_F4);                                        /* the dBm reference row */
+    app_key(&app, KEY_F4);                                        /* the dBm reference row: the modal */
+    app_key(&app, KEY_F4);                                        /* the same key: it cycles */
+    app_key(&app, KEY_F5);                                        /* close the modal */
     app_key(&app, KEY_F5);                                        /* back out */
     sim_board_run(&app, 1000);
     READS("6.02");
@@ -5125,7 +5140,7 @@ static void test_current_ranges_stay_on_one_jack(void)
     TEST_ASSERT_EQUAL_UINT8(1, app.panel_level);
     app_key(&app, KEY_F1);                                    /* INPUT: the modal */
     TEST_ASSERT_EQUAL_UINT8(1, app.panel_pick);
-    app_key(&app, KEY_F2);                                    /* the A jack */
+    app_key(&app, KEY_F1);                                    /* the same key: it cycles to the A jack */
     app_key(&app, KEY_F5);                                    /* close the modal */
     app_key(&app, KEY_F5);                                    /* back to the measurement */
     TEST_ASSERT_EQUAL_UINT8(0, app.panel_level);
@@ -5785,18 +5800,24 @@ static void test_slow_speeds_leave_continuity_and_diode_fast(void)
 
 static void test_f5_and_menu_step_through_five_speeds(void)
 {
-    static const char *const cycle[] = { "MID", "HIGH" };
+    /* The modal's list runs from HIGH down, and the key that opened it
+     * cycles through it, round the ends. The speed in use is where the
+     * list's cursor starts. */
+    static const char *const cycle[] = { "VLO", "ULO", "HIGH", "MID", "LOW" };
     app_select(&app, MEAS_DCV);
     TEST_ASSERT_EQUAL_UINT8(APP_SPEED_LOW, app.rate);
     app_key(&app, KEY_F5);                                        /* MORE */
-    for (int i = 0; i < 2; i++) {
-        app_key(&app, KEY_RIGHT);                                  /* the speed row steps */
+    app_key(&app, KEY_F1);                                        /* SPEED: the modal */
+    TEST_ASSERT_EQUAL_UINT8(1, app.panel_pick);
+    for (int i = 0; i < 5; i++) {
+        app_key(&app, KEY_F1);                                    /* the owner cycles */
         app_build_view(&app);
         TEST_ASSERT_EQUAL_STRING("SPEED", app.view.key_label[0]);
         TEST_ASSERT_EQUAL_STRING(cycle[i], app.view.key_value[0]);
     }
-    app_key(&app, KEY_RIGHT);                                      /* HIGH: it stops there */
+    for (int i = 0; i < 3; i++) app_key(&app, KEY_F1);            /* and round to HIGH */
     TEST_ASSERT_EQUAL_UINT8(APP_SPEED_HIGH, app.rate);
+    app_key(&app, KEY_F5);                                        /* close the modal */
     app_key(&app, KEY_F5);                                        /* back out */
 
     char b[24];

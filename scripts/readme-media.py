@@ -10,7 +10,7 @@ real application on the host, `make -C tools sim`), and turns the shots into:
   docs/screens/histogram.png         dark, the same histogram (feature table)
   docs/screens/mini-hist.png         dark, the same mini histogram (feature table)
   docs/screens/graph.gif             the trend graph drawing a slow sine
-  docs/screens/themes.gif            one live screen through all six themes
+  docs/screens/themes.gif            one live screen through all eight themes
   docs/screens/digits-fixed.gif      DIGITS FIXED: the decimal point stays put (forum #327)
   docs/screens/digits-stock.gif      DIGITS STOCK: the same readings, stock's proportional digits
 
