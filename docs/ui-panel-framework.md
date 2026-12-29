@@ -41,7 +41,9 @@ typedef struct {
     const panel_row_t *rows;
     uint8_t nrows;
     uint8_t owner;      /* the function; PANEL_ANY for a common page */
-    uint8_t need;       /* PANEL_NEED_AJACK and friends */
+    uint8_t need;       /* PANEL_NEED_AJACK, PANEL_NEED_VOLTS, ...: what
+                         * the board must have for the page to be offered */
+    uint8_t view;       /* a panel_view_t: PANEL_VIEW_FULL or _RAIL */
 } panel_page_t;
 ```
 
@@ -51,47 +53,67 @@ A row is a label, a kind, and where its value lives.
 
 | Kind | The value | Changing it |
 | --- | --- | --- |
-| `PANEL_BOOL` | ON / OFF | flips |
-| `PANEL_ENUM` | one name out of the row's list | steps through the list |
-| `PANEL_NUM` | a number, min..max, step | steps, and stops at the ends |
+| `PANEL_SETTING` | a setting from the settings table (`uivalue.c`); `slot` is its `MI_` item | the table's own step; a list opens the box |
+| `PANEL_CHOICE` | one of the row's `choices[]` (a name and the value it stands for) | steps through the list, wrapping |
+| `PANEL_NUM` | a number, `min`..`max`, `step` a press | steps, and stops at the ends |
+| `PANEL_HOOK` | the meter's own state (the input jack) | a case in `panel_hook_set` |
 | `PANEL_INFO` | the row's own text | read-only |
-| `PANEL_HOOK` | the meter's own state (the input, the range) | a case in one switch |
 | `PANEL_PAGE` | ">" | opens another page: a second or third level |
-| `PANEL_PICK` | the current choice | opens the modal picker |
+| `PANEL_BACK` | - | back one level |
+| `PANEL_EXIT` | - | closes the panel |
 
-The first four kinds are **generic**: the value lives in the function's own
-settings array (`app.pset[fn][slot]`), so a row of them costs no code at all,
-only its table entry and its label. That is the whole point: the code grows
-only for a new *kind*, never for a new row.
+The **generic** kinds cost no code at all: `PANEL_SETTING` names a row of
+the settings table (`lib/app/uivalue.c`), and `PANEL_CHOICE` / `PANEL_NUM`
+keep their value in the function's own settings array (`app.pset[fn][slot]`).
+The code grows only for a new *kind*, never for a new row.
 
 `PANEL_HOOK` is the escape hatch for rows that are about the meter's own
-state rather than a setting (the mA/A input, the range). Each hook is a case
-in one switch, so it costs code - keep them few.
+state rather than a setting (the mA/A input). It is a case in each of
+`panel_hook_choices`, `panel_hook_value` and `panel_hook_set`, so it costs
+code - keep them few.
+
+`need` is what a row needs of the board to mean anything (`PANEL_NEED_VOLTS`
+for the dBm reference): a row that does not apply is not drawn, and the
+cursor steps over it, the same as an empty row.
 
 ### The settings
 
-Every function has eight settings of its own (`app.pset[MEAS_NFUNC][8]`,
-`int16_t`): 176 bytes of RAM for the whole meter. They are per function, so
-the DC volts alarm and the capacitance alarm do not share a setting. They
-are in the settings record too, so they survive a power cycle (open
-question 4 below; [settings-record.md](settings-record.md) for the plain
-version).
+A row's value comes from one of three places.
+
+- **The settings table** (`lib/app/uivalue.c`) - the way a new setting should
+go. One row describes the value wherever it appears: the Utility menu, the
+menu page, SCPI. A `PANEL_SETTING` row names it (`slot` = the `MI_` item) and
+adds no code.
+- **The function's own slots** (`app.pset[MEAS_NFUNC][8]`, `int16_t`, 176
+bytes of RAM) - for a row that is not a Utility setting: a per-function
+threshold, say. They are per function, so the DC volts alarm and the
+capacitance alarm do not share a slot, and they are in the settings record
+too, so they survive a power cycle ([settings-record.md](settings-record.md)
+for the plain version).
+- **The meter's own state**, through a hook (`PANEL_HOOK`) - the input jack,
+the range.
 
 ### The keys
 
 The keys are the Utility menu's, so the meter's two menus feel the same:
 
-| Key | In a panel |
-| --- | --- |
-| UP / F1 | the row above |
-| DOWN / F2 | the row below |
-| RIGHT / F3 | the row's own key: open its box, or change it (+1) |
-| LEFT (the Range key) | the row's own key, the same as F3 |
-| F4 | change the row (-1) |
-| F5 | back: out of the picker, then out of the sub-page, then out of the panel |
-| any other key | the panel closes and the key does its usual job |
+| Key | A full page | A rail |
+| --- | --- | --- |
+| F1..F5 | F1/F2 up/down, F3 the row's own key, F4 step down, F5 back | the row on that soft key, as its own key |
+| UP / DOWN | the row above / below | the cursor along the soft keys (empty rows skipped) |
+| RIGHT / F3 | the row's own key: open its box, or step it (+1) | the row under the cursor, as its own key |
+| LEFT (the Range key) | the row's own key, the same as F3 | the row under the cursor, as its own key |
+| F4 | change the row (-1) | the fourth soft key's row |
+| F5 | back: out of the box, then out of the sub-page, then out of the panel | the fifth soft key's row (often BACK) |
+| any other key | the panel closes and the key does its usual job | the same |
 
-The rail shows `Up`, `Down`, `+`, `-`, `Back` while a panel is open.
+The rail shows its rows in the soft keys, one per key (F1..F5), the one under
+the cursor drawn in the theme's accent; an empty row is a blank key.
+
+A row's **own key** is the key that opened its box: in a rail, the soft key
+the row sits on; on a full page, F3 (or the Range key, which does the same).
+Pressing it again cycles the box's choices; any other soft key closes the
+box and does nothing else.
 
 ### How a page is shown
 
@@ -100,7 +122,7 @@ A page is shown in one of two ways, and the page says which:
 | | The screen | The rows |
 | --- | --- | --- |
 | `PANEL_VIEW_FULL` | the page replaces the measurement | a list of rows with a cursor |
-| `PANEL_VIEW_RAIL` | **the measurement stays**, and keeps updating | the softkeys: F1..F4, and F5 goes back |
+| `PANEL_VIEW_RAIL` | **the measurement stays**, and keeps updating | the softkeys: F1..F5, one row each (the last one is usually BACK) |
 
 The rail is the one to use when the point of the menu is to change something
 *while watching the reading*: the output is live behind the buttons, so you
@@ -145,7 +167,7 @@ Its keys (2026-12-25, from using it):
 | Key | In the modal |
 | --- | --- |
 | the key that opened it | cycles to the next choice (and round at the ends) |
-| UP / DOWN | cycle back and on, round at the ends |
+| UP / DOWN / RIGHT | cycle back and on, round at the ends |
 | LEFT (the Range key) | take the highlighted choice and close |
 | F5 | close |
 | any other soft key | close, and nothing else |
@@ -169,6 +191,25 @@ stops the box at the end of it, and the choices past that are never drawn.
 
 In a rail with no modal open, the arrows do nothing: the softkeys are the
 way in, and a row is only ever chosen by its own key.
+
+## What ships
+
+The framework is in `main` (0.2.6-rc1 and on). Two pages ship today:
+
+- **The common page** (`MORE`, F5 on every screen): **Speed**, **Beeper**,
+  **Theme** and, on the volts screens, the **dBm reference**, then **Back**.
+  Each row names a setting; the reading stays on screen and keeps updating.
+- **The current functions' own rail** (DC and AC current, on a board with the
+  A jack): **INPUT** (the mA/A jack), three empty keys, **BACK**. A board
+  with no A jack gets the common page instead.
+- **F5 is always "More"**: every screen opens a page, and the reading stays
+  on screen behind it. The Utility menu's **F5 key** setting is gone, and
+  **SAVE KEY** with it: a reading is saved from the saved-readings screen
+  (**RECORD** twice, then **F1**).
+
+<img src="screens/panel-dc-current.png" width="480" alt="The DC current rail">
+
+<img src="screens/panel-input-modal.png" width="480" alt="The input's modal, over the live reading">
 
 ## What it costs
 
@@ -224,7 +265,7 @@ last of which is what F5 stepped in stock. Saving a reading is on the
 **saved screen's F1** instead (docs/features.md), which is where it is on
 the meter today.
 
-Stage 7 is the Buzz alarm**, and it is not ported in this branch: it is a
+Stage 7 is the Buzz alarm**, and it is not ported here: it is a
 feature that is in flight on other branches (`feature/buzz-*`, a dozen of
 them), and the newest version of it is hand-written inside `app.c` and
 `panel.c`. Porting it is a rewrite, not a merge, and it would duplicate
@@ -239,26 +280,6 @@ the framework's own costs now paid for, the alarm should land at or below
 the hand-written version. The flash budget is the check
 (`docs/flash-budget.md`): the image is 123,812 bytes, and the app region has
 60,508 bytes free.
-
-## What ships in this branch
-
-One real consumer: the **DC and AC current** functions get a **rail** page
-with the **INPUT** row, the mA jack or the A jack.
-
-- F5 on the current screens is now **More**, and the rail opens over the
-  measurement: the reading stays on screen and keeps updating, and the
-  softkeys become INPUT, (empty), (empty), (empty), BACK.
-- F1 switches the jack, and the number changes as you watch.
-- The jack is on screen without opening anything: the range line says
-  "500 mA" or "5 A".
-- A board with no A jack (the XDM1041's AC current) is offered the common
-  page instead.
-- **F5 is now always "More"**: every screen opens a page, and the reading
-  stays on screen behind it.
-
-<img src="screens/panel-dc-current.png" width="480" alt="The DC current rail">
-
-<img src="screens/panel-input-modal.png" width="480" alt="The input's modal, over the live reading">
 
 
 ## The common page
@@ -292,10 +313,10 @@ These are the decisions the framework needs before more functions use it.
 2. ~~**SAVE KEY and F5 both want the key.**~~ **Answered:** F5 does not
    save, so SAVE KEY is gone; a reading is saved from the saved-readings
    screen (RECORD twice, then F1).
-3. **Rows that cannot apply.** The A jack may be missing (handled by the
-   page's `need`), but a *row* that cannot apply has no home: the rail has
-   `key_off` for a softkey, and the page rows have nothing. The A-jack input
-   row is the case in point.
+3. ~~**Rows that cannot apply.**~~ **Answered:** a row carries `need`
+   (`panel_row_t.need`: `PANEL_NEED_VOLTS`, `PANEL_NEED_AJACK`); a row that
+   does not apply is not drawn and the cursor steps over it - the dBm
+   reference on the non-volts screens.
 4. ~~**Do the per-function settings persist?**~~ **Answered:** yes. The
    framework's per-function slots (`app_t.pset[fn][slot]`) are now in the
    settings record, one int16 each, so a function's own page settings
@@ -312,19 +333,13 @@ These are the decisions the framework needs before more functions use it.
    page) and would make the alarm's settings per function for free. That is
    the framework's first real test, and it is the other agent's work: it
    should be done as one change, not two.
-7. **The rail's empty rows.** SPEED, BEEPER and THEME are the meter's own
-   state, so each needs a hook (a case in a switch) to act on it, and each
-   hook costs code. The alternative is a row kind that names a field in the
-   app (the speed is a byte, the theme an index, the beeper a flag), which
-   would make all three rows free. This is the same question as (1), seen
-   from the rail.
-8. **The common page's rows are hooks.** SPEED, BEEPER and THEME are the
-   meter's own state, so each is a hook, and each costs code. The cheaper
-   way is for the common page's rows to *be* the settings they change (the
-   speed is already a byte in the app; the theme an index; the beeper a
-   flag) - but then the page would need a way to name a field in the app
-   rather than a slot in `pset`. A third row kind, "a named app field",
-   would cover all three at once.
+7. ~~**The rail's empty rows.**~~ **Answered:** SPEED, BEEPER and THEME are
+   `PANEL_SETTING` rows - the settings table (`lib/app/uivalue.c`) numbers
+   the value, prints it and steps it - so they cost no hook at all.
+8. ~~**The common page's rows are hooks.**~~ **Answered:** they are not: the
+   common page's rows name settings (`PANEL_SETTING`), and the settings
+   table's `off` - a field in `app_t` - is the "named app field" the
+   question asked for.
 
 ## What the open features ask of it
 
@@ -365,15 +380,29 @@ are per function for free. What differs between them is the *behaviour* -
 which unit, which limits - and that is one hook, or one case in one switch.
 So "the same menu, different code" costs one hook, not a second menu.
 
+## Adding to it
+
+[`developer-guide.md`](developer-guide.md) "Adding to the menu" is the
+how-to: a setting on the common page, a row that is not a setting, a
+function's own page, the keys the engine owns, and the tests. The rules a
+row must keep - the box belongs to the key that opened it, the Range key is
+the row's own key, a choice's number is not its value, a row says what it
+needs, the accent is the highlight - are in [decisions.md](decisions.md).
+
 ## The files
 
 | File | What |
 | --- | --- |
 | `lib/app/panel.h` | the model: rows, pages, the kinds, the API |
-| `lib/app/panel.c` | the engine: the key handler, the values, the drawing |
-| `lib/ui/ui.c` | `screen_modal_pick`: the one modal |
-| `test/test_panel/` | the engine's own tests (pages of their own, every kind) |
+| `lib/app/panel.c` | the engine: the key handler, the values, the drawing, the pages that ship |
+| `lib/app/uivalue.[ch]` | the settings table: a row is a setting everywhere (menu, page, SCPI) |
+| `lib/app/menu.c`, `menu.h` | the Utility menu's labels and item order |
+| `lib/ui/ui.c` | `screen_modal_pick`: the one modal, and the theme's accent |
+| `test/test_panel/` | the engine's own tests (pages of their own, every kind; the keys; the dBm reference's box; the window) |
+| `test/test_ui/` | the modal's drawing and the themes' highlight |
 | `scenarios/panel.sim` | the current functions' page, in the simulator |
+| `scenarios/panel-keys.sim` | the common page and its keys, in the simulator |
+| `docs/decisions.md` | the rules the keys, the box and the themes keep |
 
 The page table is a pointer, so a test can offer pages of its own and drive
 every kind of row without the meter shipping a page that exists only to be
