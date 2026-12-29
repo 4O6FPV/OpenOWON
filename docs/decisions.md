@@ -3,6 +3,31 @@
 Decisions worth keeping, with the reason. One entry each: what was decided,
 why, and what it costs. The code is the truth; this is the why.
 
+## 2026-12-29: four shelves a function, so the settings record has room
+
+**Decision.** Each function's own settings array is four int16 slots, not
+eight (`PANEL_NSLOT` = 4 in `lib/app/panel.h`). The settings record is 144
+bytes (56 preferences + 11 x 4 x 2 shelves), still in a 256-byte store
+record, still version 1. Bytes 144..239 (96 bytes) are free for the next
+shared settings: append them after the shelves and read them only when the
+record is long enough. This is the first step on issue #74.
+
+**Why.** The eight shelves a function were 176 of the record's 240 payload
+bytes and no shipped row uses any of them; only 8 bytes were left for a new
+shared setting, and the threshold alarm needs about 48. Halving the shelves
+keeps 44 shelves, more than the planned per-function features ask for, and
+leaves 96 bytes for shared settings. Growing the store record to 512 bytes
+was rejected for now: a 512-byte scan does not see 256-byte records, so
+every meter's existing preferences would need a migration and the boot would
+carry a third layout. Shrinking the card in place needs neither: an older
+232-byte record still loads, and the previous 0.2.6-rc1 firmware can still
+read this card's 56 preference bytes (its shelf read is gated on a length
+this card does not reach), so going back a version keeps the preferences.
+
+**Cost.** A function has four own numbers rather than eight (88 bytes less
+RAM). An older 232-byte card's bytes 56..143 are read as the new shelves and
+are zero in every field build; its bytes past 144 are ignored.
+
 ## 2026-12-28: the panel framework's keys, after the first hands-on run
 
 Six defects came out of using the meter on `feature/experimental-table-system`

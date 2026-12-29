@@ -1,8 +1,8 @@
 /* What a boot does with the settings in flash.
  *
  * The record is versioned and grows: it was 56 bytes of preferences, then
- * 232 (the preferences plus the functions' own slots), and it will grow
- * again. Two things have to hold as it grows:
+ * 232 (the preferences plus eight per-function slots), then 144 (the same
+ * preferences plus four slots, issue #74), and it will grow again. Two things have to hold as it grows:
  *
  *  - a record written by an older firmware is a 128 byte slot, so the boot
  *    reads the old layout as well and carries it over;
@@ -57,7 +57,7 @@ static void test_the_newest_record_wins_even_when_it_is_short(void)
     /* and a shorter new-format record: the newer settings, but short */
     store_t w;
     store_open_sized(&w, &sim_flash_io, STORE_PAGE0, STORE_PAGE1, SETTINGS_RECORD_SIZE);
-    TEST_ASSERT_EQUAL_INT(0, store_save(&w, rec, 200, SETTINGS_VERSION));
+    TEST_ASSERT_EQUAL_INT(0, store_save(&w, rec, SETTINGS_FULL_LEN - 20, SETTINGS_VERSION));
 
     app_t fresh;
     app_init(&fresh, sim_board_platform());
@@ -103,13 +103,13 @@ static void test_the_layouts_do_not_see_each_other_equally(void)
     sim_flash_reset();
     store_t c;
     store_open_sized(&c, &sim_flash_io, STORE_PAGE0, STORE_PAGE1, 256);
-    TEST_ASSERT_EQUAL_INT(0, store_save(&c, pay, 232, SETTINGS_VERSION));
-    TEST_ASSERT_EQUAL_INT(0, store_save(&c, pay, 232, SETTINGS_VERSION));
+    TEST_ASSERT_EQUAL_INT(0, store_save(&c, pay, SETTINGS_FULL_LEN, SETTINGS_VERSION));
+    TEST_ASSERT_EQUAL_INT(0, store_save(&c, pay, SETTINGS_FULL_LEN, SETTINGS_VERSION));
     store_t big;
     TEST_ASSERT_TRUE(store_open_sized(&big, &sim_flash_io, STORE_PAGE0, STORE_PAGE1, 512));
     uint8_t got2[SETTINGS_MAX_LEN];
     uint16_t ver2 = 0;
-    TEST_ASSERT_EQUAL_INT(232, store_load(&big, got2, sizeof got2, &ver2));
+    TEST_ASSERT_EQUAL_INT(SETTINGS_FULL_LEN, store_load(&big, got2, sizeof got2, &ver2));
 }
 
 /* The record cannot outgrow its slot: a payload longer than the slot's
@@ -140,7 +140,7 @@ static void test_an_old_firmware_cannot_read_a_new_record(void)
 
     store_t n;
     store_open_sized(&n, &sim_flash_io, STORE_PAGE0, STORE_PAGE1, 256);
-    TEST_ASSERT_EQUAL_INT(0, store_save(&n, pay, 232, SETTINGS_VERSION));
+    TEST_ASSERT_EQUAL_INT(0, store_save(&n, pay, SETTINGS_FULL_LEN, SETTINGS_VERSION));
 
     /* the old layout's scan: nothing */
     store_t old;

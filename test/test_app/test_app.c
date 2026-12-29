@@ -3200,22 +3200,41 @@ static void test_settings_function_slots_round_trip(void)
 
     app.pset[MEAS_DCV][0] = 3;
     app.pset[MEAS_DCV][1] = -2;
+    app.pset[MEAS_DCV][PANEL_NSLOT - 1] = 9;
     app.pset[MEAS_OHM2][0] = 7;
     size_t n = settings_pack(&app, rec, sizeof rec);
+    TEST_ASSERT_EQUAL_UINT32(SETTINGS_FULL_LEN, n);
     TEST_ASSERT_TRUE(n > 56);
 
     fresh.pset[MEAS_DCV][0] = 0;
+    fresh.pset[MEAS_DCV][PANEL_NSLOT - 1] = 0;
     fresh.pset[MEAS_OHM2][0] = 0;
     settings_apply(&fresh, rec, n, SETTINGS_VERSION);
     TEST_ASSERT_EQUAL_INT16(3, fresh.pset[MEAS_DCV][0]);
     TEST_ASSERT_EQUAL_INT16(-2, fresh.pset[MEAS_DCV][1]);
+    TEST_ASSERT_EQUAL_INT16(9, fresh.pset[MEAS_DCV][PANEL_NSLOT - 1]);
     TEST_ASSERT_EQUAL_INT16(7, fresh.pset[MEAS_OHM2][0]);
     TEST_ASSERT_EQUAL_INT16(0, fresh.pset[MEAS_OHM2][1]);   /* not the other one's */
 
-    /* a record from before the slots keeps its own values */
+    /* a record from before the shelves keeps its own values */
     fresh.pset[MEAS_DCV][0] = 5;
     settings_apply(&fresh, rec, 56, SETTINGS_VERSION);
     TEST_ASSERT_EQUAL_INT16(5, fresh.pset[MEAS_DCV][0]);
+
+    /* a 232-byte record from the eight-shelf layout: the preferences load,
+     * the shelves are read from bytes 56..143 (zero in that layout), and the
+     * tail past the new record's length is ignored */
+    uint8_t old[232];
+    memset(old, 0xAA, sizeof old);
+    memcpy(old, rec, 56);                /* the prefix */
+    memset(old + 56, 0, 144 - 56);       /* the old shelves, all zero */
+    old[18] = 11;                                            /* backlight */
+    fresh.pset[MEAS_DCV][0] = 5;
+    fresh.pset[MEAS_DCV][PANEL_NSLOT - 1] = 5;
+    settings_apply(&fresh, old, sizeof old, SETTINGS_VERSION);
+    TEST_ASSERT_EQUAL_UINT8(11, fresh.backlight_pct);        /* bytes 0..55 read */
+    TEST_ASSERT_EQUAL_INT16(0, fresh.pset[MEAS_DCV][0]);
+    TEST_ASSERT_EQUAL_INT16(0, fresh.pset[MEAS_DCV][PANEL_NSLOT - 1]);
 }
 
 /* ---- 0.2.0: CLICK VOLUME (forum #325) -------------------------------------- */

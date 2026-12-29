@@ -174,8 +174,8 @@ Rules that keep the code portable:
 
 ### 4. Remember it across power cycles
 
-Append it to the settings record in `lib/app/settings.c`. The record only
-ever grows:
+Append it to the settings record in `lib/app/settings.c`. The record grows
+by appending, and its fixed parts keep their positions:
 1. Add the byte(s) at the end.
 2. Raise the length in `settings_pack`.
 3. In `settings_apply`, read them only `if (len >= N)` and validate them.
@@ -191,22 +191,27 @@ default. Saving is debounced and power-safe; you don't call anything.
 
 The record lives in a **256 byte** store record (`SETTINGS_RECORD_SIZE`),
 because it now carries the **functions' own settings** - the panel's
-per-function slots, `app_t.pset[fn][slot]`, one int16 each, so a
-function's own page settings survive a power cycle. The store's records
+per-function slots, `app_t.pset[fn][slot]`, four int16 each, so a
+function's own page settings survive a power cycle. The card is 144 bytes
+(56 + 11 x 4 x 2) and bytes 144..239 are free for new shared settings:
+append them after the shelves and gate the read on `if (len >= N)` as
+above (issue #74). The store's records
 come in 128, 256 or 512 bytes (`lib/store`), so this is a change of the
 record size, not of the page: the settings pages are 2 KB each and hold
 eight records.
 
-**A record written by an older firmware is a 128 byte slot.** `app_init`
-reads the old layout first and carries it over, so the preferences survive
-the change; only the new fields (the functions' own settings) start at
-their defaults. The calibration, the log and the saved readings are
-elsewhere in flash and are not touched.
+**A record written before the shelves (0.2.5 and earlier) is a 128 byte
+slot.** `app_init` reads the old layout first and carries it over, so the
+preferences survive the change; only the new fields (the functions' own
+settings) start at their defaults. The calibration, the log and the saved
+readings are elsewhere in flash and are not touched.
 
-Going the other way - this firmware, then an older one - loses the
+Going the other way - this firmware, then 0.2.5 or earlier - loses the
 settings: the old firmware's 128-byte scan does not find a 256-byte
-record, so it starts from defaults. The calibration is untouched, so the
-meter keeps its accuracy.
+record, so it starts from defaults. Going back one version (0.2.6-rc1) keeps
+the preferences: the 256-byte slot is the same, and the older reader skips
+the shelves because the card is shorter than its shelf gate. The calibration
+is untouched, so the meter keeps its accuracy.
 [settings-record.md](settings-record.md) is the same ground in plain
 language, for anyone who does not read the code.
 
@@ -282,7 +287,7 @@ in `lib/app/panel.c`:
 | `PANEL_PAGE`, `PANEL_BACK`, `PANEL_EXIT`, `PANEL_INFO` | navigation, read-only | nothing |
 
 `PANEL_CHOICE` and `PANEL_NUM` keep their value in the function's own slot
-(`app.pset[a->fn][slot]`, `PANEL_NSLOT` = 8), which the settings record
+(`app.pset[a->fn][slot]`, `PANEL_NSLOT` = 4), which the settings record
 carries; a `PANEL_HOOK` costs code, so prefer a setting.
 
 **c. A list of choices.** A setting that prints a list (`UVF_NAMES`,

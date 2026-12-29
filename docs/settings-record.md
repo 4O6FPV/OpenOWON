@@ -6,7 +6,7 @@ This is the explanation for someone who knows the meter's screens but not
 the code. It answers three questions:
 
 1. What is a "settings record"?
-2. What is different now that it grew from 56 to 232 bytes?
+2. What is different now that it grew from 56 to 144 bytes?
 3. What does that mean for the dozen new features on the list?
 
 ## 1. What a settings record is
@@ -16,7 +16,7 @@ places in the chip's flash:
 
 | What it remembers | Where | Size |
 | --- | --- | --- |
-| Your settings: the function you were on, the backlight, the theme, the beep | the **settings record** | one blob, 232 bytes |
+| Your settings: the function you were on, the backlight, the theme, the beep | the **settings record** | one blob, 144 bytes |
 | Your recorded readings (the data log) | its own pages | 10,668 points |
 | The factory calibration (the accuracy) | a page we never touch | 1,392 bytes |
 
@@ -64,7 +64,7 @@ can never cost you your accuracy.
 The settings area is **4 KB of flash that was reserved from the start** -
 two 2 KB pages. Nothing about the record growing has used up any of it;
 the pages were already there, empty, waiting. This is worth being clear
-about, because "the record got 176 bytes bigger" sounds like it should
+about, because "the record got 88 bytes bigger" sounds like it should
 have cost something. **It cost nothing.** The record is data the meter
 writes at runtime; the flash *size* that the project's budget watches is
 the firmware in the top block, and that is a different thing entirely.
@@ -104,18 +104,22 @@ easy to confuse with the new thing. **The range was already per-function**
 the 500 mA range" already worked. What the old card could *not* do was
 give a function a **setting** of its own.
 
-### The new record: 232 bytes, and a shelf for each function
+### The new record: 144 bytes, and a shelf for each function
 
-The new card is **232 bytes**, in two parts:
+The new card is **144 bytes**, in two parts (with room left over):
 
 | Part | Bytes | What |
 | --- | --- | --- |
 | The old preferences | 0-55 | **byte for byte unchanged** - the same 56 values in the same places |
-| The per-function shelves | 56-231 | 176 bytes = **11 functions x 8 shelves x 2 bytes** |
+| The per-function shelves | 56-143 | 88 bytes = **11 functions x 4 shelves x 2 bytes** |
+| Free for the next settings | 144-239 | 96 bytes, appended after the shelves |
 
-Each of the 11 functions gets **8 shelves**. Each shelf holds one signed
+Each of the 11 functions gets **4 shelves**. Each shelf holds one signed
 16-bit number (-32,768 to 32,767). That is the whole mechanism: a function
-has somewhere to put eight numbers of its own.
+has somewhere to put four numbers of its own. The shelves were eight per
+function in the first version (176 bytes); they were halved on 2026-12-29 so
+the card has room for shared settings too - the next feature appends its
+bytes after the shelves (issue #74).
 
 Nothing about the old 56 bytes moved, which is why your existing settings
 survive the change - see section 4.
@@ -164,9 +168,10 @@ That is exactly what the new features want. From the upstream list
 | A configurable filter | a kind, a window, a sample count | three shelves |
 | Your own scaling and unit | a multiplier, an offset, a unit | two shelves and a choice row |
 
-Eleven functions times eight shelves is **88 shelves** available. The list
-above wants perhaps twenty. There is room, and the room is already paid
-for.
+Eleven functions times four shelves is **44 shelves** available. The list
+above wants perhaps twelve. There is room, and the room is already paid
+for - and the 96 bytes after the shelves are free for settings shared by
+the whole meter, which is where the alarm's thresholds go.
 
 ## 3. What it cost
 
@@ -178,7 +183,7 @@ watches - was not affected by the record growing at all.
 
 **Twice as often page erases.** The card is written whole, so a bigger card
 means fewer copies fit on a page. The old 56-byte card went into 128-byte
-slots, 16 to a page; the new 232-byte card goes into 256-byte slots, 8 to a
+slots, 16 to a page; the new 144-byte card goes into 256-byte slots, 8 to a
 page. When a page fills it is erased. Measured over 20 saves: **one page
 erase with the old layout, two with the new.** Flash pages have a finite
 number of erase cycles in them, so this is real, and it is the price of
@@ -187,8 +192,8 @@ until you have stopped changing things for three seconds, so a page erase
 takes a session's worth of changes, not one - but it is a genuine trade,
 not a free lunch.
 
-**292 bytes of RAM.** The meter's RAM use went from 34,096 to 34,388 bytes,
-out of 48 KB. Two things grew: the shelves are 176 bytes (11 x 8 x 2), and
+**204 bytes of RAM.** The meter's RAM use went from 34,096 to 34,300 bytes,
+out of 48 KB. Two things grew: the shelves are 88 bytes (11 x 4 x 2), and
 the working copy of the card in memory is 240 bytes instead of 112. Some of
 that came back, because the framework dropped the old F5-shortcut setting
 and the save-key flag. RAM is the tighter resource here, and it is worth
@@ -203,14 +208,16 @@ your backlight, theme, beep and the rest are read straight across. The
 shelves are new, so they start at their defaults - a feature that uses
 them will fill them in as you use it.
 
-**Going down (this one -> an older firmware): your settings are lost.**
-This one has to be said plainly. An older firmware looks for a note card in
-128-byte slots and does not find one there, so it starts from defaults.
-Your *accuracy* is untouched - the calibration is in a different place and
-is never written - and your recorded data is untouched. But your
-preferences, including the range of each function, are gone until you set
-them again. (Verified by a test that reads a new-format card with the old
-layout and gets nothing.)
+**Going down (this one -> an older firmware):** the firmware before the
+shelves (0.2.5 and earlier) looks for a note card in 128-byte slots and does
+not find one there, so it starts from defaults. Your *accuracy* is untouched
+- the calibration is in a different place and is never written - and your
+recorded data is untouched. But your preferences, including the range of
+each function, are gone until you set them again. (Verified by a test that
+reads a new-format card with the old layout and gets nothing.) Going back
+only one version - to the 0.2.6-rc1 firmware with the eight-shelf card -
+keeps your preferences: it uses the same 256-byte slots and reads the same
+56 preference bytes, and only the shelves (empty) differ.
 
 **The card can grow again.** The version number stayed at 1; what tells the
 layouts apart is the card's *length*, and every field is checked for length
@@ -222,7 +229,7 @@ migration.
 ### The ceiling
 
 The store's biggest slot is 512 bytes, which holds a 496-byte payload. So
-the shelves could grow from 8 per function to **20 per function** before
+the shelves could grow from 4 per function to **20 per function** before
 anything has to change shape - and even then it is only a matter of moving
 to a 512-byte slot.
 
@@ -239,16 +246,18 @@ the pattern is in place.
 - A settings record is one small note card in flash holding everything you
   have changed. It is rewritten whole each time, so a power cut cannot
   corrupt it.
-- It grew from 56 to 232 bytes because the meter now has eleven functions
+- It grew from 56 to 144 bytes because the meter now has eleven functions
   and each needs somewhere to keep settings of its own. The old 56 bytes
-  did not move; 176 new bytes were added on top.
+  did not move; 88 new bytes were added on top, and 96 bytes are still free
+  for settings shared by the whole meter.
 - The old card gave **one** value per setting for the whole meter. The new
-  card keeps that, and adds eight shelves per function for settings that
+  card keeps that, and adds four shelves per function for settings that
   belong to one screen only.
-- It cost no flash space (the pages were reserved already), 292 bytes of
+- It cost no flash space (the pages were reserved already), 204 bytes of
   RAM, and one extra page erase every twenty saves.
-- Your settings survive an upgrade. They do not survive a downgrade, but
-  your accuracy and your recorded data always do.
+- Your settings survive an upgrade. They do not survive a downgrade to
+  0.2.5 or earlier, though going back one version (0.2.6-rc1) keeps them;
+  your accuracy and your recorded data always survive.
 - The dozen new features are the reason: a feature that wants a threshold,
   a tolerance or a mode is now a line in a table rather than a new byte, a
   new field and new code - and the space for its numbers is already there.
@@ -257,7 +266,7 @@ the pattern is in place.
 
 | File | What |
 | --- | --- |
-| `lib/app/settings.h` | the sizes: 232 bytes, a 256-byte slot |
+| `lib/app/settings.h` | the sizes: 144 bytes, a 256-byte slot, 96 bytes free |
 | `lib/app/settings.c` | the layout, byte by byte, and the pack/unpack |
 | `lib/app/app.c` | the boot: the old layout first, then the new one |
 | `lib/store/store.c` | how a card is written, checksummed and found |

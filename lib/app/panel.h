@@ -110,7 +110,9 @@ void panel_hook_set(struct app *a, uint8_t hook, int16_t value);
 
 #define PANEL_ANY   0xffu        /* a page every function gets */
 #define PANEL_NONE  0xffu        /* no such page */
-#define PANEL_NSLOT 8             /* settings a function may have */
+#define PANEL_NSLOT 4             /* settings a function may have */
+                                  /* (four: 88 bytes in the settings record,
+                                   * issue #74 - the next settings are shared) */
 #define PANEL_STACK 3             /* how deep the pages nest */
 #define PANEL_MAXROWS 12          /* rows on the page at once */
 #define PANEL_RAIL_ROWS 5         /* a rail: F1..F5, one row each */

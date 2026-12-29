@@ -13,14 +13,17 @@
 #include <stdint.h>
 
 #define SETTINGS_VERSION        1
-/* The record grew for the functions' own settings (the panel's per-function
- * slots): 232 bytes, in a 256 byte store record (the store's records are
- * 128, 256 or 512 bytes).  The version stays 1: the length tells the layouts
- * apart, so an older record still loads (and its missing bytes stay at
- * their defaults). */
+/* The record carries the preferences (56 bytes) and the functions' own
+ * settings (the panel's per-function shelves: MEAS_NFUNC * PANEL_NSLOT
+ * int16 = 88 bytes): 144 bytes, in a 256 byte store record (the store's
+ * records are 128, 256 or 512 bytes).  The version stays 1: the length
+ * tells the layouts apart, so an older record still loads (and its missing
+ * bytes stay at their defaults).  The 96 bytes after the shelves (144..239)
+ * are free for the next settings: append them after the shelves and gate
+ * the read on the length (issue #74). */
 #define SETTINGS_RECORD_SIZE   256
 #define SETTINGS_MAX_LEN      240    /* = the payload of a 256 byte record */
-#define SETTINGS_FULL_LEN     232    /* what settings_pack writes: 56 + the slots */
+#define SETTINGS_FULL_LEN     144    /* what settings_pack writes: 56 + the shelves */
 #define SETTINGS_SAVE_DELAY_MS 3000u
 
 struct app;   /* app_t */

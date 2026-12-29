@@ -219,7 +219,7 @@ void app_init(app_t *a, const platform_t *p)
 
     /* Power-on settings, if this board persists them.
      *
-     * The record grew to 232 bytes and lives in a 256 byte store slot.  A
+     * The record is 144 bytes and lives in a 256 byte store slot.  A
      * record written by an older firmware is a 128 byte slot, so it is read
      * with the old layout and carried over: the old slots are read first
      * (the newest of them), and the new ones after.  Reading the old layout

@@ -434,13 +434,14 @@ once real captures exist.
 
 The plain-language version of this section is
 [settings-record.md](settings-record.md): what a settings record is, why it
-grew from 56 to 232 bytes, and what it costs.
+grew from 56 to 144 bytes, and what it costs.
 
 `lib/store` keeps power-on settings (function, ranges per function,
 autorange, period mode, dBm reference, continuity threshold, beeper,
 backlight, theme, every Utility menu row, and the recording mode and interval) in two 2 KB pages at 0x0803B800, with append-only 256-byte
-records (the record itself is 232 bytes; it grew for the functions' own
-settings, `app_t.pset`). Each record has a sequence number and CRC32, and
+records (the record itself is 144 bytes; it grew for the functions' own
+settings, `app_t.pset`). Bytes 144..239 are free for new settings, appended
+the same way (issue #74). Each record has a sequence number and CRC32, and
 the magic word is
 written last.
 
@@ -457,19 +458,23 @@ written last.
 - **On the meter it is off** until `HAL_STORE_ENABLED` is set
   (`lib/hal/hal_pins.h`), after the v3 dump shows those pages are unused.
 
-The record only ever grows (`settings.c` lists the layout). An older, shorter
-record loads, and fields it lacks keep their defaults. The length is what
-tells the layouts apart, not the version number, so the record can grow
+The record grows by appending (`settings.c` lists the layout). An older,
+shorter record loads, and fields it lacks keep their defaults. The length is
+what tells the layouts apart, not the version number, so the record can grow
 again without a migration: a record one field shorter is still the newest
-one and still wins.
+one and still wins. The per-function shelves were halved from 8 to 4 slots
+on 2026-12-29 (232 to 144 bytes) to leave room for shared settings (issue
+#74); the shelves were empty, so nothing on a meter's card changed.
 
-A record written by the firmware before this change sits in a 128-byte
-slot, so the boot reads that layout first and the 256-byte layout after
-it - reading the old one first matters, because the new layout's scan can
-still see an old record that happens to sit on a 256-byte boundary, and
-that one is not the newest. Going back to an older firmware does lose the
-settings: its 128-byte scan does not find a 256-byte record. The
-calibration is in a different part of the flash and is not touched.
+A record written by the firmware before the shelves (0.2.5 and earlier) sits
+in a 128-byte slot, so the boot reads that layout first and the 256-byte
+layout after it - reading the old one first matters, because the new
+layout's scan can still see an old record that happens to sit on a 256-byte
+boundary, and that one is not the newest. Going back to 0.2.5 or earlier
+loses the settings: its 128-byte scan does not find a 256-byte record. Going
+back one version (0.2.6-rc1, the 232-byte card in the same 256-byte slot)
+keeps the preferences. The calibration is in a different part of the flash
+and is not touched.
 
 ## Not yet built
 

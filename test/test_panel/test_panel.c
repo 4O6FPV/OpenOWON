@@ -52,7 +52,7 @@ static const panel_row_t rows_pick[] = {
 };
 
 static const panel_row_t rows_preset[] = {
-    { "PRESET", levels, PANEL_NUM, 4, 0, 100, 5, 0, 0},
+    { "PRESET", levels, PANEL_NUM, 2, 0, 100, 5, 0, 0},
 };
 
 /* A page whose rows name Utility settings: the value, the text and the
@@ -207,7 +207,7 @@ static void test_a_number_row_with_presets(void)
     TEST_ASSERT_EQUAL_STRING("100 mV", name);
     panel_key(&app, KEY_DOWN);
     panel_key(&app, KEY_DOWN);                     /* 100 mV */
-    TEST_ASSERT_EQUAL_INT16(100, app.pset[MEAS_CAP][4]);
+    TEST_ASSERT_EQUAL_INT16(100, app.pset[MEAS_CAP][2]);
 }
 
 static void test_a_setting_is_the_functions_own(void)

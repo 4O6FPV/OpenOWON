@@ -47,6 +47,9 @@
  * 0..50, which read the same. Byte 28 (auto-hold) is written 0 and ignored:
  * auto-hold is a RUN/STOP state now, not a preference.
  * Bytes are only ever appended; a shorter record leaves the rest at defaults.
+ * 56..143 the functions' own shelves (11 x 4 int16; was 11 x 8 until
+ *   2026-12-29, when the shelves were halved to make room for the next
+ *   shared settings - issue #74). 144..239 free.
  */
 #include "settings.h"
 
@@ -61,6 +64,10 @@
 
 _Static_assert(SETTINGS_MAX_LEN <= SETTINGS_RECORD_SIZE - STORE_HEADER_SIZE,
                "a settings record must fit one store record");
+_Static_assert(SETTINGS_FULL_LEN == 56 + MEAS_NFUNC * PANEL_NSLOT * 2,
+               "SETTINGS_FULL_LEN must be the preferences plus the shelves");
+_Static_assert(SETTINGS_FULL_LEN <= SETTINGS_MAX_LEN,
+               "what settings_pack writes must fit the record's payload");
 
 size_t settings_pack(const app_t *a, uint8_t *b, size_t cap)
 {
@@ -111,8 +118,10 @@ size_t settings_pack(const app_t *a, uint8_t *b, size_t cap)
     b[53] = a->hires;                                   /* issue #24 */
     b[54] = (uint8_t)a->db_ref_centi;                   /* issue #28 */
     b[55] = (uint8_t)((uint16_t)a->db_ref_centi >> 8);
-    /* 56..231: the functions' own settings (the panel's per-function slots),
-     * one int16 each, function by function. */
+    /* 56..143: the functions' own settings (the panel's per-function shelves),
+     * one int16 each, function by function: MEAS_NFUNC * PANEL_NSLOT * 2
+     * bytes. Bytes 144..239 are free: the next setting is appended here and
+     * its read is gated on the length (issue #74). */
     for (int f = 0; f < MEAS_NFUNC; f++)
         for (int s = 0; s < PANEL_NSLOT; s++) {
             int i = 56 + (f * PANEL_NSLOT + s) * 2;

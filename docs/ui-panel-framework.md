@@ -84,12 +84,14 @@ A row's value comes from one of three places.
 go. One row describes the value wherever it appears: the Utility menu, the
 menu page, SCPI. A `PANEL_SETTING` row names it (`slot` = the `MI_` item) and
 adds no code.
-- **The function's own slots** (`app.pset[MEAS_NFUNC][8]`, `int16_t`, 176
-bytes of RAM) - for a row that is not a Utility setting: a per-function
-threshold, say. They are per function, so the DC volts alarm and the
-capacitance alarm do not share a slot, and they are in the settings record
-too, so they survive a power cycle ([settings-record.md](settings-record.md)
-for the plain version).
+- **The function's own slots** (`app.pset[MEAS_NFUNC][PANEL_NSLOT]`, four
+`int16_t` per function, 88 bytes of RAM) - for a row that is not a Utility
+setting: a per-function threshold, say. They are per function, so the DC
+volts alarm and the capacitance alarm do not share a slot, and they are in
+the settings record too, so they survive a power cycle
+([settings-record.md](settings-record.md) for the plain version). Four per
+function, not eight: the shelves were halved on 2026-12-29 to leave the
+record room for shared settings (issue #74, [decisions.md](decisions.md)).
 - **The meter's own state**, through a hook (`PANEL_HOOK`) - the input jack,
 the range.
 
@@ -226,8 +228,8 @@ PRs and ours, 128,304 bytes):
 | a page with four generic rows | 176 (about 35 a row: a 20-byte descriptor and the label) |
 | **the whole branch: the engine, the rail mode and two pages** | **2,696** |
 
-RAM: 220 bytes (176 for the settings - 11 functions x 8 slots x 2 - and 8
-for the state).
+RAM: 132 bytes (88 for the settings - 11 functions x 4 slots x 2 - plus the
+panel's state; it was 220 with eight slots a function).
 
 So the order is: **about 2.7 KB once** (the engine, its modal and its rail
 mode), and then **about 35 bytes a row**, and **nothing at all** for a row
@@ -320,10 +322,11 @@ These are the decisions the framework needs before more functions use it.
 4. ~~**Do the per-function settings persist?**~~ **Answered:** yes. The
    framework's per-function slots (`app_t.pset[fn][slot]`) are now in the
    settings record, one int16 each, so a function's own page settings
-   survive a power cycle. The record grew to 232 bytes and lives in a
-   256 byte store record (the store's records come in 128, 256 or 512
-   bytes). No scheme for "only the ones that were changed" was needed:
-   eleven functions of eight slots is 176 bytes, which fits.
+   survive a power cycle. The record is 144 bytes and lives in a 256 byte
+   store record (the store's records come in 128, 256 or 512 bytes). No
+   scheme for "only the ones that were changed" was needed: eleven
+   functions of four slots is 88 bytes, and the 96 bytes after the shelves
+   are free for the next shared settings (issue #74).
 5. **How deep do the levels go?** The stack is three deep (a function's
    page, a sub-page, a sub-sub-page). The Buzz submenu wants two levels of
    its own (the submenu, and the modal over it). Is three enough?
