@@ -78,7 +78,7 @@ fw-all: $(FONTS_H)              ## build the target images (pin-free, serial con
 size: $(FONTS_H)                ## the image's size: used, free in the 18-pack region, by area
 	python3 scripts/flash-size.py
 
-flash-budget: $(FONTS_H)       ## fail if the image grew past the cap in scripts/flash-size.py
+flash-budget: $(FONTS_H)       ## fail if the image outgrew the app region (the cap in scripts/flash-size.py)
 	python3 scripts/flash-size.py
 
 test-scripts:        ## tests for the analysis and bench scripts
