@@ -1715,11 +1715,64 @@ static void test_auto_hold(void)
     READS("1.5000");
     TEST_ASSERT_EQUAL_UINT(b0 + 2, sim_board_beeps());
 
+    w->dcv = 0.0;                                            /* probes off */
+    sim_board_run(&app, 3000);
+    READS("1.5000");                                         /* still held */
+    TEST_ASSERT_DOUBLE_WITHIN(0.01, 0.0, atof(ask("MEAS?", 5)));   /* SCPI live */
+    TEST_ASSERT_EQUAL_UINT(b0 + 2, sim_board_beeps());       /* idle leads don't hold */
+
+    w->dcv = 1.5001;                                         /* a new point close to the previous one */
+    sim_board_run(&app, 3000);
+    READS("1.5001");
+    TEST_ASSERT_EQUAL_UINT(b0 + 3, sim_board_beeps());
+
     app_key(&app, KEY_RUNSTOP);                              /* Auto-hold -> Run: live again */
     w->dcv = 0.7;
     sim_board_run(&app, 1500);
     READS("0.7000");
     TEST_ASSERT_NULL(strstr(app.view.status, "A-HOLD"));
+}
+
+/* PR #79: the status is red while auto-hold shows a held value. At SPEED
+ * VLO a reading takes a second or two, so probes lifted at the beep land
+ * in the very next reading: the status must turn red all the same. */
+static void test_auto_hold_red_when_lifted_at_the_beep(void)
+{
+    app.rate = APP_SPEED_VLO;
+    app_apply_prefs(&app);
+    app_key(&app, KEY_RUNSTOP);                              /* Run -> Hold -> Auto-hold */
+    app_key(&app, KEY_RUNSTOP);
+    TEST_ASSERT_TRUE(app.autohold);
+    sim_board_run(&app, 500);
+    TEST_ASSERT_FALSE(app.view.hold);                        /* nothing held: green */
+    unsigned b0 = sim_board_beeps();
+    w->dcv = 3.3;
+    for (int t = 0; t < 20000 && sim_board_beeps() == b0; t++) sim_board_run(&app, 1);
+    TEST_ASSERT_EQUAL_UINT(b0 + 1, sim_board_beeps());
+    w->dcv = 0.0;                                            /* probes off at the beep */
+    sim_board_run(&app, 8000);
+    READS("3.3000");
+    TEST_ASSERT_TRUE_MESSAGE(app.view.hold, "a held reading shown with a green status");
+}
+
+/* PR #79: a held, steady reading that wavers once and settles back where it
+ * was is the same reading: no new hold and no second beep. Probes lifted
+ * and put back on a close value do take a new hold (test_auto_hold). */
+static void test_auto_hold_waver_is_not_a_new_hold(void)
+{
+    app_key(&app, KEY_RUNSTOP);
+    app_key(&app, KEY_RUNSTOP);
+    w->dcv = 3.3;
+    sim_board_run(&app, 3000);
+    TEST_ASSERT_TRUE(app.ah_holding);
+    unsigned b0 = sim_board_beeps();
+    w->dcv = 3.36;                                           /* one waver, still a real reading */
+    sim_board_run(&app, 250);
+    w->dcv = 3.3;
+    sim_board_run(&app, 4000);
+    READS("3.3000");
+    TEST_ASSERT_EQUAL_UINT_MESSAGE(b0, sim_board_beeps(), "a waver re-held the same value and beeped");
+    TEST_ASSERT_TRUE(app.view.hold);
 }
 
 /* Auto-hold in capacitance: the meter's readings of a 10 uF part scatter
@@ -6129,6 +6182,8 @@ int main(void)
     RUN_TEST(test_cold_junction_refresh_adapts);
     RUN_TEST(test_diode_threshold_setting);
     RUN_TEST(test_auto_hold);
+    RUN_TEST(test_auto_hold_red_when_lifted_at_the_beep);
+    RUN_TEST(test_auto_hold_waver_is_not_a_new_hold);
     RUN_TEST(test_auto_hold_capacitance);
     RUN_TEST(test_bar_graph);
     RUN_TEST(test_beep_tone_control);

@@ -64,14 +64,14 @@ int main(void)
             { 0, "ACV" }, { "RANGE", "AUTO" }, { "FUNCTION", "V" },
             { "SPEED", "LOW" }, { 0, 0 }, { "REL", "OFF" },
         };
-        screen_measure(&f, th, "0.1556", "V AC", "TRIGGER", keys, 6, "AUTO 5 V", "ACV", true);
+        screen_measure(&f, th, "0.1556", "V AC", "TRIGGER", false, keys, 6, "AUTO 5 V", "ACV", true);
         snprintf(p, sizeof p, "build/ui-%s-measure.bmp", th->name); write_bmp(p, &f);
         {
             static const softkey_t pk[] = {
                 { "SPAN", "51 S" }, { "SCALE", "AUTO" }, { "VIEW", "GRAPH" },
                 { "CLEAR", 0 }, { "PAUSE", "OFF" }, { "THEME", 0 },
             };
-            screen_plot(&f, th, &t, "4.9987", "V DC", pk, 6, NULL);
+            screen_plot(&f, th, &t, "4.9987", false, "V DC", pk, 6, NULL);
         }
         snprintf(p, sizeof p, "build/ui-%s-plot.bmp", th->name);    write_bmp(p, &f);
         screen_menu(&f, th, "UTILITY", items, vals, 10, 1, mk, 6);

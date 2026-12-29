@@ -388,13 +388,14 @@ static void battery_icon(fb_t *f, const theme_t *th)
     if (fill > 0) fb_rect(f, x + 2, y + 2, fill, bh - 4, bat_pct <= 10 ? th->warn : th->ok);
 }
 
-static void chrome(fb_t *f, const theme_t *th, const char *status)
+static void chrome(fb_t *f, const theme_t *th, const char *status, bool hold)
 {
     title_case_on = th->title_case;               /* every screen starts here */
     fb_rect(f, 0, 0, SCR_W, BAR_H, th->bar);
     if (status) {
-        fb_rect(f, 10, BAR_H / 2 - 4, 8, 8, th->ok);          /* status dot */
-        fb_text(f, 24, BAR_H / 2 - 6, status, 2, th->ok);
+        rgb565_t c = hold ? th->warn : th->ok;
+        fb_rect(f, 10, BAR_H / 2 - 4, 8, 8, c);          /* status dot */
+        fb_text(f, 24, BAR_H / 2 - 6, status, 2, c);
     }
     if (bat_pct >= 0) battery_icon(f, th);
 }
@@ -628,7 +629,7 @@ bool screen_measure_cell(const char *reading, int i, bool tab, int *x, int *y, i
 }
 
 void screen_measure(fb_t *f, const theme_t *th, const char *reading,
-                    const char *unit, const char *mode,
+                    const char *unit, const char *mode, bool hold,
                     const softkey_t *keys, int nkeys,
                     const char *range_val, const char *func_val, bool tab)
 {
@@ -636,7 +637,7 @@ void screen_measure(fb_t *f, const theme_t *th, const char *reading,
     fb_clear(f, th->bg);
     fb_rect(f, 0, BAR_H, w, SCR_H - BAR_H - FOOT_H, th->bg);
     horizon(f, th, w);
-    chrome(f, th, mode);
+    chrome(f, th, mode, hold);
     fb_stock_text(f, reading_x(reading, tab), READING_Y, reading, READING_GAP, 1, tab, th->fg);
     fb_text(f, w - 12 - fb_text_w(unit, 4), BAR_H + 120, unit, 4, th->accent);
     footer(f, th, range_val, func_val);
@@ -644,10 +645,10 @@ void screen_measure(fb_t *f, const theme_t *th, const char *reading,
 }
 
 void screen_plot(fb_t *f, const theme_t *th, const trace_t *t,
-                 const char *title, const char *unit,
+                 const char *title, bool hold, const char *unit,
                  const softkey_t *keys, int nkeys, const float *fixed)
 {
-    screen_plot_ex(f, th, t, title, unit, keys, nkeys, fixed, -1);
+    screen_plot_ex(f, th, t, title, hold, unit, keys, nkeys, fixed, -1);
 }
 
 /* Histogram of the trace (B38): HIST_BINS bins across the trace's range,
@@ -721,11 +722,11 @@ void ui_mini_hist(fb_t *f, const theme_t *th, const trace_t *t, int x, int y, in
 }
 
 void screen_hist(fb_t *f, const theme_t *th, const trace_t *t,
-                 const char *title, const char *unit, const softkey_t *keys, int nkeys)
+                 const char *title, bool hold, const char *unit, const softkey_t *keys, int nkeys)
 {
     const int w = SCR_W - RAIL_W;
     fb_clear(f, th->bg);
-    chrome(f, th, title);
+    chrome(f, th, title, hold);
     fb_text(f, bar_right() - fb_text_w(unit, 2), BAR_H / 2 - 6, unit, 2, th->accent);
     const int gx = 8, gy = BAR_H + 8, gw = w - 16, gh = SCR_H - BAR_H - 16;
     fb_frame(f, gx, gy, gw, gh, th->grid);
@@ -756,12 +757,12 @@ void screen_hist(fb_t *f, const theme_t *th, const trace_t *t,
 }
 
 void screen_plot_ex(fb_t *f, const theme_t *th, const trace_t *t,
-                    const char *title, const char *unit,
+                    const char *title, bool hold, const char *unit,
                     const softkey_t *keys, int nkeys, const float *fixed, int cursor)
 {
     const int w = SCR_W - RAIL_W;
     fb_clear(f, th->bg);
-    chrome(f, th, title);
+    chrome(f, th, title, hold);
     fb_text(f, bar_right() - fb_text_w(unit, 2), BAR_H / 2 - 6, unit, 2, th->accent);
 
     const int gx = 8, gy = BAR_H + 8, gw = w - 16, gh = SCR_H - BAR_H - 16;
@@ -820,7 +821,7 @@ void screen_menu_ex(fb_t *f, const theme_t *th, const char *title,
 {
     const int w = SCR_W - RAIL_W, rows = screen_menu_rows();
     fb_clear(f, th->bg);
-    chrome(f, th, 0);
+    chrome(f, th, 0, false);
     fb_text(f, 12, BAR_H / 2 - 6, title, 2, th->chrome_fg);
 
     /* Keep the selection on screen, centred where possible. */
@@ -870,7 +871,7 @@ void screen_qr_info(fb_t *f, const theme_t *th, const char *title,
 {
     const int w = SCR_W - RAIL_W;
     fb_clear(f, th->bg);
-    chrome(f, th, 0);
+    chrome(f, th, 0, false);
     fb_text(f, 12, BAR_H / 2 - 6, title, 2, th->chrome_fg);
     int y = BAR_H + 12;
     for (int i = 0; i < n; i++, y += 24)

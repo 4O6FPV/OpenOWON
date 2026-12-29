@@ -73,7 +73,7 @@ menu to silence it). The colour theme is in the Utility menu.
 
 | Key | Does |
 | --- | --- |
-| RUN/STOP | cycles **Run → Hold → Auto-hold → Run** (the top bar shows HOLD or A-HOLD). Under remote control: return to the front panel |
+| RUN/STOP | cycles **Run → Hold → Auto-hold → Run** (the top bar shows HOLD or A-HOLD, red while a value is held). Under remote control: return to the front panel |
 | MATH | off → min/max/average → dBm → dB → off (dBm and dB in DC and AC volts only; elsewhere min/max/average → off). See dBm and dB below |
 | UTILITY | the Utility menu |
 | RECORD | the record screen |
@@ -211,7 +211,14 @@ or ULO) and is a real
 measurement (not open leads, above 2% of the range), the display freezes
 on it and the meter beeps once. Take the probes away and the reading stays,
 so you can probe a point, look down and read it. Probe the next point and
-the display moves to the new reading with another beep.
+the display moves to the new reading with another beep, even if it is
+close to the last one, once the probes have been away in between. A held
+reading that only wavers and settles back is not a new one.
+
+The top bar's HOLD or A-HOLD is **red while the digits show a held
+value** and green while they are live: A-HOLD is green while it waits for
+a steady reading, turns red when it holds, and flashes green for one
+reading as it takes each new one.
 
 Only the display holds: the graph, statistics, recording and `MEAS?` over
 the serial port keep reading live. Continuity is never held. RUN/STOP is

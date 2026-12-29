@@ -226,7 +226,7 @@ static void test_screens_actually_paint(void)
     /* A screen that leaves the buffer uniform has drawn nothing. */
     trace_t t; trace_init(&t);
     for (int i = 0; i < 40; i++) trace_push(&t, (float)(i % 7));
-    screen_plot(&f, &theme_dark, &t, "PLOT", "VDC", NULL, 0, NULL);
+    screen_plot(&f, &theme_dark, &t, "PLOT", false, "VDC", NULL, 0, NULL);
     int distinct = 0;
     rgb565_t first = buf[0];
     for (int i = 0; i < SCR_W * SCR_H; i++) if (buf[i] != first) { distinct = 1; break; }
@@ -239,7 +239,7 @@ static void test_plot_fixed_scale_clips_to_the_box(void)
     trace_t t; trace_init(&t);
     for (int i = 0; i < 40; i++) trace_push(&t, i % 2 ? 100.0f : -100.0f);
     const float fixed[2] = { -1.0f, 1.0f };
-    screen_plot(&f, &theme_dark, &t, "PLOT", "VDC", NULL, 0, fixed);
+    screen_plot(&f, &theme_dark, &t, "PLOT", false, "VDC", NULL, 0, fixed);
     const int top = BAR_H + 8, bot = SCR_H - 8;      /* graph box, see screen_plot */
     for (int y = BAR_H; y < SCR_H; y++)
         for (int x = 0; x < SCR_W - RAIL_W; x++)
@@ -344,7 +344,7 @@ static void test_measure_point_does_not_move(void)
     TEST_ASSERT_TRUE(p1 != p8);                          /* STOCK: it moves, as before */
     const char *r[] = { "1.1111", "8.8888" };
     for (int i = 0; i < 2; i++) {
-        screen_measure(&f, &theme_dark, r[i], "V DC", "", NULL, 0, "AUTO 5 V", "DCV", true);
+        screen_measure(&f, &theme_dark, r[i], "V DC", "", false, NULL, 0, "AUTO 5 V", "DCV", true);
         int lit = 0;
         for (int y = BAR_H + 14; y < BAR_H + 14 + fb_stock_h(1); y++)
             for (int x = 0; x < SCR_W - RAIL_W; x++) lit += buf[y * SCR_W + x] == theme_dark.fg;
@@ -489,7 +489,7 @@ static void test_hist_mean_line_in_theme_mean(void)
 {
     trace_t t; trace_init(&t);
     for (int i = 0; i < 100; i++) trace_push(&t, (float)(i % 10));
-    screen_hist(&f, &theme_bench, &t, "HIST", "V", NULL, 0);
+    screen_hist(&f, &theme_bench, &t, "HIST", false, "V", NULL, 0);
     TEST_ASSERT_TRUE(count_px(theme_bench.mean) > 50);
     memset(buf, 0, sizeof buf);
     ui_mini_hist(&f, &theme_bench, &t, 0, 100, 200, 60);
