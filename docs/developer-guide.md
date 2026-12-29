@@ -241,6 +241,96 @@ A setting that belongs to one function only - a per-function threshold, say
 - goes in the settings record too (step 4 above) and in the function's own
 page rows (`lib/app/panel.c`).
 
+Putting it on the **menu** - the F5 **More** page, a row that is not a
+setting, a function's own page, and the keys the engine already owns - is
+step 5b just below.
+
+### 5b. Put it on the menu (the panel framework)
+
+F5 is **More** on every screen: it opens a *page* of rows drawn by one engine
+(`lib/app/panel.c`). A row on the common page names a *setting* from the
+settings table (`lib/app/uivalue.c`), so the usual feature needs no menu code
+at all: the table row from step 5 **is** its menu entry. The design is
+[ui-panel-framework.md](ui-panel-framework.md); the rules a row must keep are
+[decisions.md](decisions.md).
+
+**a. A setting on the common page.** Add a `panel_row_t` to `common_rows[]`
+in `lib/app/panel.c`:
+
+```c
+{ NULL, NULL, PANEL_SETTING, MI_DIODE_THRESHOLD, 0, 0, 0, 0, 0 },
+```
+
+- `label` NULL takes the Utility menu's label (`menu_labels[]`, `menu.c`);
+  a label of its own replaces it on the page.
+- `need` is what the row needs of the board to mean anything:
+  `PANEL_NEED_VOLTS` for the dBm reference (not drawn elsewhere, and the
+  cursor steps over it), `PANEL_NEED_NONE` otherwise. `PANEL_NEED_AJACK` is
+  the same idea at the page level (the current functions' own page).
+- The rail holds five keys and **BACK** takes the last, so there are four
+  rows and BACK. A long list of settings belongs on a full page
+  (`default_pages[]`, `PANEL_VIEW_FULL`, up to `PANEL_MAXROWS` = 12 rows).
+
+**b. A row that is not a setting.** `panel_row_t.kind`:
+
+| kind | what it is | what it needs |
+| --- | --- | --- |
+| `PANEL_SETTING` | a setting from `uivalue.c` (`slot` = the `MI_` item) | nothing beyond the table row |
+| `PANEL_CHOICE` | one of the row's `choices[]` (name + value) | the choice table |
+| `PANEL_NUM` | min..max, a step per press | the row's `pset[fn]` slot |
+| `PANEL_HOOK` | the meter's own state (the input jack) | three cases: `panel_hook_choices/value/set` |
+| `PANEL_PAGE`, `PANEL_BACK`, `PANEL_EXIT`, `PANEL_INFO` | navigation, read-only | nothing |
+
+`PANEL_CHOICE` and `PANEL_NUM` keep their value in the function's own slot
+(`app.pset[a->fn][slot]`, `PANEL_NSLOT` = 8), which the settings record
+carries; a `PANEL_HOOK` costs code, so prefer a setting.
+
+**c. A list of choices.** A setting that prints a list (`UVF_NAMES`,
+`UVF_THEME`, `UVF_OHM16`) gets its box from `uivalue_choices()`, which knows
+only those formats - a setting whose value is printed another way has no
+choices and no box until it is added there. The name of a choice is the
+text the row's own value would show (`uivalue_text_of`), so there is no
+second table of names. If the display order is not the value order (the
+speed is shown HIGH..ULO), the row supplies `uivalue_choice_value()` /
+`uivalue_choice_index()`; the stored value does not change.
+
+**d. The keys are the engine's** - do not add a key handler for a row:
+
+| Where | Key | Does |
+| --- | --- | --- |
+| Rail | F1..F5 | the row on that soft key, as its own key: a list opens its box, a row without one steps |
+| Rail | UP / DOWN | the cursor, along the soft keys (empty and non-applicable rows skipped) |
+| Rail | LEFT (Range) / RIGHT | the row under the cursor, as its own key |
+| Full page | UP / DOWN (or F1/F2) | the cursor |
+| Full page | RIGHT / F3 / LEFT (Range) | the row's own key; F4 steps down |
+| Any | F5 | back a level, out at the first |
+| Box | the key that opened it, UP / DOWN / RIGHT | cycle the choices |
+| Box | LEFT (Range), F5 | take the choice (it is already the value) and close |
+| Box | any other soft key | close it and do nothing else |
+
+The box draws six choices at a time and scrolls (`ui_modal_first()`); the
+engine hands it exactly that window, so never hand it a shortened list.
+
+**e. A function's own page.** Add its rows and a `panel_page_t` to
+`default_pages[]` with `owner` = the `MEAS_*` function and
+`view = PANEL_VIEW_RAIL`; `panel_page_for()` finds it before falling back to
+the common page. One row table can serve several functions - the current
+functions' `current_rows[]` is DC and AC current both.
+
+**f. Test it.**
+- `test/test_panel/test_panel.c`: the engine's own tests drive the real keys
+  (`app_key`); a test page goes in through the `panel_pages` pointer, so a
+  new row kind or key rule is tested without the meter shipping a page for
+  the test.
+- `test/test_app/test_app.c`: the pages that ship, end to end - F5 opens
+  the page, the key changes the setting, the value survives `reboot()`.
+- `scenarios/*.sim`: every `expect` is a check, so a scenario step
+  (`scenarios/panel-keys.sim`) is a test of the screen; `make sim` runs them.
+- `test/test_ui/test_ui.c` holds the themes to their rule: the accent - the
+  highlight - must stand clear of the theme's own text, so a new theme is
+  tested, not eyeballed.
+- `make size` and `make flash-budget` (`docs/flash-budget.md`).
+
 ### 6. Make it controllable remotely
 
 A setting in the table is already in the SCPI registry: give the row a

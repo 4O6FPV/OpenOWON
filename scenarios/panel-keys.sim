@@ -1,4 +1,4 @@
-# The panel's keys (docs/defects/): the Range key acts on the row under the
+# The panel's keys (docs/decisions.md): the Range key acts on the row under the
 # cursor, the modal belongs to the key that opened it, and the dBm
 # reference has a modal of its own. Each expect is a check.
 

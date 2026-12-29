@@ -45,6 +45,8 @@ simulator cover nearly everything, and bench time is scarce.
 | `docs/feasibility.md` | what is and is not achievable, honestly |
 | `docs/resources.md` | Project Phoenix, Digilent's HY3131 driver, other approaches |
 | `docs/ui-development.md` | the host UI harness and how to design screens offline |
+| `docs/ui-panel-framework.md` | **the menu system**: F5 is More; pages of rows, the settings table, the one box, the keys and their rules |
+| `docs/decisions.md` | **decision record**: why the menu works as it does (the box's key, the Range key, the picker's order, the accent) |
 | `docs/app.md` | **the application, the host simulator, scenarios, memory budget** |
 | `docs/scpi.md` | **remote control: commands, stock reply formats, the CONT/DIOD fix** |
 | `docs/boot.md` | **flash map, clock, VTOR, pin gating, the two target builds** |
@@ -142,6 +144,11 @@ symbols ported (`docs/firmware-versions.md`).
   10 is INTF (0x1E). Table in `docs/analog-frontend.md`.
 - **Ghidra output is a reading aid, not source.** Recompiling it is not a
   route to a replacement; see `docs/feasibility.md`.
+- **A menu feature is a table row, not a handler.** F5 opens a page of rows
+  (`lib/app/panel.c`), and a row on it names a setting in the settings table
+  (`lib/app/uivalue.c`): the box, the cursor and the keys are one engine. The
+  rules it must keep are in `docs/decisions.md`; the how-to is
+  `docs/developer-guide.md` "Adding to the menu".
 
 ---
 
@@ -218,7 +225,8 @@ make triage     # analyse the stock image
 ```
 lib/app/         the application: pipeline, ranging, keys,   [host-tested,
                  view, banded rendering; platform_t is the   end to end]
-                 only way out
+                 only way out; panel.c is the menu (F5 = More),
+                 uivalue.c the settings table
 lib/store/       power-safe settings records, two flash pages  [host-tested,
                  at 0x0803B800                               power-cut fuzzed]
 lib/console/     DIAG:BOOT? flash read-out format            [host-tested]
@@ -272,6 +280,15 @@ esp32/           OpenOWON Link (B42, docs/link.md): the ESP32-C3 inside the mete
 
 - **The app only reaches hardware through `platform_t`** (`lib/app/platform.h`).
   Anything new the app needs from the board is a new field there.
+- **The menu is data, not code.** F5 is **More**: a page of rows
+  (`lib/app/panel.c`) drawn by one engine; a row that names a setting is a
+  row in the settings table (`lib/app/uivalue.c`) and nothing else. To add
+  something to a menu, follow `docs/developer-guide.md` "Adding to the menu"
+  and keep the rules in `docs/decisions.md` - a box belongs to the key that
+  opened it, the Range key is the row's own key, a choice's number is not its
+  value, a row says what it needs of the board, the theme's accent is the
+  highlight, and the box is handed exactly the window it draws (six choices
+  at a time, scrolling).
 - **Never hold a full frame.** 480×320 is 300 KB; the chip has 48 KB. Draw
   through `fb_t` and let `app_render` band it.
 - **Six target builds.** `xdm1241-dumper` (`src/dumper/`) is a standalone
@@ -320,8 +337,10 @@ GitHub issues labelled `help wanted`):
    into current readings (B59; power mode corrects it).
 3. Every update erases 0x08002800-0x0803CFFF, so it wipes OpenOWON's log
    and settings (B8, documented in `features.md`).
-4. Image space: 18 packs, 184,320 bytes; check `pio run -e xdm1241-ui`'s
-   size before adding features (issue #6 measured ways to free more).
+4. Image space: 18 packs, 184,320 bytes - the cap in `scripts/flash-size.py`
+   is the region itself now, not the image's size; `make size` prints the
+   free bytes (about 60 KB at 0.2.6-rc1) and `make flash-budget` gates the
+   region (issue #6 measured ways to free more).
 
 Undocumented SCPI service commands exist: `DOWNLOAD`, `JPG`, `BMP`, `TXT`,
 `WTXT`, `HYREG`, `PROduce`, `KEYRANDOM`, `VERSION`, `MODEL`. **`DOWNLOAD` is
