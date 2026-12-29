@@ -379,7 +379,9 @@ void sim_hy3131_tick_ms(void)
     bool ct = ((cfg_fn == MEAS_CAP && !slope) || cfg_fn == MEAS_FREQ) && cfg_aux == AFE_AUX_NONE;
     if (slope) {
         cap_step_ms();
-        if (t_ms % AD1_PERIOD_MS == 0) produce_ad1();
+        /* R22 0x07, OSR 32768 unchopped: 30 x 32768 SYSCLK ticks, 246 ms at
+         * 4 MHz, 200 ms at 4.9152 MHz (both measured). */
+        if (t_ms % (uint32_t)lround(30.0 * 32768.0 * 1000.0 / sysclk_hz()) == 0) produce_ad1();
         return;
     }
     /* As the chip: AD2F at the AD2 rate (tens of kHz; every ms here), RMSF

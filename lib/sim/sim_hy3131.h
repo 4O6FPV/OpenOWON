@@ -36,7 +36,8 @@ typedef struct {
     double diode;           /* V forward drop */
     double cap;             /* F */
     double freq, duty;      /* Hz, % */
-    double sysclk_hz;       /* the chip's clock (SYSCLK, what the counter counts): 0 is 4 MHz. Meters differ:
+    double sysclk_hz;       /* the chip's clock (SYSCLK, what the counter counts and
+                             * the 5 / 50 mF charge converts on): 0 is 4 MHz. Meters differ:
                              * 4.0 MHz on one, the datasheet's 4.9152 MHz on another (docs/measurement.md) */
     double cap_cut;         /* capacitance: a count reads this share low if the chip is read all the time meanwhile (up to
                              * 0.024 on an XDM1241). For fewer than 100 transfers in proportion: a choice, to tell a few looks

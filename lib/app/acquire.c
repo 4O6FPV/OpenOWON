@@ -261,15 +261,22 @@ static void cap_start_charge(acq_t *a, const platform_t *p)
     a->cap_sk = a->cap_sv = a->cap_skk = a->cap_skv = 0.0;
 }
 
+/* ms from one conversion of the charge to the next, on this meter's clock. */
+static uint32_t cap_conv_ms(const platform_t *p)
+{
+    uint32_t clk = p->cal && p->cal->sysclk_hz ? p->cal->sysclk_hz : MEAS_SYSCLK_4M;
+    return (ACQ_CAP_CONV_TICKS * 1000u + clk / 2u) / clk;
+}
+
 /* The charge's rise per second by least squares over (conversion index,
  * volts). The index comes from the time since the first point, rounded to
  * whole conversions, so a late poll or a missed conversion doesn't bend it. */
-static double cap_fit(const acq_t *a)
+static double cap_fit(const acq_t *a, uint32_t conv_ms)
 {
     double n = a->cap_n, den = n * a->cap_skk - a->cap_sk * a->cap_sk;
     if (a->cap_n < 2 || den <= 0.0) return NAN;
     double per_conv = (n * a->cap_skv - a->cap_sk * a->cap_sv) / den;
-    return per_conv * 1000.0 / ACQ_CAP_CONV_MS;
+    return per_conv * 1000.0 / conv_ms;
 }
 
 /* Capacitance 5 / 50 mF: rest (phase A), charge (phase B), fit. */
@@ -309,7 +316,8 @@ static bool cap_slope_poll(acq_t *a, const platform_t *p, acq_sample_t *out, uin
         else if (v >= ACQ_CAP_FIT_MAX_V) a->cap_full = true;
         else if (!a->cap_full) {
             if (a->cap_n == 0) a->cap_t0 = now;
-            double k = (double)((now - a->cap_t0 + ACQ_CAP_CONV_MS / 2u) / ACQ_CAP_CONV_MS);
+            uint32_t conv = cap_conv_ms(p);
+            double k = (double)((now - a->cap_t0 + conv / 2u) / conv);
             a->cap_n++;
             a->cap_sk += k; a->cap_sv += v; a->cap_skk += k * k; a->cap_skv += k * v;
         }
@@ -325,7 +333,7 @@ static bool cap_slope_poll(acq_t *a, const platform_t *p, acq_sample_t *out, uin
     if (a->cap_full && a->cap_n == 0 && !(a->cap_rest_v < ACQ_CAP_START_V)) return false;
     out->aux = 0.0; out->emf_mv = NAN; out->rtd_ohm = NAN;
     out->overrange = false; out->secondary = false; out->settling = false;
-    double rate = cap_fit(a);
+    double rate = cap_fit(a, cap_conv_ms(p));
     if (a->cap_n < ACQ_CAP_MIN_PTS) out->value = a->cap_full ? 0.0 : NAN;
     else out->value = meas_cap_rate(p->cal, a->range, rate);
     user_cal(a, a->fn, a->range, out);
