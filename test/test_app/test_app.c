@@ -496,6 +496,286 @@ static void test_capacitance_charge_slope(void)
 
 static const char *ask(const char *cmd, uint32_t ms);
 
+/* A part connected while the 5 mF range charges what was there before, and
+ * one after a short: no value from a mixed charge, whenever
+ * the change comes. */
+static void test_capacitance_charge_with_a_change_in_it(void)
+{
+    static const double to[] = { 570e-6, 1000e-6, 1570e-6 };
+    for (size_t i = 0; i < 3; i++)
+        for (uint32_t shorted = 0; shorted < 4000; shorted += 1300)
+            for (uint32_t at = 0; at < 3200; at += 200) {
+                double was = shorted ? 800e-6 : 50e-3;                /* 50 mF: flat at this scale, as a short is */
+                setUp();
+                w->cap = was;
+                ask("CONF:CAP 5E-3", 50);
+                sim_board_run(&app, 4000 + at);
+                if (shorted) { w->cap_leak_ohm = 22.4; sim_board_run(&app, shorted); w->cap_leak_ohm = 0.0; }
+                w->cap = to[i];
+                app.have = false;
+                for (uint32_t t = 0; t < 12000; t += 50) {
+                    sim_board_run(&app, 50);
+                    double v;
+                    if (!app.have || app.overload || !app_measurement(&app, &v)) continue;
+                    if (t < 2500 && fabs(v / was - 1.0) < 0.2) { app.have = false; continue; }   /* the charge before, whole */
+                    if (v == 0.0) continue;             /* too few points: AUTO steps down */
+                    char m[60]; snprintf(m, sizeof m, "%g at %u, %u: %g", to[i], (unsigned)at, (unsigned)shorted, v);
+                    TEST_ASSERT_TRUE_MESSAGE(fabs(v / to[i] - 1.0) < 0.03, m);
+                }
+                TEST_ASSERT_TRUE(app.have);
+            }
+}
+
+/* 1000 uF on 5 mF by hand, another part put in its place at 24 moments 1/8 s
+ * apart, as on an XDM1241 (0.2.6-rc1: a value of neither part in 8 of 24 with
+ * 10 uF and 8 of 24 with 47 uF, 460 to 1246 uF). The new part comes with its
+ * own charge, and the conversion the exchange falls into is a mean of both. At
+ * the simulator's unity gain 1260 uF charges as the meter's 1000 uF does
+ * (0.079 a conversion), and 12.6 and 59 uF as its 10 and 47 uF. */
+static void test_capacitance_exchanged_while_5mf_charges(void)
+{
+    static const double to[] = { 12.6e-6, 59e-6 };
+    const double from = 1260e-6;
+    meas_cal_t cal;
+    meas_cal_defaults(&cal);
+    cal.sysclk_hz = MEAS_SYSCLK_4M9152;
+    char m[80], bad[80] = "";
+    unsigned n = 0;
+    for (size_t i = 0; i < 2; i++)
+        for (uint32_t at = 0; at < 3000; at += 125) {
+            sim_board_init(&cal);
+            w = sim_hy3131_world();
+            w->sysclk_hz = MEAS_SYSCLK_4M9152;
+            app_init(&app, sim_board_platform());
+            w->cap = from;
+            ask("CONF:CAP 5E-3", 50);
+            sim_board_run(&app, 9000 + at);
+            sim_hy3131_cap_part(to[i], MEAS_CAP_V_REST);
+            bool off = false;
+            for (uint32_t t = 0; t < 6000; t += 25) {
+                sim_board_run(&app, 25);
+                double v;
+                if (!app.have || app.overload || !app_measurement(&app, &v)) continue;
+                if (v == 0.0 || fabs(v / from - 1.0) < 0.025) continue;   /* too small for 5 mF, or the part before, whole */
+                if (!off) { n++; snprintf(bad, sizeof bad, "%u of 48, e.g. %g F for %g F at %u ms", n, v, to[i], (unsigned)at); }
+                off = true;
+            }
+        }
+    snprintf(m, sizeof m, "%s", bad);
+    TEST_ASSERT_TRUE_MESSAGE(!bad[0], m);
+}
+
+/* A leaky part bends every charge the same way: it still reads, from the second charge on each time. */
+static void test_capacitance_leaky_part_still_reads(void)
+{
+    ask("CONF:CAP 5E-3", 50);
+    w->cap = 1000e-6;
+    w->cap_leak_ohm = 1000.0;
+    sim_board_run(&app, 8000);
+    TEST_ASSERT_TRUE(app.have && !app.overload);
+    uint32_t n = app.samples;
+    sim_board_run(&app, 20000);
+    TEST_ASSERT_GREATER_OR_EQUAL_UINT32(5, app.samples - n);
+}
+
+/* 1 or 3 kohm across 1000 uF, connected at any moment of a charge, and every third
+ * charge without its first point, as on an XDM1241 now and then: that one bends
+ * less and reads higher. The first value comes with the third charge at the
+ * latest, the second for most, and then every charge gives one, but one now
+ * and then with 3 kohm at 4 MHz. (1260 uF: see above.) */
+static void test_capacitance_leaky_part_with_a_point_missing(void)
+{
+    char bad[90] = "";
+    for (int i = 0; i < 4; i++) {
+        double ohm = i & 1 ? 3000.0 : 1000.0;
+        meas_cal_t cal;
+        meas_cal_defaults(&cal);
+        cal.sysclk_hz = i & 2 ? 4000000.0 : MEAS_SYSCLK_4M9152;
+        uint32_t sum = 0, n = 0, longest = 0;
+        for (uint32_t at = 0; at < 3000; at += 250, n++) {
+            sim_board_init(&cal);
+            w = sim_hy3131_world();
+            w->sysclk_hz = cal.sysclk_hz;
+            app_init(&app, sim_board_platform());
+            w->cap = 1e-9;
+            ask("CONF:CAP 5E-3", 50);
+            sim_board_run(&app, 6000 + at);
+            w->cap_leak_ohm = ohm;
+            sim_hy3131_cap_part(1260e-6, 0.0);
+            app.have = false;
+            uint32_t first = 0, last = 0, had = app.samples;
+            bool was = false;
+            for (uint32_t t = 1, k = 0; t <= 45000; t++) {
+                sim_board_run(&app, 1);
+                if (app.acq.cap_charging && !was && ++k % 3 == 0) app.acq.discard++;
+                was = app.acq.cap_charging;
+                double v;
+                if (app.samples == had) continue;
+                had = app.samples;
+                if (!first && !(app.have && app_measurement(&app, &v) && v > 1e-3)) continue;   /* open leads until now */
+                if (!first) first = t;
+                else if (t - last > longest) longest = t - last;
+                last = t;
+            }
+            TEST_ASSERT_NOT_EQUAL_UINT32(0, first);
+            sum += first;
+        }
+        char m[90]; snprintf(m, sizeof m, "%g ohm, %g MHz: first value after %u ms on average, longest gap %u ms", ohm, cal.sysclk_hz / 1e6, (unsigned)(sum / n), (unsigned)longest);
+        TEST_MESSAGE(m);
+        if (sum / n > 7000 || longest > (i == 3 ? 6500u : 4000u)) strcpy(bad, m);
+    }
+    TEST_ASSERT_TRUE_MESSAGE(!bad[0], bad);
+}
+
+/* One charge of 1260 uF with these as its smallest and largest step, after one
+ * with this share and so many not shown: how many aren't shown now. */
+static int bends_after(float smin, float smax, float share, int bends)
+{
+    meas_cal_t cal;
+    meas_cal_defaults(&cal);
+    cal.sysclk_hz = MEAS_SYSCLK_4M9152;
+    sim_board_init(&cal);
+    w = sim_hy3131_world();
+    w->sysclk_hz = MEAS_SYSCLK_4M9152;
+    app_init(&app, sim_board_platform());
+    w->cap = 1260e-6;
+    ask("CONF:CAP 5E-3", 50);
+    for (int t = 0; t < 9000 && !(app.acq.cap_charging && app.acq.cap_n >= 3); t++) sim_board_run(&app, 1);
+    TEST_ASSERT_TRUE(app.acq.cap_charging);
+    app.acq.cap_shape = share;
+    app.acq.cap_bends = bends;
+    for (int t = 0; t < 3000 && app.acq.cap_charging; t++) {
+        app.acq.cap_smin = smin;
+        app.acq.cap_smax = smax;
+        sim_board_run(&app, 1);
+    }
+    TEST_ASSERT_FALSE(app.acq.cap_charging);
+    return app.acq.cap_bends;
+}
+
+/* Which charges count as bent alike (a step is 0.079 V). */
+static void test_capacitance_charges_that_bend_alike(void)
+{
+    TEST_ASSERT_EQUAL_INT(1, bends_after(0.040f, 0.118f, 0.0f, 0));        /* bent by 99%, the first */
+    TEST_ASSERT_EQUAL_INT(0, bends_after(0.040f, 0.118f, 1.15f, 1));       /* alike */
+    TEST_ASSERT_EQUAL_INT(2, bends_after(0.040f, 0.118f, 1.60f, 1));       /* not alike */
+    TEST_ASSERT_EQUAL_INT(0, bends_after(0.040f, 0.118f, 1.60f, 2));       /* ... but two weren't shown already */
+    TEST_ASSERT_EQUAL_INT(1, bends_after(-0.5f, 0.1f, -3.0f, 0));          /* on the whole falling: like no other */
+    TEST_ASSERT_EQUAL_INT(0, bends_after(0.0755f, 0.0825f, 0.0f, 0));      /* 9%: straight, ... */
+    TEST_ASSERT_FLOAT_WITHIN(0.002f, 0.0886f, app.acq.cap_shape);          /* ... and what the next is held against */
+    TEST_ASSERT_EQUAL_INT(0, bends_after(0.0747f, 0.0833f, 0.0886f, 0));   /* 11% */
+}
+
+/* One that is never the same twice can't be told from a part being changed:
+ * two charges aren't shown, the third is. */
+static void test_capacitance_unsteady_part_still_reads(void)
+{
+    ask("CONF:CAP 5E-3", 50);
+    w->cap = 1000e-6;
+    sim_board_run(&app, 8000);
+    uint32_t n = app.samples, rnd = 1;
+    for (uint32_t t = 0; t < 60000; t += 300) {
+        rnd = rnd * 1103515245u + 12345u;
+        w->cap = (400.0 + (rnd >> 16) % 3000u) * 1e-6;
+        sim_board_run(&app, 300);
+    }
+    TEST_ASSERT_GREATER_OR_EQUAL_UINT32(6, app.samples - n);
+    TEST_ASSERT_LESS_OR_EQUAL_UINT32(12, app.samples - n);
+}
+
+/* 22.4 ohm on 5 mF: flat but for noise. That is no part being changed: overload
+ * with the first charge. */
+static void test_capacitance_short_shows_at_once(void)
+{
+    ask("CONF:CAP 5E-3", 50);
+    w->cap = 200e-6;                      /* small enough to be flat at the first point */
+    w->cap_leak_ohm = 22.4;
+    w->noise_counts = 200.0;
+    app.have = false;
+    uint32_t n = app.samples;
+    sim_board_run(&app, 14000);
+    TEST_ASSERT_GREATER_OR_EQUAL_UINT32(4, app.samples - n);
+}
+
+/* A large part rises little from point to point: what is off by the same few mV
+ * in every charge is then a large share of a step, but no part being changed.
+ * As many values as without any noise. */
+static void test_capacitance_large_part_is_not_delayed(void)
+{
+    static const double c[] = { 10e-3, 47e-3 };
+    for (size_t i = 0; i < 2; i++) {
+        uint32_t n[2];
+        for (int noisy = 0; noisy < 2; noisy++) {
+            setUp();
+            ask("CONF:CAP 50E-3", 50);
+            w->cap = c[i];
+            w->noise_counts = noisy ? 8000.0 : 0.0;       /* steps up to 4 or 5 mV apart, 1.5 mV each at 47 mF */
+            sim_board_run(&app, 20000);
+            n[noisy] = app.samples;
+            sim_board_run(&app, 120000);
+            n[noisy] = app.samples - n[noisy];
+        }
+        TEST_ASSERT_GREATER_THAN_UINT32(5, n[0]);
+        TEST_ASSERT_EQUAL_UINT32(n[0], n[1]);
+    }
+}
+
+/* 6 kohm across 1000 uF: the steps get smaller by 9 mV within a charge, more
+ * than a large part's noise, but only 8% of a step of 105. That is no part
+ * being changed: every charge is shown. */
+static void test_capacitance_slightly_leaky_part_is_not_delayed(void)
+{
+    ask("CONF:CAP 5E-3", 50);
+    w->cap = 1000e-6;
+    w->cap_leak_ohm = 6000.0;
+    for (uint32_t t = 0; t < 30000; t += 10) {
+        sim_board_run(&app, 10);
+        TEST_ASSERT_EQUAL_INT(0, app.acq.cap_bends);
+    }
+    TEST_ASSERT_GREATER_THAN_UINT32(8, app.samples);
+}
+
+/* A small part put across a large one, 160 uF on 1260: the steps change by 9 mV
+ * of 79 only. Still no value from between the two, 3% off both or more. */
+static void test_capacitance_small_change_in_a_charge(void)
+{
+    const double from = 1260e-6, to = 1420e-6;
+    meas_cal_t cal;
+    meas_cal_defaults(&cal);
+    cal.sysclk_hz = MEAS_SYSCLK_4M9152;
+    for (uint32_t at = 0; at < 3000; at += 125) {
+        sim_board_init(&cal);
+        w = sim_hy3131_world();
+        w->sysclk_hz = MEAS_SYSCLK_4M9152;
+        app_init(&app, sim_board_platform());
+        w->cap = from;
+        ask("CONF:CAP 5E-3", 50);
+        sim_board_run(&app, 9000 + at);
+        w->cap = to;
+        for (uint32_t t = 0; t < 6000; t += 25) {
+            sim_board_run(&app, 25);
+            double v;
+            if (!app.have || app.overload || !app_measurement(&app, &v)) continue;
+            char m[60]; snprintf(m, sizeof m, "%g F at %u ms", v, (unsigned)at);
+            TEST_ASSERT_TRUE_MESSAGE(v < 1.03 * from || v > 0.97 * to, m);
+        }
+    }
+}
+
+/* The charges not shown belong to their range: after another function the count starts again. */
+static void test_capacitance_bent_charge_is_forgotten(void)
+{
+    ask("CONF:CAP 5E-3", 50);
+    w->cap = 1000e-6;
+    w->cap_leak_ohm = 1000.0;
+    for (uint32_t t = 0; t < 10000 && app.acq.cap_bends == 0; t++) sim_board_run(&app, 1);
+    TEST_ASSERT_EQUAL_INT(1, app.acq.cap_bends);
+    TEST_ASSERT_TRUE(app.acq.cap_shape > 0.0f);
+    app_key(&app, KEY_V);
+    TEST_ASSERT_EQUAL_INT(0, app.acq.cap_bends);
+    TEST_ASSERT_TRUE(app.acq.cap_shape == 0.0f);
+}
+
 /* 5 / 50 mF on both HY3131 clocks: AD1 converts every 246 ms at 4 MHz and
  * every 200 ms at 4.9152 MHz, and the fit takes the period from the clock
  * the factory record names. Timed as 246 ms, 200 ms points bend the fit by
@@ -6345,6 +6625,17 @@ int main(void)
     RUN_TEST(test_capacitance_with_a_stuck_interrupt_line);
     RUN_TEST(test_capacitance_with_a_lost_flag);
     RUN_TEST(test_capacitance_charge_slope);
+    RUN_TEST(test_capacitance_charge_with_a_change_in_it);
+    RUN_TEST(test_capacitance_exchanged_while_5mf_charges);
+    RUN_TEST(test_capacitance_leaky_part_still_reads);
+    RUN_TEST(test_capacitance_leaky_part_with_a_point_missing);
+    RUN_TEST(test_capacitance_charges_that_bend_alike);
+    RUN_TEST(test_capacitance_unsteady_part_still_reads);
+    RUN_TEST(test_capacitance_short_shows_at_once);
+    RUN_TEST(test_capacitance_large_part_is_not_delayed);
+    RUN_TEST(test_capacitance_slightly_leaky_part_is_not_delayed);
+    RUN_TEST(test_capacitance_small_change_in_a_charge);
+    RUN_TEST(test_capacitance_bent_charge_is_forgotten);
     RUN_TEST(test_capacitance_charge_slope_on_both_clocks);
     RUN_TEST(test_capacitance_autorange_fast);
     RUN_TEST(test_hold_freezes_ranging);

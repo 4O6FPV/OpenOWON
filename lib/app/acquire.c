@@ -36,6 +36,8 @@ void acq_select(acq_t *a, meas_fn_t fn, int range)
     a->since2 = 0;
     a->cj_period = ACQ_CJ_PERIOD_MS;     /* track closely again after a change */
     a->ct_short = false;                  /* the app sets it when ranging up (B60) */
+    a->cap_bends = 0;
+    a->cap_shape = 0.0f;
 }
 
 /* DC volts and current: their discards are the filter's, which scale with
@@ -255,6 +257,7 @@ static void cap_start_charge(acq_t *a, const platform_t *p)
 {
     configure(a, p, a->fn, a->range, AFE_AUX_CAP_CHARGE, ACQ_WAIT);
     a->discard = 1;                         /* the conversion straddling the switch */
+    a->cap_smin = INFINITY; a->cap_smax = -INFINITY;
     a->cap_charging = true;
     a->cap_full = false;
     a->cap_n = 0;
@@ -318,6 +321,12 @@ static bool cap_slope_poll(acq_t *a, const platform_t *p, acq_sample_t *out, uin
             if (a->cap_n == 0) a->cap_t0 = now;
             uint32_t conv = cap_conv_ms(p);
             double k = (double)((now - a->cap_t0 + conv / 2u) / conv);
+            if (a->cap_n && (float)k > a->cap_pk) {
+                float step = ((float)v - a->cap_pv) / ((float)k - a->cap_pk);
+                if (step < a->cap_smin) a->cap_smin = step;
+                if (step > a->cap_smax) a->cap_smax = step;
+            }
+            a->cap_pk = (float)k; a->cap_pv = (float)v;
             a->cap_n++;
             a->cap_sk += k; a->cap_sv += v; a->cap_skk += k * k; a->cap_skv += k * v;
         }
@@ -336,6 +345,15 @@ static bool cap_slope_poll(acq_t *a, const platform_t *p, acq_sample_t *out, uin
     double rate = cap_fit(a, cap_conv_ms(p));
     if (a->cap_n < ACQ_CAP_MIN_PTS) out->value = a->cap_full ? 0.0 : NAN;
     else out->value = meas_cap_rate(p->cal, a->range, rate);
+    /* A bent charge mixes two parts, or a part and open leads. Take another,
+     * until two in a row bend alike: a leaky part's all do. A share of 0 or
+     * less (steps that fall, or none) is like no other: no part gives it. */
+    float bend = a->cap_smax - a->cap_smin, mean = (a->cap_smax + a->cap_smin) / 2.0f, shape = bend / mean;
+    bool bent = a->cap_n >= ACQ_CAP_MIN_PTS && bend > (float)ACQ_CAP_BEND_V && bend > (float)ACQ_CAP_BEND * mean;
+    bool again = bent && !(fabsf(shape - a->cap_shape) < (float)ACQ_CAP_BEND_ALIKE * a->cap_shape) && a->cap_bends < ACQ_CAP_BENDS;
+    a->cap_shape = shape;
+    a->cap_bends = again ? a->cap_bends + 1 : 0;
+    if (again) return false;
     user_cal(a, a->fn, a->range, out);
     return true;
 }
