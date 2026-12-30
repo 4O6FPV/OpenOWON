@@ -1,4 +1,4 @@
-/* A smoke run of the page under JavaScriptCore with a stub DOM: startup in
+/* A smoke run of the page under JavaScriptCore or Node with a stub DOM: startup in
  * demo mode, then frames with every trace and mode on. Catches thrown
  * errors (undefined names, bad calls), not drawing mistakes. */
 var log = [];

@@ -1,8 +1,8 @@
 # Every pull request and every push to main: `make check`, everything that
 # runs without hardware (host tests, the simulator's scenarios, the six
 # target images, the script tests, the on-meter layers built for the
-# Cortex-M4 with -Werror). The page's JavaScript tests need macOS's
-# osascript and are skipped here.
+# Cortex-M4 with -Werror). The page's JavaScript tests run under Node here
+# (macOS's osascript on a Mac).
 name: check
 
 on:
@@ -21,6 +21,9 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: "3.12"
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
       - uses: actions/cache@v4
         with:
           path: ~/.platformio
@@ -30,4 +33,6 @@ jobs:
       - name: Setup (checks the stock image, generates the fonts)
         run: make setup
       - name: make check
+        env:                              # for the page's layout test: this image's
+          CHROME: /usr/bin/google-chrome  # chromium can't start its sandbox
         run: make check

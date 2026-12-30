@@ -1,16 +1,23 @@
 #!/bin/sh
-# The page under JavaScriptCore, via osascript: no Node needed.
+# The page under JavaScriptCore, via osascript (macOS: no Node needed), or under
+# Node where osascript doesn't exist.
 #  1. esp32/web/js/core.js (pure: stats, scales, frames, parsing) against test/run.js
 #  2. a smoke run of the whole page (app.js) on a stub DOM in demo mode
 #  then its protocol, clock, releases and layout; the layout also in headless
 #  Chrome when one is here (CHROME=, or Playwright's headless shell)
-# Skipped where osascript doesn't exist.
+# Skipped where neither is there.
 cd "$(dirname "$0")/.." || exit 1
-if ! command -v osascript >/dev/null 2>&1; then echo "test-web: no osascript here, skipped"; exit 0; fi
+if command -v osascript >/dev/null 2>&1; then js=osascript
+elif command -v node >/dev/null 2>&1; then js=node
+else echo "test-web: no osascript or node here, skipped"; exit 0; fi
 run() {   # files... -> the last expression's value, or FAIL ...
   src=$(mktemp)
   cat "$@" > "$src"
-  osascript -l JavaScript -e "ObjC.import('Foundation'); var s = \$.NSString.stringWithContentsOfFileEncodingError('$src', 4, null).js; try { eval(s) } catch (e) { 'FAIL ' + e.message + ' ' + (e.line || '') }" 2>&1
+  # Node: a new context has the language only, no Node globals, as under osascript
+  if [ $js = node ]; then
+    node -e "var s = require('fs').readFileSync(process.argv[1], 'utf8'), out; try { out = require('vm').runInNewContext(s) } catch (e) { out = 'FAIL ' + e.message } console.log(String(out))" "$src" 2>&1
+  else osascript -l JavaScript -e "ObjC.import('Foundation'); var s = \$.NSString.stringWithContentsOfFileEncodingError('$src', 4, null).js; try { eval(s) } catch (e) { 'FAIL ' + e.message + ' ' + (e.line || '') }" 2>&1
+  fi
   rm -f "$src"
 }
 out=$(run esp32/web/js/core.js esp32/web/test/run.js)
