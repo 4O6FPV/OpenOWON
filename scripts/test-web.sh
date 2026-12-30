@@ -671,7 +671,9 @@ probe() {   # the window size, the bars -> the page's answer
       --window-size="$1" --virtual-time-budget=2000 \
       --dump-dom "file://$page/index.html?bars=$2&theme=phosphor" > "$page/dom" 2>/dev/null ) &
   pid=$!
-  ( sleep 30; kill "$pid" 2>/dev/null ) & watchdog=$!
+  # Not on our stdout, which $(probe) reads until all have closed it. The trap ends the sleep too.
+  # -9: a Chrome that is stuck in its shutdown ignores a plain kill
+  ( trap 'kill $!; exit' TERM; sleep 30 & wait $!; kill -9 "$pid" ) >/dev/null 2>&1 & watchdog=$!
   wait "$pid" 2>/dev/null
   kill "$watchdog" 2>/dev/null
   sed -n 's/.*<pre id="probe">\([^<]*\).*/\1/p' "$page/dom"
