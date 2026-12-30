@@ -658,7 +658,12 @@ for c in "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome" "/Applic
   [ -z "$chrome" ] && [ -n "$c" ] && [ -x "$c" ] && chrome=$c
 done
 if [ -z "$chrome" ]; then echo "test-web layout in a browser: no headless Chrome here, skipped"; exit 0; fi
-page=$(mktemp -d)
+# Not in /tmp: Ubuntu's chromium is a snap, which has a /tmp of its own and
+# would find no page there. It can read a checkout in the home directory.
+mkdir -p build
+page=$(mktemp -d "$PWD/build/web-layout.XXXXXX") || exit 1
+trap 'rm -rf "$page"' EXIT; trap 'exit 1' HUP INT TERM
+url="file://$(printf %s "$page" | sed 's/%/%25/g; s/#/%23/g; s/?/%3F/g')"   # the checkout's path may hold these
 cp -R esp32/web/css esp32/web/js esp32/web/test "$page"/
 sed -e 's#"/css/#"css/#; s#"/js/#"js/#g; s#<script src="js/app.js"></script>#&<script src="test/layout.js"></script>#' esp32/web/index.html > "$page"/index.html
 bad=0; n=0
@@ -667,15 +672,16 @@ bad=0; n=0
 # for two hours on 2026-12-25). A watchdog, too, so a stuck Chrome cannot
 # hold the whole check up.
 probe() {   # the window size, the bars -> the page's answer
+  trap : HUP INT TERM   # interrupted: go on to the kill below, so that no Chrome runs on without us
   ( "$chrome" --headless --disable-gpu --hide-scrollbars --user-data-dir="$page/chrome" \
       --window-size="$1" --virtual-time-budget=2000 \
-      --dump-dom "file://$page/index.html?bars=$2&theme=phosphor" > "$page/dom" 2>/dev/null ) &
+      --dump-dom "$url/index.html?bars=$2&theme=phosphor" > "$page/dom" 2>/dev/null ) &
   pid=$!
   # Not on our stdout, which $(probe) reads until all have closed it. The trap ends the sleep too.
   # -9: a Chrome that is stuck in its shutdown ignores a plain kill
   ( trap 'kill $!; exit' TERM; sleep 30 & wait $!; kill -9 "$pid" ) >/dev/null 2>&1 & watchdog=$!
   wait "$pid" 2>/dev/null
-  kill "$watchdog" 2>/dev/null
+  kill "$watchdog" 2>/dev/null; kill -9 "$pid" 2>/dev/null; wait
   sed -n 's/.*<pre id="probe">\([^<]*\).*/\1/p' "$page/dom"
 }
 for size in 1440,900 1920,1080 1280,720 1000,640 820,900 1440,520 390,844; do
@@ -685,6 +691,5 @@ for size in 1440,900 1920,1080 1280,720 1000,640 820,900 1440,520 390,844; do
     case "$out" in ok*) ;; *) echo "test-web layout $size bars=$bars: ${out:-FAIL no answer}"; bad=1 ;; esac
   done
 done
-rm -rf "$page"
 echo "test-web layout in a browser: $([ $bad = 0 ] && echo "ok $n shapes" || echo FAIL)"
 exit $bad
