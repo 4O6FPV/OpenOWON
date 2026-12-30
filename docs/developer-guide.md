@@ -265,7 +265,7 @@ code at all: the table row from step 5 **is** its menu entry. The design is
 [decisions.md](decisions.md). In short: **Options** is the F5 page and
 **More** is only a row inside Options that opens another page; buttons show
 their value (REL's offset, ALARM's threshold), never a ">" arrow; a MORE row
-shows its place among the pages (`1/3`) and the last page has none; absent rows
+shows its place among the Options rails (`1/2`) and the last rail has none; absent rows
 compact to F1 and a MORE whose target has no content is hidden.
 
 **a. A setting on the common page.** Add a `panel_row_t` to `common_rows[]`
@@ -290,8 +290,10 @@ in `lib/app/panel.c`:
   level (up to four rows and BACK): `more_rows[]` and `current_more_rows[]`
   in `panel.c`, reached by `PANEL_PAGE` rows (`PAGE_MORE2`,
   `PAGE_CURRENT2`). Give an opening `PANEL_PAGE` row its text in `slot`
-  (`PANEL_PAGE_VALUE_MORE` for a count, `PANEL_PAGE_VALUE_ALARM` for the
-  alarm state, `NONE` for blank) - never a ">" glyph. Available rows compact
+  (`PANEL_PAGE_VALUE_MORE` for the rail count, `PANEL_PAGE_VALUE_ALARM` for the
+  alarm state, `NONE` for blank) - never a ">" glyph. The MORE count follows
+  only `PANEL_PAGE_VALUE_MORE` rows (`page_more_walk`, `page_more_text` in
+  `panel.c`), so a page reached by its own row (the alarm rail) is not counted. Available rows compact
   to F1 (`rail_row_index`), and a row whose target page has no content is
   hidden (`page_has_content`). A long list of settings belongs on a full page
   (`default_pages[]`, `PANEL_VIEW_FULL`, up to `PANEL_MAXROWS` = 12 rows).
@@ -304,7 +306,7 @@ in `lib/app/panel.c`:
 | `PANEL_CHOICE` | one of the row's `choices[]` (name + value) | the choice table |
 | `PANEL_NUM` | min..max, a step per press | the row's `pset[fn]` slot |
 | `PANEL_HOOK` | the meter's own state (the input jack) | three cases: `panel_hook_choices/value/set` |
-| `PANEL_PAGE` | opens another page; `slot` is a `panel_page_value_t` for its text (`NONE` blank, `MORE` the page count, `ALARM` OFF/threshold) | nothing |
+| `PANEL_PAGE` | opens another page; `slot` is a `panel_page_value_t` for its text (`NONE` blank, `MORE` the rail count, `ALARM` OFF/threshold with ± when both signs) | nothing |
 | `PANEL_BACK`, `PANEL_EXIT`, `PANEL_INFO` | navigation, read-only | nothing |
 
 `PANEL_CHOICE` and `PANEL_NUM` keep their value in the function's own slot

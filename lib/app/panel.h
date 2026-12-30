@@ -52,8 +52,8 @@ typedef enum {
  * itself, or a status of what is behind it. Never a ">" glyph. */
 typedef enum {
     PANEL_PAGE_VALUE_NONE = 0,  /* blank */
-    PANEL_PAGE_VALUE_MORE,      /* the page's place in the Options pages ("1/3") */
-    PANEL_PAGE_VALUE_ALARM      /* the screen's alarm: OFF or its threshold ("5.0V") */
+    PANEL_PAGE_VALUE_MORE,      /* the rail's place in the MORE chain ("1/2") */
+    PANEL_PAGE_VALUE_ALARM      /* the screen's alarm: OFF or its threshold ("±5.0V") */
 } panel_page_value_t;
 
 /* A row of a page. */

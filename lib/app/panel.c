@@ -320,11 +320,12 @@ static const char *choice_name(const panel_choice_t *c, int16_t v)
     return NULL;
 }
 
-/* The Options pages form a small tree (the first page, MORE's second
- * level, and the alarm's own rail). The MORE row says where its page sits
- * in that tree: "1/3" is one of three pages inside Options, and the last
- * page needs no MORE row. */
-static void page_tree_walk(const app_t *a, uint8_t id, uint8_t *path, int depth,
+/* The Options rails form a chain linked by MORE: the first level, its
+ * second level, and so on. A MORE row says where its rail sits in that
+ * chain: "1/2" is the first of two rails inside Options, and the last
+ * rail needs no MORE row. Pages opened from a rail by their own row
+ * (ALARM) are not MORE rails and are not counted. */
+static void page_more_walk(const app_t *a, uint8_t id, uint8_t *path, int depth,
                            uint8_t cur, uint8_t *total, uint8_t *cur_idx)
 {
     if (id == 0 || id >= panel_npages || depth >= 8) return;
@@ -336,8 +337,9 @@ static void page_tree_walk(const app_t *a, uint8_t id, uint8_t *path, int depth,
     if (id == cur) *cur_idx = *total;
     for (int i = 0; i < pg->nrows; i++) {
         const panel_row_t *row = &pg->rows[i];
-        if (row->kind != PANEL_PAGE || !row_available(a, row)) continue;
-        page_tree_walk(a, row->page, path, depth + 1, cur, total, cur_idx);
+        if (row->kind != PANEL_PAGE || row->slot != PANEL_PAGE_VALUE_MORE ||
+            !row_available(a, row)) continue;
+        page_more_walk(a, row->page, path, depth + 1, cur, total, cur_idx);
     }
 }
 
@@ -346,17 +348,22 @@ static void page_more_text(const app_t *a, char *out, size_t cap)
     uint8_t cur = a->panel_level ? a->panel_stack[a->panel_level - 1] : 0;
     uint8_t root = a->panel_level ? a->panel_stack[0] : cur;
     uint8_t path[8], total = 0, idx = 0;
-    page_tree_walk(a, root, path, 0, cur, &total, &idx);
+    page_more_walk(a, root, path, 0, cur, &total, &idx);
     if (!total) total = 1;
     if (!idx) idx = 1;
     snprintf(out, cap, "%u/%u", (unsigned)idx, (unsigned)total);
 }
 
-/* The alarm's button text: its threshold when armed, OFF when not. */
+/* The Options rail's ALARM button: its threshold when armed, prefixed
+ * with "±" when the alarm covers both signs, and OFF when not. The alarm
+ * rail's own ALARM row is the setting itself (ON/OFF). */
 static void alarm_state_text(const app_t *a, char *out, size_t cap)
 {
-    if (alarm_armed(a)) alarm_threshold_text(a, out, cap);
-    else snprintf(out, cap, "OFF");
+    if (alarm_armed(a)) {
+        char t[24];
+        alarm_threshold_text(a, t, sizeof t);
+        snprintf(out, cap, "%s%s", alarm_either_sign(a) ? "\xC2\xB1" : "", t);
+    } else snprintf(out, cap, "OFF");
 }
 
 /* A row's value, as it is shown. */
@@ -368,8 +375,7 @@ static void panel_value(const app_t *a, const panel_row_t *row, char *out, size_
     out[0] = 0;
     switch (row->kind) {
     case PANEL_SETTING:
-        if (row->slot == MI_ALARM_ARMED) alarm_state_text(a, out, cap);
-        else uivalue_text(a, row->slot, out, cap); /* the setting's own text */
+        uivalue_text(a, row->slot, out, cap);    /* the setting's own text */
         break;
     case PANEL_CHOICE:
     case PANEL_NUM:

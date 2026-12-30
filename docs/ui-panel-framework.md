@@ -58,7 +58,7 @@ A row is a label, a kind, and where its value lives.
 | `PANEL_NUM` | a number, `min`..`max`, `step` a press | steps, and stops at the ends |
 | `PANEL_HOOK` | the meter's own state (the input jack) | a case in `panel_hook_set` |
 | `PANEL_INFO` | the row's own text | read-only |
-| `PANEL_PAGE` | the page's place among the Options pages ("1/3"), or the alarm's state ("OFF" / "5.0V"), or blank - `slot` = a `panel_page_value_t` | opens another page: a second or third level |
+| `PANEL_PAGE` | the rail's place in the MORE chain ("1/2"), or the alarm's state ("OFF" / "4.5V" / "±4.5V"), or blank - `slot` = a `panel_page_value_t` | opens another page: a second or third level |
 | `PANEL_BACK` | - | back one level |
 | `PANEL_EXIT` | - | closes the panel |
 
@@ -84,15 +84,16 @@ frequency and ohms, where the dBm reference is absent, ALARM moves to F1.
 page is unavailable or has no content (only blank rows, BACK or EXIT) is
 unavailable itself (`page_has_content`), so continuity and diode show no
 MORE row at all. A page row's `slot` says what its value shows
-(`PANEL_PAGE_VALUE_NONE` blank, `PANEL_PAGE_VALUE_MORE` the page count,
-`PANEL_PAGE_VALUE_ALARM` the alarm's **OFF** or threshold); buttons never
-show a ">" arrow. The MORE count is the current page's index in a
-depth-first walk of the Options page tree (`page_tree_walk`,
-`page_more_text`): on an alarm screen the tree is the first level, the
-second level and the alarm rail, so the first level's MORE shows **1/3**;
-the second level opens the alarm rail from its ALARM row and has no MORE
-of its own (so **2/3** does not appear today), and the last page needs no
-MORE either, so **3/3** never appears.
+(`PANEL_PAGE_VALUE_NONE` blank, `PANEL_PAGE_VALUE_MORE` the rail count,
+`PANEL_PAGE_VALUE_ALARM` the alarm's **OFF** or threshold, prefixed with
+**±** when the alarm watches both signs); buttons never show a ">" arrow.
+The MORE count is the current rail's index in the chain of rails linked by
+MORE (`page_more_walk`, `page_more_text`): the walk follows only
+`PANEL_PAGE` rows whose slot is `PANEL_PAGE_VALUE_MORE`. On DC volts the
+chain is the first level and its second level, so the first level's MORE
+shows **1/2**; the alarm's own rail is opened by the ALARM row, not by
+MORE, and is not counted. The last rail has no MORE, so its number
+(**2/2**) never appears.
 
 ### The settings
 
@@ -222,18 +223,18 @@ F5 is always **Options**:
 
 - **The common page** (`OPTIONS`, F5 on every screen): **Speed**, **Beeper**,
   **Theme**, **MORE** and **Back**. **MORE** on the fourth key shows its
-  page count (**1/3**) and opens the second level: the **dBm reference**
+  rail count (**1/2**) and opens the second level: the **dBm reference**
   (volts screens only: the dBm maths is volts only), **ALARM** (screens with
-  a threshold alarm; its button shows **OFF** or the threshold), and
-  **Back**. Each row names a setting; the reading stays on screen and keeps
-  updating.
+  a threshold alarm; its button shows **OFF** or the threshold, with **±**
+  when the alarm watches both signs), and **Back**. Each row names a
+  setting; the reading stays on screen and keeps updating.
 - **The current functions' own rail** (DC and AC current, on a board with the
   A jack): **INPUT** (the mA/A jack), **Speed**, **Theme**, **MORE** and
-  **Back**. Its **MORE** (**1/3**) opens **Beeper**, **ALARM** and **Back**.
+  **Back**. Its **MORE** (**1/2**) opens **Beeper**, **ALARM** and **Back**.
   A board with no A jack gets the common page instead.
-- **The alarm's own rail** (`ALARM` on the second level): **ALARM** (armed;
-  shows **OFF** or the threshold), **THRES**, **STEP**, **SIGN** (screens
-  that read negative) and **Back**.
+- **The alarm's own rail** (`ALARM` on the second level): **ALARM** (the
+  switch; shows **OFF**/**ON**), **THRES**, **STEP**, **SIGN** (screens that
+  read negative) and **Back**.
 - **F5 is always "Options"**: every screen opens a page, and the reading
   stays on screen behind it. The Utility menu's **F5 key** setting is gone,
   and **SAVE KEY** with it: a reading is saved from the saved-readings
@@ -323,10 +324,11 @@ rate and period), so the alarm's table carries its own screen list.
 
 Every function gets a page of its own or the **common page**: **Speed**,
 **Beeper** and **Theme** on the first three keys, **MORE** on the fourth
-and **Back** on the last. **MORE** (showing **1/3**) opens the second
+and **Back** on the last. **MORE** (showing **1/2**) opens the second
 level: the **dBm reference** (volts screens only: the dBm maths is volts
-only), **ALARM** (screens with a threshold alarm; **OFF** or the
-threshold), and **Back**. The reading stays on screen and keeps updating.
+only), **ALARM** (screens with a threshold alarm; **OFF**, or the
+threshold with **±** when both signs are watched), and **Back**. The
+reading stays on screen and keeps updating.
 
 A row can need something of the board to mean anything (`PANEL_NEED_VOLTS`
 for the dBm reference, `PANEL_NEED_ALARM` for the alarm rows,

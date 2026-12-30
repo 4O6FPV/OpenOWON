@@ -291,7 +291,7 @@ static void test_the_rail_puts_the_rows_in_the_softkeys(void)
     TEST_ASSERT_EQUAL_STRING("mA", app.view.key_value[0]);
     TEST_ASSERT_EQUAL_STRING("LOW", app.view.key_value[1]);
     TEST_ASSERT_EQUAL_STRING("stock", app.view.key_value[2]);
-    TEST_ASSERT_EQUAL_STRING("1/3", app.view.key_value[3]);   /* Options, More, Alarm */
+    TEST_ASSERT_EQUAL_STRING("1/2", app.view.key_value[3]);   /* the two Options rails */
     TEST_ASSERT_TRUE(app.view.key_sel & 1u);              /* the cursor is on it */
 }
 
@@ -571,7 +571,7 @@ static void test_the_more_rail_overflows_to_a_second_level(void)
     TEST_ASSERT_EQUAL_STRING("BEEPER", app.view.key_label[1]);
     TEST_ASSERT_EQUAL_STRING("THEME", app.view.key_label[2]);
     TEST_ASSERT_EQUAL_STRING("MORE", app.view.key_label[3]);
-    TEST_ASSERT_EQUAL_STRING("1/3", app.view.key_value[3]);
+    TEST_ASSERT_EQUAL_STRING("1/2", app.view.key_value[3]);
     TEST_ASSERT_EQUAL_STRING("BACK", app.view.key_label[4]);
     app_key(&app, KEY_F4);                         /* More: the second level */
     TEST_ASSERT_TRUE(panel_rail_row(&app, 0, &label, value, sizeof value));
@@ -601,7 +601,7 @@ static void test_the_current_rail_overflows_to_its_second_level(void)
     TEST_ASSERT_EQUAL_STRING("INPUT", label);
     TEST_ASSERT_TRUE(panel_rail_row(&app, 3, &label, value, sizeof value));
     TEST_ASSERT_EQUAL_STRING("MORE", label);
-    TEST_ASSERT_EQUAL_STRING("1/3", value);
+    TEST_ASSERT_EQUAL_STRING("1/2", value);
     app_key(&app, KEY_F4);
     TEST_ASSERT_TRUE(panel_rail_row(&app, 0, &label, value, sizeof value));
     TEST_ASSERT_EQUAL_STRING("BEEPER", label);
@@ -641,9 +641,10 @@ static void test_the_alarm_row_is_only_on_screens_with_an_alarm(void)
     TEST_ASSERT_FALSE(panel_rail_row(&app, 2, &label, value, sizeof value)); /* AT PWR is in Utility */
 }
 
-/* A rail never shows a ">" arrow or the last page's number: the Options page
- * counts the pages inside it (1/3 for Options, its second level and the
- * alarm's rail). Only the first level carries MORE. */
+/* A rail never shows a ">" arrow or the last rail's number: the MORE row
+ * counts the rails in its chain (1/2 for Options and its second level).
+ * The alarm's rail is opened by the ALARM row and is not counted; only
+ * the first level carries MORE. */
 static void test_the_more_row_counts_the_options_pages(void)
 {
     const char *label = NULL;
@@ -652,7 +653,7 @@ static void test_the_more_row_counts_the_options_pages(void)
     app_key(&app, KEY_F5);
     TEST_ASSERT_TRUE(panel_rail_row(&app, 3, &label, value, sizeof value));
     TEST_ASSERT_EQUAL_STRING("MORE", label);
-    TEST_ASSERT_EQUAL_STRING("1/3", value);
+    TEST_ASSERT_EQUAL_STRING("1/2", value);
     app_key(&app, KEY_F4);                         /* MORE: the second level */
     TEST_ASSERT_TRUE(panel_rail_row(&app, 0, &label, value, sizeof value));
     TEST_ASSERT_EQUAL_STRING("dBm REF", label);
@@ -671,9 +672,39 @@ static void test_the_more_row_counts_the_options_pages(void)
         if (panel_rail_row(&app, i, &label, value, sizeof value)) {
             TEST_ASSERT_TRUE(strcmp("MORE", label) != 0);
             TEST_ASSERT_TRUE(strcmp(">", value) != 0);
+            TEST_ASSERT_TRUE(strcmp("2/2", value) != 0);
             TEST_ASSERT_TRUE(strcmp("3/3", value) != 0);
         }
     }
+}
+
+/* The Options rail's ALARM button says OFF when disarmed and its threshold
+ * when armed; "±" in front when the alarm watches both signs. The alarm
+ * rail's own ALARM row is the setting itself and says ON/OFF. */
+static void test_the_options_alarm_button_shows_its_threshold_and_sign(void)
+{
+    const char *label = NULL;
+    char value[24];
+    app_select(&app, MEAS_DCV);
+    alarm_set_threshold(&app, 4500);              /* 4.5 V */
+    alarm_set_either_sign(&app, false);
+    app_key(&app, KEY_F5);
+    app_key(&app, KEY_F4);                        /* MORE: the second level */
+    TEST_ASSERT_TRUE(panel_rail_row(&app, 1, &label, value, sizeof value));
+    TEST_ASSERT_EQUAL_STRING("ALARM", label);
+    TEST_ASSERT_EQUAL_STRING("OFF", value);
+    alarm_set_armed(&app, true);
+    app_build_view(&app);
+    TEST_ASSERT_TRUE(panel_rail_row(&app, 1, &label, value, sizeof value));
+    TEST_ASSERT_EQUAL_STRING("4.5V", value);     /* positive only: no sign */
+    alarm_set_either_sign(&app, true);
+    app_build_view(&app);
+    TEST_ASSERT_TRUE(panel_rail_row(&app, 1, &label, value, sizeof value));
+    TEST_ASSERT_EQUAL_STRING("\xC2\xB1" "4.5V", value);
+    app_key(&app, KEY_F2);                        /* ALARM: its own rail */
+    app_build_view(&app);
+    TEST_ASSERT_EQUAL_STRING("ON", app.view.key_value[0]);
+    TEST_ASSERT_EQUAL_STRING("\xC2\xB1", app.view.key_value[3]);
 }
 
 /* The alarm's own rail: ALARM (armed), THRES (threshold), STEP, SIGN and
@@ -707,7 +738,7 @@ static void test_the_alarm_page_arms_and_sets_the_threshold(void)
     app_key(&app, KEY_LEFT);                       /* take it and close */
     TEST_ASSERT_EQUAL_UINT8(0, app.panel_pick);
     app_build_view(&app);
-    TEST_ASSERT_EQUAL_STRING("5.0V", app.view.key_value[0]);   /* the threshold, not ON */
+    TEST_ASSERT_EQUAL_STRING("ON", app.view.key_value[0]);     /* the rail's row is the switch */
 
     /* The threshold's modal: 0 to 1000 V in 1.0 V steps (1001 choices),
      * 5.0 V highlighted at index 5. */
@@ -720,8 +751,8 @@ static void test_the_alarm_page_arms_and_sets_the_threshold(void)
     app_key(&app, KEY_F2);                         /* the owner cycles: 5.0V -> 6.0V */
     TEST_ASSERT_EQUAL_INT32(6000, alarm_threshold(&app));
     app_build_view(&app);
-    TEST_ASSERT_EQUAL_STRING("6.0V", app.view.key_value[0]);   /* the ALARM row follows */
-    TEST_ASSERT_EQUAL_STRING("6.0V", app.view.key_value[1]);
+    TEST_ASSERT_EQUAL_STRING("ON", app.view.key_value[0]);     /* still ON */
+    TEST_ASSERT_EQUAL_STRING("6.0V", app.view.key_value[1]);   /* the THRES row follows */
     app_key(&app, KEY_F5);                         /* close the modal */
     TEST_ASSERT_EQUAL_UINT8(0, app.panel_pick);
 
@@ -848,6 +879,7 @@ int main(void)
     RUN_TEST(test_the_alarm_row_is_only_on_screens_with_an_alarm);
     RUN_TEST(test_the_cursor_starts_on_the_first_available_row);
     RUN_TEST(test_the_more_row_counts_the_options_pages);
+    RUN_TEST(test_the_options_alarm_button_shows_its_threshold_and_sign);
     RUN_TEST(test_the_alarm_page_arms_and_sets_the_threshold);
     RUN_TEST(test_the_alarm_sign_row);
     RUN_TEST(test_the_dbm_ref_row_opens_a_modal);

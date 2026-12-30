@@ -3,6 +3,34 @@
 Decisions worth keeping, with the reason. One entry each: what was decided,
 why, and what it costs. The code is the truth; this is the why.
 
+## 2026-12-30: Options rail count, and the ALARM button inside and outside the alarm rail
+
+**Decision.** Follow-up after the owner saw the feedback pass on the meter:
+
+- **MORE counts Options rails linked by MORE, not every page behind them.**
+  DC volts has two Options rails (Speed, Beeper, Theme, then dBm REF and
+  ALARM), so MORE reads **1/2**, not 1/3. `page_more_walk` follows only
+  `PANEL_PAGE` rows whose slot is `PANEL_PAGE_VALUE_MORE`; the alarm's rail
+  is opened by the ALARM row and is not part of the count. The last rail has
+  no MORE, so **2/2** never appears.
+- **The alarm rail's ALARM row is the switch.** It shows **OFF**/**ON**
+  (the setting's own text, `uivalue_text`); only the Options rail's ALARM
+  link shows the threshold when armed (**OFF** when not).
+- **The Options ALARM link shows the sign.** With SIGN set to **±**, the
+  threshold carries a **±** prefix ("±4.5V"); with **+** it is the bare value
+  ("4.5V"). `alarm_state_text` builds it; the THRES row inside the alarm rail
+  stays the bare threshold.
+
+**Why.** The owner read 1/3 against the two rails they could see in DC volts,
+and inside the alarm rail the switch should say whether it is ON, not repeat
+the threshold; the sign belongs where the alarm is summarized.
+
+**Cost.** No record-format change. `page_more_walk` is the same walk with the
+MORE-slot filter; `alarm_state_text` adds the sign prefix. Tests:
+`test_panel` (1/2 counts and no second MORE, the alarm rail's ON/OFF row,
+the Options ALARM button's OFF/threshold/±) and `scenarios/alarm.sim`,
+`panel-keys.sim`, `features.sim`; flash numbers in `docs/flash-budget.md`.
+
 ## 2026-12-29: Options, button values, page counts, the top-bar alarm and Utility's power-up row
 
 **Decision.** After the first hands-on run of the threshold alarm, the owner
@@ -14,18 +42,17 @@ set the conventions the panel framework follows from here on:
 - **Buttons show their value, never a ">" arrow.** **REL** reads **OFF** or
   the offset itself in its unit ("50uV", "1.5kV", "1.23kOhm", "25°C"; four
   significant digits, trailing zeros dropped, prefix bumped when rounding
-  would print "1000mV": `fmt_si_prec` in `app.c`). **ALARM** reads **OFF**
-  or the threshold ("5.0V"). A **MORE** row reads its place among the
-  Options pages; the last page has no MORE row, so **3/3** is never shown.
-  The count is a depth-first walk of the available Options page tree from
-  the first-level page (`page_tree_walk`, `page_more_text` in `panel.c`):
-  on an alarm screen that is the first level, the second level and the
-  alarm's rail, so the first level's MORE shows **1/3**. The second level's
-  ALARM row opens the alarm's rail directly, so only the first level has a
-  MORE row today and **2/3** does not appear; the count would show it on a
-  page that did have a second MORE. The row's
+  would print "1000mV": `fmt_si_prec` in `app.c`). The Options rail's
+  **ALARM** reads **OFF** or the threshold ("5.0V"); the alarm rail's own
+  **ALARM** row is the switch and reads **OFF**/**ON** (2026-12-30 above).
+  A **MORE** row reads its place among the Options rails; the last rail has
+  no MORE row, so **2/2** is never shown. The count walks the available
+  MORE-linked rails from the first-level page (`page_more_walk`,
+  `page_more_text` in `panel.c`): the first level and its second level, so
+  the first level's MORE shows **1/2**. The alarm's own rail is opened by
+  the ALARM row, not by MORE, and is not counted. The row's
   `slot` chooses what a `PANEL_PAGE` row shows (`PANEL_PAGE_VALUE_NONE`
-  blank, `PANEL_PAGE_VALUE_MORE` the page count, `PANEL_PAGE_VALUE_ALARM`
+  blank, `PANEL_PAGE_VALUE_MORE` the rail count, `PANEL_PAGE_VALUE_ALARM`
   the alarm's state); it does not hard-code a page id.
 - **AT PWR leaves the Options rail.** The power-up preference is an overall
   setting, so `MI_ALARM_PWR` is visible in Utility as **ALARM ARMED AT POWER
@@ -67,10 +94,10 @@ instead of leaving holes, and hiding a MORE that leads to nothing is the
 honest choice.
 
 **Cost.** No record-format change. The top-bar **A** is temporary until
-issue #91 settles the glyph/font. Code grows by the page-tree walk, the rail
+issue #91 settles the glyph/font. Code grows by the MORE-chain walk, the rail
 compaction and REL's compact formatting; flash numbers are in
-`docs/flash-budget.md`. Tests: `test_panel` (page counts, compaction, no
-">", no "3/3", AT PWR gone), `test_app` (Options label, REL offset text,
+`docs/flash-budget.md`. Tests: `test_panel` (rail counts, compaction, no
+">", no last-rail number, AT PWR gone), `test_app` (Options label, REL offset text,
 alarm independent of Beeper, alarm in graph/histogram, Utility's power-up
 row), `test_ui` (the **A**'s position with and without the battery gauge)
 and updated scenarios.

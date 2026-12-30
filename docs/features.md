@@ -66,7 +66,7 @@ Key names are the front-panel labels from OWON's manual.
 | F2 | auto ↔ manual range |
 | F3 | **VIEW**: number → number + mini trend → number + mini histogram → graph → histogram → number |
 | F4 | clear statistics and the graph |
-| F5 | **Options**: a menu of the softkeys, with **the reading still on screen and still updating**. First level: **Speed**, **Beeper**, **Theme**, **MORE** and **Back**. **MORE** counts the pages inside Options (**1/3**) and opens the second level: **dBm REF** on the volts screens and **ALARM** on screens with a threshold alarm (its key shows **OFF** or the threshold). Rows that do not apply are left out and the rest close up, so **ALARM** sits on F1 where **dBm REF** is absent; when the second level would be empty (continuity, diode) **MORE** is not shown. On DC and AC current the first level is the function's own page: **Input**, **Speed**, **Theme**, **MORE** (**Beeper**, **ALARM**) and **Back**. In dual display: **EXIT**. On the graph screen: pause |
+| F5 | **Options**: a menu of the softkeys, with **the reading still on screen and still updating**. First level: **Speed**, **Beeper**, **Theme**, **MORE** and **Back**. **MORE** counts the Options rails (**1/2**) and opens the second level: **dBm REF** on the volts screens and **ALARM** on screens with a threshold alarm (its key shows **OFF** or the threshold, with **±** when the alarm watches both signs). Rows that do not apply are left out and the rest close up, so **ALARM** sits on F1 where **dBm REF** is absent; when the second level would be empty (continuity, diode) **MORE** is not shown. On DC and AC current the first level is the function's own page: **Input**, **Speed**, **Theme**, **MORE** (**Beeper**, **ALARM**) and **Back**. In dual display: **EXIT**. On the graph screen: pause |
 
 Every key press clicks, as on stock (turn the beeper off in the Utility
 menu to silence it; the alarm keeps its own tone). The colour theme is in
@@ -77,29 +77,29 @@ the Utility menu.
 Press **F5** (**Options**) and the softkeys become the menu while **the
 reading stays on screen and keeps updating**. Every screen gets a page; DC
 and AC current have one of their own. **MORE** inside Options is only for
-the pages after the first.
+the rails after the first.
 
 **The common first level** (volts, ohms, capacitance, frequency,
 temperature): **Speed**, **Beeper**, **Theme**, **MORE** and **Back**. Each
 of the first three is a setting of the meter itself, so the page shows its
-value. **MORE** on the fourth key shows its place in the Options pages
-(**1/3** when there are three pages inside Options: the first level, the
-second level and the alarm's rail) and opens the second level: **dBm REF**
-on the volts screens (the dBm maths is volts only, so that row is absent
-elsewhere) and **ALARM** on the screens that have a threshold alarm, and
-**Back**.
+value. **MORE** on the fourth key shows its place among the Options rails
+(**1/2**: the first rail and the second level) and opens the second level:
+**dBm REF** on the volts screens (the dBm maths is volts only, so that row
+is absent elsewhere) and **ALARM** on the screens that have a threshold
+alarm, and **Back**.
 
 **DC and AC current** get the **Input** row first: **Input**, **Speed**,
 **Theme**, **MORE** and **Back**. Their second level is **Beeper**,
 **ALARM** and **Back**.
 
 **Buttons show their setting, not an arrow.** REL reads **OFF** or the
-offset (**50uV**), ALARM reads **OFF** or the threshold (**5.0V**), and a
-**MORE** button reads its place among the Options pages (**1/3** where
-Options has three pages: the first level, its second level and the
-alarm's rail). The second level opens the alarm's rail from its **ALARM**
-row and has no **MORE** of its own, and the last page needs none, so
-**2/3** and **3/3** are not shown.
+offset (**50uV**), and the Options rail's ALARM reads **OFF** or the
+threshold (**5.0V**; **±5.0V** when the alarm watches both signs). Inside
+the alarm's own rail, **ALARM** is the switch itself and reads **OFF** or
+**ON**. A **MORE** button reads its place among the Options rails
+(**1/2**); the last rail needs no **MORE**, so its number (**2/2**) is
+never shown. The alarm's own rail is opened by the **ALARM** row, not by
+**MORE**, and is not counted.
 
 **The overflow rule.** A rail holds five keys and **Back** takes the last,
 so four rows fit beside it. When a rail has more than four shared items,
@@ -146,11 +146,12 @@ reading is shown in °F or K). Dual display and power have no alarm;
 continuity and diode keep their own beeper (see below).
 
 Press **F5** (**Options**), then **MORE**, then **ALARM** to open the
-alarm's own rail: **ALARM** (armed; its button reads **OFF** or the
-threshold), **THRES** (the threshold), **STEP** (the increment the
-threshold moves by), **SIGN** (the positive side only, or either side -
-only where the reading can go negative), and **Back**. The box that opens
-from **ALARM** lists **OFF** and **ON**.
+alarm's own rail: **ALARM** (the switch; **OFF** or **ON**), **THRES**
+(the threshold), **STEP** (the increment the threshold moves by), **SIGN**
+(the positive side only, or either side - only where the reading can go
+negative), and **Back**. The box that opens from **ALARM** lists **OFF**
+and **ON**. Back on the Options rail, the **ALARM** row shows **OFF** or
+the threshold once armed, prefixed with **±** when **SIGN** is either side.
 
 While the screen's alarm is armed, a green **A** shows in the top bar,
 just left of the battery gauge (or at the right edge when the battery gauge

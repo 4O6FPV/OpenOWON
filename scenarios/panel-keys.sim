@@ -1,7 +1,7 @@
 # The panel's keys (docs/decisions.md): the Range key acts on the row under the
 # cursor, the modal belongs to the key that opened it, and the dBm
 # reference has a modal of its own. Options (F5) overflows to a second level
-# on MORE (fourth key), which counts the pages inside Options. Each expect is
+# on MORE (fourth key), which counts the Options rails. Each expect is
 # a check.
 
 set dcv 1.5
@@ -10,15 +10,15 @@ expect reading 1.5000
 expect func DCV
 
 # F5 is "Options": the common page, with the reading still on screen. Three
-# shared rows, MORE on the fourth key (1/3: Options, its second level, the
-# alarm) and BACK on the fifth.
+# shared rows, MORE on the fourth key (1/2: Options and its second level)
+# and BACK on the fifth.
 key F5
 run 500
 expect key1 LOW            # the speed
 expect key2 ON             # the beeper
 expect key3 stock          # the theme
 expect label4 MORE           # the rest is on the second level
-expect key4 1/3
+expect key4 1/2
 expect key5                # Back has no value
 
 # The modal belongs to the key that opened it: another soft key closes it,
@@ -80,7 +80,7 @@ run 300
 key LEFT            # the Range key: back to the first level
 run 500
 expect label4 MORE
-expect key4 1/3
+expect key4 1/2
 
 # The dBm reference is the volts' business: on another screen it is absent
 # and the rows after it close up, so the alarm is on F1. Back keeps its own.
@@ -90,7 +90,7 @@ key F5
 run 500
 expect key1 HIGH    # the speed, where the scenario left it
 expect label4 MORE
-expect key4 1/3
+expect key4 1/2
 key F4              # the second level
 run 300
 expect label1 ALARM # no dBm reference here: ALARM compacts to F1
