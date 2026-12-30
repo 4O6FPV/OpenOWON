@@ -31,6 +31,8 @@
 
 #define APP_DISPLAY_MS   200u    /* display update period */
 #define APP_NPEND          4u    /* samples read during one frame (~150 ms; 16/s at SPEED F) */
+#define APP_NPEND_REC      24u   /* the same at 15 ms recording: one comes every 13.3 ms on a
+                                    4.9152 MHz front end, and the record screen takes up to 265 ms to draw */
 #define APP_CLICK_MS      30u    /* key click (sound.c): stock beeps on every key press */
 #define APP_DIODE_TH_MIN    1     /* diode threshold, 0.1 V steps: 0.1 .. 3.0 V */
 #define APP_DIODE_TH_MAX   30
@@ -137,8 +139,7 @@ typedef struct app {
     acq_t          acq;
     /* A sample completed while a frame was drawing (acquisition keeps
      * running between bands); handled at the start of the next step. */
-    acq_sample_t   pend[APP_NPEND];   /* read between bands of a frame */
-    uint8_t        npend;
+    uint8_t        npend;             /* how many, in pend[] below */
     meas_filter_t  filt;
 
     meas_fn_t fn;
@@ -370,6 +371,7 @@ typedef struct app {
     uint32_t  samples;                /* statistics: samples taken (B11: SPEED on the meter) */
 
     app_view_t view;
+    acq_sample_t   pend[APP_NPEND_REC];   /* read between bands of a frame; last, as it is long: the code to reach what follows would grow */
 } app_t;
 
 extern const theme_t *const app_themes[APP_NTHEMES];

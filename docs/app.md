@@ -142,6 +142,12 @@ Rendering only happens when something changed, at three levels:
   without the strips) with DIGITS FIXED: filmed in slow motion, the digits change whole;
   with the reading changing the heartbeat shows about 10 `cells=` a second
   and `bands=` near 0.
+- **Readings taken during a frame** wait in a queue until it is drawn: up
+  to 4 (`APP_NPEND`), or 24 while recording at 15 ms (`APP_NPEND_REC`),
+  because the record screen takes up to 265 ms on an XDM1241, 20
+  conversions. Composing and sending one band can take longer than a
+  conversion, and so can reading the plot back from flash, so the front end
+  is polled in the middle of both.
 
 - **Bar (issue #38):** the bar graph follows every conversion (the last
   sample on the range shown, REL applied), while the digits keep SPEED's
