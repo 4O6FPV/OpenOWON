@@ -404,6 +404,13 @@ void sim_hy3131_tick_ms(void)
     else {
         bool fast = cfg_aux == AFE_AUX_FAST || cfg_fn == MEAS_CONT || cfg_fn == MEAS_DIODE;
         bool cj = cfg_aux == AFE_AUX_CJ1 || cfg_aux == AFE_AUX_CJ2;   /* the CJ row keeps 0x16 */
+        if (rate_shift == 4 && !fast && !cj) {
+            /* Fast recording, on the chip's clock: 13.28 ms at 4.9152 MHz
+             * (measured), so 16.3 ms at 4 MHz (by the clock). */
+            double conv = 65280.0 * 1000.0 / sysclk_hz();
+            if (floor(t_ms / conv) != floor((t_ms - 1) / conv)) produce_ad1();
+            return;
+        }
         uint32_t period = fast ? AD1_FAST_PERIOD_MS : cj ? AD1_PERIOD_MS : AD1_PERIOD_MS >> rate_shift;
         if (t_ms % period == 0) produce_ad1();
     }
@@ -417,7 +424,7 @@ void sim_hy3131_set_ad1_fill(unsigned n, double frac)
 }
 #endif
 
-void sim_hy3131_set_rate(int rate)     /* 3: fast recording, 246 >> 4 = 15 ms (B24) */
+void sim_hy3131_set_rate(int rate)     /* 3: fast recording (B24) */
 {
     rate_shift = rate < 0 ? 0u : rate > 2 ? (rate == 3 ? 4u : 2u) : (unsigned)rate;
 }

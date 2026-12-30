@@ -826,10 +826,10 @@ static void test_sim_noise_is_normal(void)
     sim_hy3131_reset();
     sim_hy3131_world()->noise_counts = rms;          /* dcv 0: the counts are the noise */
     sim_hy3131_configure(MEAS_DCV, 2, AFE_AUX_NONE);
-    sim_hy3131_set_rate(3);                          /* a conversion every 15 ms */
+    sim_hy3131_set_rate(3);                          /* a conversion every 16.3 ms */
     double sum = 0.0, sq = 0.0;
     for (int i = 0; i < N; i++) {
-        for (int t = 0; t < 15; t++) sim_hy3131_tick_ms();
+        for (int t = 0; t < 17; t++) sim_hy3131_tick_ms();
         uint32_t u = (uint32_t)sim_hy3131_reg(HY_AD1_DATA) | (uint32_t)sim_hy3131_reg(HY_AD1_DATA + 1) << 8 |
                      (uint32_t)sim_hy3131_reg(HY_AD1_DATA + 2) << 16;
         c[i] = (int32_t)(u << 8) >> 8;
@@ -2898,7 +2898,7 @@ static void test_fast_recording(void)
     /* Frames are paced (~150 ms each on the meter, which starved the keys). */
     TEST_ASSERT_TRUE_MESSAGE(app.frames_drawn - f0 <= 6, "a frame every 0.5 s while recording fast");
     uint32_t n = app.log.count;
-    TEST_ASSERT_TRUE_MESSAGE(n > 100 && n < 140, "about 2 s / 15 ms readings");
+    TEST_ASSERT_TRUE_MESSAGE(n > 100 && n < 140, "about 2 s / 16.3 ms readings");
     float f = 0;
     TEST_ASSERT_TRUE(dlog_get(&app.log, n - 1, &f));
     TEST_ASSERT_FLOAT_WITHIN(1e-3f, 1.25f, f);
@@ -2915,6 +2915,56 @@ static void test_fast_recording(void)
     app_key(&app, KEY_F5);
 }
 
+static void last_point_is_at_a_minute(void)
+{
+    app_key(&app, KEY_RECORD);
+    app_build_view(&app);
+    app_key(&app, KEY_UP);                                     /* the cursor, on the last point */
+    app_build_view(&app);
+    TEST_ASSERT_NOT_NULL_MESSAGE(strstr(app.view.sub, "+0:01:00"), app.view.sub);
+}
+
+/* The cursor's time for the last of a minute of fast recording is a minute,
+ * on either of the clocks the HY3131 runs at: its points come at the chip's
+ * pace (13.3 or 16.3 ms), not every 15 ms. Kept over a power cycle too. */
+static void fast_minute(void)
+{
+    ask("LOG:INT 0.015", 50);
+    ask("LOG:STAR", 50);
+    sim_board_run(&app, 60500);
+    ask("LOG:STOP", 50);
+    last_point_is_at_a_minute();
+}
+
+/* A meter whose HY3131 runs at 4.9152 MHz, as an XDM1241's. */
+static void on_the_faster_clock(void)
+{
+    meas_cal_t c;
+    meas_cal_defaults(&c);
+    c.sysclk_hz = MEAS_SYSCLK_4M9152;
+    sim_board_init(&c);
+    w = sim_hy3131_world();
+    w->sysclk_hz = 4915200.0;
+    app_init(&app, sim_board_platform());
+}
+
+static void test_fast_recording_times(void)
+{
+    w->dcv = 1.25;
+    sim_board_run(&app, 2000);
+    fast_minute();
+    TEST_ASSERT_UINT32_WITHIN(30, 3710, app.log.count);
+
+    on_the_faster_clock();
+    w->dcv = 1.25;
+    sim_board_run(&app, 2000);
+    fast_minute();
+    TEST_ASSERT_UINT32_WITHIN(30, 4560, app.log.count);
+
+    sim_board_reboot();
+    app_init(&app, sim_board_platform());
+    last_point_is_at_a_minute();
+}
 
 /* The record screen is open while it records at 15 ms, as after a start with
  * the RECORD key, and none of the readings may go missing. On a steady
@@ -2924,6 +2974,7 @@ static void test_fast_recording(void)
  * that a gap there shows too. */
 static void test_fast_recording_on_the_record_screen(void)
 {
+    on_the_faster_clock();
     w->dcv = 0.03;
     w->noise_counts = 100;
     sim_board_run(&app, 2000);
@@ -2950,7 +3001,7 @@ static void test_fast_recording_on_the_record_screen(void)
     snprintf(msg, sizeof msg, "frames up to %lu ms; %s", (unsigned long)longest, app.view.sub);
     TEST_MESSAGE(msg);
     TEST_ASSERT_TRUE_MESSAGE(longest > 200 && longest < 330, msg);
-    TEST_ASSERT_UINT32_WITHIN_MESSAGE(30, 8020, app.log.count, msg);
+    TEST_ASSERT_UINT32_WITHIN_MESSAGE(30, 9060, app.log.count, msg);
     TEST_ASSERT_NOT_NULL_MESSAGE(strstr(app.view.sub, "+0:02:00"), msg);
 }
 
@@ -6413,6 +6464,7 @@ int main(void)
     RUN_TEST(test_calibration_page);
     RUN_TEST(test_fast_recording);
     RUN_TEST(test_fast_recording_on_the_record_screen);
+    RUN_TEST(test_fast_recording_times);
     RUN_TEST(test_record_plot_drawn_in_pieces);
     RUN_TEST(test_continuity_keeps_the_short_queue);
     RUN_TEST(test_record_settings_greyed_while_recording);

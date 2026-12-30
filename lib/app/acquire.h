@@ -28,6 +28,11 @@
 #define ACQ_CJ_PERIOD_MAX_MS 60000u
 #define ACQ_CJ_STABLE_C      0.2
 #define ACQ_DUAL_PRIMARY 5u         /* dual display: primary samples between secondaries */
+/* One reading of 15 ms recording (R22 0x12: OSR 1024, chopped), in SYSCLK
+ * ticks. Measured: 13.28 ms at 4.9152 MHz. That fits two conversions of
+ * 1024 + 64 AD1CLK (SYSCLK / 30), as chopping averages two. At 4 MHz it
+ * would be 16.3 ms (by the clock, not measured). */
+#define ACQ_REC_CONV_TICKS (30u * 2u * (1024u + 64u))
 /* Capacitance 5 / 50 mF (charge slope): rest in phase A, then charge in
  * phase B reading every AD1 conversion, and fit the rise. Ours, on stock's hardware
  * path; stock rests 400 / 2500 ms and charges 200 / 2000 ms between two
@@ -135,6 +140,8 @@ void acq_init(acq_t *a);
 /* Select a function and range; reconfigures on the next poll. */
 void acq_select(acq_t *a, meas_fn_t fn, int range);
 bool acq_poll(acq_t *a, const platform_t *p, acq_sample_t *out);
+/* The HY3131's clock on this meter, Hz (meas.h). */
+uint32_t acq_sysclk_hz(const platform_t *p);
 /* Hunting for a range (backlog B10d): convert at the fast, low-resolution
  * rate (AFE_AUX_FAST) for functions where that is known to be safe, so each
  * range tried costs ~80 ms instead of ~0.7 s. Turning it off reconfigures
