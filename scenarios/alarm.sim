@@ -1,22 +1,26 @@
-# The threshold alarm: F5 opens the common rail, MORE on its fourth key
-# opens the second level, ALARM opens the alarm's own rail, and the alarm
-# sounds when the reading passes the threshold. Each expect is a check.
+# The threshold alarm: F5 (Options) opens the common rail, MORE on its fourth
+# key (1/3 pages inside Options) opens the second level, ALARM opens the
+# alarm's own rail, and the alarm sounds when the reading passes the
+# threshold. Each expect is a check.
 
 set dcv 1.0
 run 1500
 expect reading 1.0000
 
-# F5: the common rail; MORE on its fourth key opens the rest.
+# F5 (Options): the common rail; MORE on its fourth key opens the rest and
+# says where it sits: 1 of the 3 pages inside Options.
 key F5
 run 500
 expect label4 MORE
+expect key4 1/3
 expect key2 ON             # the beeper
 shot build/sim-72-alarm-more.bmp
 key F4
 run 500
 expect key1 600 Ω          # the dBm reference
 expect label2 ALARM
-expect key3 ON             # the alarm at power-up
+expect key2 OFF            # the alarm's button says OFF, not a ">" arrow
+expect key3                # no AT PWR row here: it is in Utility
 shot build/sim-73-alarm-second-level.bmp
 
 # Alarm: the alarm's own rail, over the live reading.
@@ -27,6 +31,7 @@ expect label2 THRES
 expect label3 STEP
 expect label4 SIGN
 expect label5 BACK
+expect key1 OFF
 expect key2 5.0V
 expect key3 1.0V
 expect key4 +
@@ -41,12 +46,13 @@ key LEFT
 run 500
 expect key2 5.0V
 
-# Arm the alarm: the ALARM row's modal, OFF then ON.
+# Arm the alarm: the ALARM row's modal, OFF then ON. The button now shows
+# the threshold it is armed at.
 key F1
 run 500
 key F1
 run 500
-expect key1 ON
+expect key1 5.0V
 key LEFT
 run 500
 

@@ -48,14 +48,23 @@ typedef enum {
     PANEL_EXIT         /* close the panel */
 } panel_kind_t;
 
+/* What a PANEL_PAGE row shows as its value (its `slot` field): the page
+ * itself, or a status of what is behind it. Never a ">" glyph. */
+typedef enum {
+    PANEL_PAGE_VALUE_NONE = 0,  /* blank */
+    PANEL_PAGE_VALUE_MORE,      /* the page's place in the Options pages ("1/3") */
+    PANEL_PAGE_VALUE_ALARM      /* the screen's alarm: OFF or its threshold ("5.0V") */
+} panel_page_value_t;
+
 /* A row of a page. */
 typedef struct {
     const char *label;          /* the row's label; NULL for a setting row,
                                  * which takes the Utility menu's own */
     const panel_choice_t *choices;  /* the choices: the modal's list (may be NULL) */
     uint8_t kind;               /* a panel_kind_t */
-    uint8_t slot;               /* the setting slot, the hook id, or the
-                                 * Utility item a PANEL_SETTING row names */
+    uint8_t slot;               /* the setting slot, the hook id, the Utility
+                                 * item a PANEL_SETTING row names, or a
+                                 * panel_page_value_t for PANEL_PAGE */
     int16_t min, max;           /* PANEL_NUM: the range */
     int16_t step;               /* PANEL_NUM: the step per press */
     uint8_t page;               /* PANEL_PAGE: the page to open */
@@ -124,8 +133,8 @@ void panel_hook_set(struct app *a, uint8_t hook, int16_t value);
 extern const panel_page_t *panel_pages;
 extern uint8_t panel_npages;
 
-/* The page F5 opens for the function being measured: its own, or the common
- * one, or none (PANEL_NONE) when the board cannot offer it. */
+/* The Options page (F5) for the function being measured: its own, or the
+ * common one, or none (PANEL_NONE) when the board cannot offer it. */
 uint8_t panel_page_for(const struct app *a);
 
 /* How the open page is shown (a panel_view_t). */
@@ -133,7 +142,8 @@ uint8_t panel_view(const struct app *a);
 
 /* The rail: the label and the value of the row on soft key i (0..4), and
  * whether there is one. A rail page puts its rows in the softkeys and
- * leaves the measurement on screen. */
+ * leaves the measurement on screen. Rows that apply are packed from F1 and
+ * BACK/EXIT keeps the last key, so a row that does not apply leaves no gap. */
 bool panel_rail_row(const struct app *a, int i, const char **label, char *value, size_t cap);
 /* The soft key under the cursor (a rail page), 0..4. */
 int panel_rail_cursor(const struct app *a);

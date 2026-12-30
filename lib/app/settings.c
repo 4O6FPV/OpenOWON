@@ -35,7 +35,7 @@
  *   45     battery gauge (0 auto, 1 on, 2 off; issue #1)
  *   46     Wi-Fi of the ESP32 front end (0 off, 1 on; B42)
  *   47     click volume, % (0 off, 10..100; 0.2.0)
- *   48     the F5 shortcut, unused now: F5 is always "More" (it is kept
+ *   48     the F5 shortcut, unused now: F5 is always "Options" (it is kept
  *          so the bytes after it keep their places)
  *   49     equal-width digits (0 stock, 1 fixed; 0.2.0)
  *   50     auto power-off index (pwr_auto_min; B48)
@@ -129,7 +129,7 @@ size_t settings_pack(const app_t *a, uint8_t *b, size_t cap)
     b[45] = a->batt_gauge;
     b[46] = a->wifi_on;
     b[47] = a->snd.click_vol;                           /* 0.2.0 */
-    b[48] = 0;                        /* was the F5 shortcut: F5 is always More now */
+    b[48] = 0;                        /* was the F5 shortcut: F5 is always Options now */
     b[49] = a->fixed_digits;
     b[50] = a->auto_off_idx;                            /* B48 */
     b[51] = a->low_batt_off;
@@ -227,7 +227,7 @@ void settings_apply(app_t *a, const uint8_t *b, size_t len, uint16_t version)
     if (len >= 46 && b[45] < APP_NGAUGE) a->batt_gauge = b[45];
     if (len >= 47 && b[46] <= 1) a->wifi_on = b[46];
     if (len >= 48 && (b[47] == 0 || (b[47] >= SND_VOL_MIN && b[47] <= 100))) a->snd.click_vol = b[47];
-    /* byte 48 was the F5 shortcut: F5 is always "More" now, so it is ignored */
+    /* byte 48 was the F5 shortcut: F5 is always "Options" now, so it is ignored */
     if (len >= 50 && b[49] <= 1) a->fixed_digits = b[49];
     if (len >= 51 && b[50] < PWR_NAUTO) a->auto_off_idx = b[50];
     if (len >= 52 && b[51] <= 1) a->low_batt_off = b[51];

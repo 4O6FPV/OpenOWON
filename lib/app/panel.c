@@ -61,9 +61,9 @@ void panel_hook_set(app_t *a, uint8_t hook, int16_t value)
 
 /* The page ids, in default_pages[]'s order. */
 enum {
-    PAGE_MORE = 1,          /* F5 on every screen: the common rail */
-    PAGE_DC_CURRENT,        /* F5 on DC current: the jack first */
-    PAGE_AC_CURRENT,        /* F5 on AC current */
+    PAGE_MORE = 1,          /* Options (F5) on every screen: the common rail */
+    PAGE_DC_CURRENT,        /* Options on DC current: the jack first */
+    PAGE_AC_CURRENT,        /* Options on AC current */
     PAGE_MORE2,             /* MORE on the common rail: the second level */
     PAGE_CURRENT2,          /* MORE on the current rail */
     PAGE_ALARM              /* ALARM on the second level: the alarm's own rail */
@@ -82,11 +82,11 @@ static const panel_row_t current_rows[] = {
     { "INPUT", NULL, PANEL_HOOK, PANEL_H_INPUT, 0, 0, 0, 0, 0 },
     { NULL, NULL, PANEL_SETTING, MI_SPEED, 0, 0, 0, 0, 0 },
     { NULL, NULL, PANEL_SETTING, MI_THEME, 0, 0, 0, 0, 0 },
-    { "MORE", NULL, PANEL_PAGE, 0, 0, 0, 0, PAGE_CURRENT2, 0 },
+    { "MORE", NULL, PANEL_PAGE, PANEL_PAGE_VALUE_MORE, 0, 0, 0, PAGE_CURRENT2, 0 },
     { "BACK", NULL, PANEL_BACK, 0, 0, 0, 0, 0, 0 },
 };
 
-/* The common page: what F5 opens on every screen ("More"). The rows name
+/* The common page: what Options (F5) opens on every screen. The rows name
  * a setting from the table (uivalue.h), so they are data - a setting on
  * this page is one row of the table and no code at all. Three rows, MORE
  * and BACK: the rest of the settings are on PAGE_MORE2. */
@@ -94,27 +94,25 @@ static const panel_row_t common_rows[] = {
     { NULL, NULL, PANEL_SETTING, MI_SPEED, 0, 0, 0, 0, 0 },
     { NULL, NULL, PANEL_SETTING, MI_BEEPER, 0, 0, 0, 0, 0 },
     { NULL, NULL, PANEL_SETTING, MI_THEME, 0, 0, 0, 0, 0 },
-    { "MORE", NULL, PANEL_PAGE, 0, 0, 0, 0, PAGE_MORE2, 0 },
+    { "MORE", NULL, PANEL_PAGE, PANEL_PAGE_VALUE_MORE, 0, 0, 0, PAGE_MORE2, 0 },
     { "BACK", NULL, PANEL_BACK, 0, 0, 0, 0, 0, 0 },
 };
 
 /* The common rail's second level: the dBm reference (volts only: the row
- * is not offered on other screens), the threshold alarm, its power-up row,
- * and BACK. */
+ * is not offered on other screens), the threshold alarm, and BACK. The
+ * alarm's power-up row is an overall preference in the Utility menu. */
 static const panel_row_t more_rows[] = {
     { "dBm REF", NULL, PANEL_SETTING, MI_DBM_REF, 0, 0, 0, 0, PANEL_NEED_VOLTS },
-    { "ALARM", NULL, PANEL_PAGE, 0, 0, 0, 0, PAGE_ALARM, PANEL_NEED_ALARM },
-    { "AT PWR", NULL, PANEL_SETTING, MI_ALARM_PWR, 0, 0, 0, 0, PANEL_NEED_ALARM },
+    { "ALARM", NULL, PANEL_PAGE, PANEL_PAGE_VALUE_ALARM, 0, 0, 0, PAGE_ALARM, PANEL_NEED_ALARM },
     { "", NULL, PANEL_INFO, 0, 0, 0, 0, 0, 0 },
     { "BACK", NULL, PANEL_BACK, 0, 0, 0, 0, 0, 0 },
 };
 
-/* The current rail's second level: the beeper, the alarm and its power-up
- * row. The dBm reference is not offered here (the dBm maths is volts). */
+/* The current rail's second level: the beeper, the alarm and BACK. The
+ * dBm reference is not offered here (the dBm maths is volts). */
 static const panel_row_t current_more_rows[] = {
     { NULL, NULL, PANEL_SETTING, MI_BEEPER, 0, 0, 0, 0, 0 },
-    { "ALARM", NULL, PANEL_PAGE, 0, 0, 0, 0, PAGE_ALARM, PANEL_NEED_ALARM },
-    { "AT PWR", NULL, PANEL_SETTING, MI_ALARM_PWR, 0, 0, 0, 0, PANEL_NEED_ALARM },
+    { "ALARM", NULL, PANEL_PAGE, PANEL_PAGE_VALUE_ALARM, 0, 0, 0, PAGE_ALARM, PANEL_NEED_ALARM },
     { "", NULL, PANEL_INFO, 0, 0, 0, 0, 0, 0 },
     { "BACK", NULL, PANEL_BACK, 0, 0, 0, 0, 0, 0 },
 };
@@ -132,11 +130,11 @@ static const panel_row_t alarm_rows[] = {
 
 static const panel_page_t default_pages[] = {
     { "", NULL, 0, PANEL_ANY, PANEL_NEED_NONE, PANEL_VIEW_FULL },   /* 0: unused */
-    { "MORE", common_rows, 5, PANEL_ANY, PANEL_NEED_NONE, PANEL_VIEW_RAIL },
+    { "OPTIONS", common_rows, 5, PANEL_ANY, PANEL_NEED_NONE, PANEL_VIEW_RAIL },
     { "DC CURRENT", current_rows, 5, MEAS_DCI, PANEL_NEED_AJACK, PANEL_VIEW_RAIL },
     { "AC CURRENT", current_rows, 5, MEAS_ACI, PANEL_NEED_AJACK, PANEL_VIEW_RAIL },
-    { "MORE", more_rows, 5, PANEL_ANY, PANEL_NEED_NONE, PANEL_VIEW_RAIL },
-    { "MORE", current_more_rows, 5, PANEL_ANY, PANEL_NEED_NONE, PANEL_VIEW_RAIL },
+    { "MORE", more_rows, 4, PANEL_ANY, PANEL_NEED_NONE, PANEL_VIEW_RAIL },
+    { "MORE", current_more_rows, 4, PANEL_ANY, PANEL_NEED_NONE, PANEL_VIEW_RAIL },
     { "ALARM", alarm_rows, 5, PANEL_ANY, PANEL_NEED_ALARM, PANEL_VIEW_RAIL },
 };
 const panel_page_t *panel_pages = default_pages;
@@ -205,9 +203,8 @@ static int nchoices(const panel_choice_t *c)
     return n;
 }
 
-/* A row that does not apply to this screen is not there: the soft key is
- * blank, and the cursor steps over it. */
-static bool row_available(const app_t *a, const panel_row_t *row)
+/* A row's needs of the board, before looking at what it opens. */
+static bool row_need_ok(const app_t *a, const panel_row_t *row)
 {
     switch (row->need) {
     case PANEL_NEED_VOLTS: return a->fn == MEAS_DCV || a->fn == MEAS_ACV;
@@ -216,6 +213,37 @@ static bool row_available(const app_t *a, const panel_row_t *row)
     case PANEL_NEED_BIPOLAR: return alarm_bipolar(a);
     default: return true;
     }
+}
+
+static const char *row_label(const panel_row_t *row);
+
+/* Does the page have anything to offer? A page whose only rows are blank
+ * or BACK/EXIT is no page at all: continuity's second level has no dBm
+ * reference and no alarm, so its MORE row is not drawn (decisions.md). */
+static bool page_has_content(const app_t *a, const panel_page_t *pg)
+{
+    if (!pg) return false;
+    for (int i = 0; i < pg->nrows; i++) {
+        const panel_row_t *row = &pg->rows[i];
+        if (row->kind == PANEL_BACK || row->kind == PANEL_EXIT) continue;
+        if (!row_need_ok(a, row)) continue;
+        const char *lab = row_label(row);
+        if (lab && lab[0]) return true;
+    }
+    return false;
+}
+
+/* A row that does not apply to this screen is not there: the soft key is
+ * blank, and the cursor steps over it. A page row whose page has nothing
+ * on it is not there either. */
+static bool row_available(const app_t *a, const panel_row_t *row)
+{
+    if (!row_need_ok(a, row)) return false;
+    if (row->kind == PANEL_PAGE) {
+        const panel_page_t *pg = page_by_id(row->page);
+        if (!pg || !page_available(a, pg) || !page_has_content(a, pg)) return false;
+    }
+    return true;
 }
 
 /* A row's choices: its own, or a hook's. */
@@ -255,6 +283,29 @@ static const char *row_label(const panel_row_t *row)
     return NULL;
 }
 
+/* The rail's layout: the rows that are there fill the softkeys from F1,
+ * and BACK/EXIT keeps the last key (F5). A row that does not apply leaves
+ * no gap, so ALARM is on F1 on Frequency's second level. Returns the row's
+ * index in the page table, or -1 for an empty key. */
+static int rail_row_index(const app_t *a, const panel_page_t *pg, int slot)
+{
+    if (!pg || slot < 0 || slot >= PANEL_RAIL_ROWS) return -1;
+    int content = 0, last_control = -1;
+    for (int i = 0; i < pg->nrows; i++) {
+        const panel_row_t *row = &pg->rows[i];
+        if (!row_available(a, row)) continue;
+        const char *lab = row_label(row);
+        if (!lab || !lab[0]) continue;
+        if (row->kind == PANEL_BACK || row->kind == PANEL_EXIT) {
+            last_control = i;
+            continue;
+        }
+        if (content == slot) return i;
+        content++;
+    }
+    return (last_control >= 0 && slot == PANEL_RAIL_ROWS - 1) ? last_control : -1;
+}
+
 /* How many choices a row offers: its own, a hook's, or a setting's. */
 static int row_choice_count(const app_t *a, const panel_row_t *row)
 {
@@ -269,6 +320,45 @@ static const char *choice_name(const panel_choice_t *c, int16_t v)
     return NULL;
 }
 
+/* The Options pages form a small tree (the first page, MORE's second
+ * level, and the alarm's own rail). The MORE row says where its page sits
+ * in that tree: "1/3" is one of three pages inside Options, and the last
+ * page needs no MORE row. */
+static void page_tree_walk(const app_t *a, uint8_t id, uint8_t *path, int depth,
+                           uint8_t cur, uint8_t *total, uint8_t *cur_idx)
+{
+    if (id == 0 || id >= panel_npages || depth >= 8) return;
+    for (int i = 0; i < depth; i++) if (path[i] == id) return;
+    const panel_page_t *pg = page_by_id(id);
+    if (!pg || !page_available(a, pg) || !page_has_content(a, pg)) return;
+    path[depth] = id;
+    (*total)++;
+    if (id == cur) *cur_idx = *total;
+    for (int i = 0; i < pg->nrows; i++) {
+        const panel_row_t *row = &pg->rows[i];
+        if (row->kind != PANEL_PAGE || !row_available(a, row)) continue;
+        page_tree_walk(a, row->page, path, depth + 1, cur, total, cur_idx);
+    }
+}
+
+static void page_more_text(const app_t *a, char *out, size_t cap)
+{
+    uint8_t cur = a->panel_level ? a->panel_stack[a->panel_level - 1] : 0;
+    uint8_t root = a->panel_level ? a->panel_stack[0] : cur;
+    uint8_t path[8], total = 0, idx = 0;
+    page_tree_walk(a, root, path, 0, cur, &total, &idx);
+    if (!total) total = 1;
+    if (!idx) idx = 1;
+    snprintf(out, cap, "%u/%u", (unsigned)idx, (unsigned)total);
+}
+
+/* The alarm's button text: its threshold when armed, OFF when not. */
+static void alarm_state_text(const app_t *a, char *out, size_t cap)
+{
+    if (alarm_armed(a)) alarm_threshold_text(a, out, cap);
+    else snprintf(out, cap, "OFF");
+}
+
 /* A row's value, as it is shown. */
 static void panel_value(const app_t *a, const panel_row_t *row, char *out, size_t cap)
 {
@@ -278,7 +368,8 @@ static void panel_value(const app_t *a, const panel_row_t *row, char *out, size_
     out[0] = 0;
     switch (row->kind) {
     case PANEL_SETTING:
-        uivalue_text(a, row->slot, out, cap);      /* the setting's own text */
+        if (row->slot == MI_ALARM_ARMED) alarm_state_text(a, out, cap);
+        else uivalue_text(a, row->slot, out, cap); /* the setting's own text */
         break;
     case PANEL_CHOICE:
     case PANEL_NUM:
@@ -289,25 +380,26 @@ static void panel_value(const app_t *a, const panel_row_t *row, char *out, size_
     case PANEL_INFO:
         if (row->choices && row->choices[0].name) snprintf(out, cap, "%s", row->choices[0].name);
         break;
-    case PANEL_PAGE: snprintf(out, cap, ">"); break;     /* opens a page */
+    case PANEL_PAGE:
+        if (row->slot == PANEL_PAGE_VALUE_ALARM) alarm_state_text(a, out, cap);
+        else if (row->slot == PANEL_PAGE_VALUE_MORE) page_more_text(a, out, cap);
+        break;                                       /* no ">" glyph: a page summary or blank */
     default: break;
     }
 }
 
 /* ---- the panel ------------------------------------------------------------- */
 
-/* Where the cursor starts on a page: the first row that is there (a rail's
+/* Where the cursor starts on a page: the first key that is there (a rail's
  * empty or unavailable rows are blank keys and the cursor must not sit on
- * one, docs/decisions.md). */
+ * one, docs/decisions.md). In a rail the cursor is a soft-key slot; on a
+ * full page it is a row index. */
 static int first_row(const app_t *a, const panel_page_t *pg)
 {
     if (!pg) return 0;
     if (pg->view == PANEL_VIEW_RAIL) {
-        for (int i = 0; i < pg->nrows; i++) {
-            const panel_row_t *row = &pg->rows[i];
-            const char *lab = row_label(row);
-            if (lab && lab[0] && row_available(a, row)) return i;
-        }
+        for (int slot = 0; slot < PANEL_RAIL_ROWS; slot++)
+            if (rail_row_index(a, pg, slot) >= 0) return slot;
     }
     return 0;
 }
@@ -498,37 +590,32 @@ static void pick_close(app_t *a)
     a->dirty = true;
 }
 
-/* The key that owns the modal a row opens: the row's own key. In a rail
- * that is the soft key the row sits on; in a full page it is F3, the key
- * that changes the row. */
-static app_key_t row_owner_key(const app_t *a, int i)
-{
-    const panel_page_t *pg = current_page(a);
-    if (pg && pg->view == PANEL_VIEW_RAIL && i >= 0 && i < PANEL_RAIL_ROWS)
-        return (app_key_t)(KEY_F1 + i);
-    return KEY_F3;
-}
-
 /* What a row's own key does: a row with a list of choices opens the modal
  * (the whole list at once), a row without one steps, and BACK and EXIT do
  * their own thing. The key that owns the modal is the row's own key, so
- * pressing it again cycles the choices. */
-static void row_activate(app_t *a, int i)
+ * pressing it again cycles the choices: in a rail that is the soft key the
+ * row sits on, in a full page it is F3. The caller has set the cursor. */
+static void activate_row(app_t *a, int row_idx, app_key_t owner)
 {
     const panel_page_t *pg = current_page(a);
-    if (!pg || i < 0 || i >= pg->nrows) return;
-    const panel_row_t *row = &pg->rows[i];
+    if (!pg || row_idx < 0 || row_idx >= pg->nrows) return;
+    const panel_row_t *row = &pg->rows[row_idx];
     if (!row_available(a, row)) return;                   /* not on this screen */
     const char *lab = row_label(row);
     if (!lab || !lab[0]) return;                          /* an empty key */
-    a->panel_sel = (uint8_t)i;
     if (row_choice_count(a, row) > 1) {
-        a->panel_pick = (uint8_t)(i + 1);                 /* the modal */
-        a->panel_owner = row_owner_key(a, i);             /* it cycles the choices */
+        a->panel_pick = (uint8_t)(row_idx + 1);           /* the modal */
+        a->panel_owner = owner;                           /* it cycles the choices */
         a->dirty = true;
         return;
     }
     panel_step(a, row, +1);
+}
+
+static void row_activate(app_t *a, int i)
+{
+    a->panel_sel = (uint8_t)i;
+    activate_row(a, i, KEY_F3);
 }
 
 /* The rail: the row on soft key i. An empty row has no label and does
@@ -539,12 +626,10 @@ bool panel_rail_row(const app_t *a, int i, const char **label, char *value, size
     if (label) *label = NULL;
     if (value && cap) value[0] = 0;
     if (!pg || pg->view != PANEL_VIEW_RAIL) return false;
-    if (i < 0 || i >= pg->nrows || i >= PANEL_RAIL_ROWS) return false;
-    const panel_row_t *row = &pg->rows[i];
-    if (!row_available(a, row)) return false;              /* not on this screen */
-    const char *lab = row_label(row);
-    if (!lab || !lab[0]) return false;                     /* an empty button */
-    if (label) *label = lab;
+    int idx = rail_row_index(a, pg, i);
+    if (idx < 0) return false;
+    const panel_row_t *row = &pg->rows[idx];
+    if (label) *label = row_label(row);
     if (value && cap) panel_value(a, row, value, cap);
     return true;
 }
@@ -590,35 +675,40 @@ bool panel_key(struct app *a, app_key_t k)
     const panel_page_t *pg = current_page(a);
     if (pg && pg->view == PANEL_VIEW_RAIL) {
         switch (k) {
-        case KEY_F1: case KEY_F2: case KEY_F3: case KEY_F4: case KEY_F5:
-            row_activate(a, k - KEY_F1);           /* the soft keys are the rows */
-            return true;
-        case KEY_UP: case KEY_DOWN:
-            /* The arrows are the cursor: they move along the softkeys, so
-             * the row that LEFT and RIGHT change can be chosen. An empty
-             * row is no key at all, so the cursor steps over it - it would
-             * otherwise sit on a softkey that is not drawn, and the
-             * highlight would vanish. */
-            {
-                int n = pg->nrows;
-                int sel = a->panel_sel;
-                for (int i = 0; i < n; i++) {
-                    sel += (k == KEY_DOWN ? 1 : -1);
-                    while (sel < 0) sel += n;
-                    while (sel >= n) sel -= n;
-                    const panel_row_t *row = &pg->rows[sel];
-                    const char *lab = row_label(row);
-                    if (lab && lab[0] && row_available(a, row)) break;   /* a real key */
-                }
-                a->panel_sel = (uint8_t)sel;
-                a->dirty = true;
+        case KEY_F1: case KEY_F2: case KEY_F3: case KEY_F4: case KEY_F5: {
+            /* The soft keys are the rows; the cursor is the key slot. */
+            int slot = k - KEY_F1;
+            int idx = rail_row_index(a, pg, slot);
+            if (idx >= 0) {
+                a->panel_sel = (uint8_t)slot;
+                activate_row(a, idx, (app_key_t)(KEY_F1 + slot));
             }
             return true;
-        case KEY_RIGHT: case KEY_LEFT:
+        }
+        case KEY_UP: case KEY_DOWN: {
+            /* The arrows are the cursor: they move along the softkeys, so
+             * the row that LEFT and RIGHT change can be chosen. An empty
+             * slot is no key at all, so the cursor steps over it - it would
+             * otherwise sit on a softkey that is not drawn, and the
+             * highlight would vanish. */
+            int sel = a->panel_sel;
+            for (int i = 0; i < PANEL_RAIL_ROWS; i++) {
+                sel += (k == KEY_DOWN ? 1 : -1);
+                if (sel < 0) sel = PANEL_RAIL_ROWS - 1;
+                if (sel >= PANEL_RAIL_ROWS) sel = 0;
+                if (rail_row_index(a, pg, sel) >= 0) break;   /* a real key */
+            }
+            a->panel_sel = (uint8_t)sel;
+            a->dirty = true;
+            return true;
+        }
+        case KEY_RIGHT: case KEY_LEFT: {
             /* The Range key does what the row under the cursor's own key
              * does: it opens the row's modal, or steps the row. */
-            row_activate(a, a->panel_sel);
+            int idx = rail_row_index(a, pg, a->panel_sel);
+            if (idx >= 0) activate_row(a, idx, (app_key_t)(KEY_F1 + a->panel_sel));
             return true;
+        }
         default:
             panel_close(a);
             return false;                 /* leave and do its job */

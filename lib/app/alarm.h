@@ -13,10 +13,10 @@
  * screens share one (they measure the same thing). The screen on show
  * picks the row; the record keeps them all.
  *
- * The user reaches it through the panel framework: the function's More rail
- * has an ALARM row, and that opens the alarm's own rail (ALARM, THRES, STEP,
- * SIGN, BACK). docs/ui-panel-framework.md has the framework; the alarm's
- * design is in docs/features.md.
+ * The user reaches it through the panel framework: the Options rail (F5)
+ * has a More row whose page has ALARM, and that opens the alarm's own rail
+ * (ALARM, THRES, STEP, SIGN, BACK). docs/ui-panel-framework.md has the
+ * framework; the alarm's design is in docs/features.md.
  */
 #ifndef APP_ALARM_H
 #define APP_ALARM_H

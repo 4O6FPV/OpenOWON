@@ -1,21 +1,24 @@
 # The panel's keys (docs/decisions.md): the Range key acts on the row under the
 # cursor, the modal belongs to the key that opened it, and the dBm
-# reference has a modal of its own. The common rail overflows to a second
-# level on MORE (fourth key). Each expect is a check.
+# reference has a modal of its own. Options (F5) overflows to a second level
+# on MORE (fourth key), which counts the pages inside Options. Each expect is
+# a check.
 
 set dcv 1.5
 run 3000              # the meter starts on DC volts
 expect reading 1.5000
 expect func DCV
 
-# F5 is "More": the common page, with the reading still on screen. Three
-# shared rows, MORE on the fourth key and BACK on the fifth.
+# F5 is "Options": the common page, with the reading still on screen. Three
+# shared rows, MORE on the fourth key (1/3: Options, its second level, the
+# alarm) and BACK on the fifth.
 key F5
 run 500
 expect key1 LOW            # the speed
 expect key2 ON             # the beeper
 expect key3 stock          # the theme
 expect label4 MORE           # the rest is on the second level
+expect key4 1/3
 expect key5                # Back has no value
 
 # The modal belongs to the key that opened it: another soft key closes it,
@@ -50,13 +53,13 @@ key F5              # close the modal
 run 300
 
 # MORE on the fourth key: the second level of the common rail, the dBm
-# reference, the alarm and its power-up row.
+# reference and the alarm (its power-up preference lives in Utility).
 key F4              # MORE
 run 300
 expect key1 600 Ω          # the dBm reference
 expect label2 ALARM
-expect key3 ON             # the alarm at power-up
-expect key4                # blank
+expect key2 OFF            # its button says OFF or the threshold
+expect key3                # blank: no AT PWR row, no gap
 expect key5                # Back has no value
 
 # The dBm reference has a modal of its own: the impedances.
@@ -68,27 +71,29 @@ expect key1 800 Ω
 key F5              # close the modal
 run 300
 
-# The Range key carries out BACK when BACK is under the cursor.
+# The Range key carries out BACK when BACK is under the cursor; the
+# cursor steps over the empty keys.
 key DOWN            # the cursor moves to ALARM
 run 300
-key DOWN            # the cursor moves to AT PWR
-run 300
-key DOWN            # the cursor moves to Back
+key DOWN            # the cursor moves to Back (over the empty keys)
 run 300
 key LEFT            # the Range key: back to the first level
 run 500
 expect label4 MORE
+expect key4 1/3
 
-# The dBm reference is the volts' business: on another screen its key is
-# blank and Back keeps its own. The alarm is still offered there.
+# The dBm reference is the volts' business: on another screen it is absent
+# and the rows after it close up, so the alarm is on F1. Back keeps its own.
 key CAP
 run 500
 key F5
 run 500
 expect key1 HIGH    # the speed, where the scenario left it
 expect label4 MORE
+expect key4 1/3
 key F4              # the second level
 run 300
-expect key1         # blank: no dBm reference on this screen
-expect label2 ALARM
+expect label1 ALARM # no dBm reference here: ALARM compacts to F1
+expect key1 OFF
+expect key2         # no gap
 expect label5 BACK  # and Back keeps the last key

@@ -636,7 +636,7 @@ APP_COLD void app_key(app_t *a, app_key_t k)
         break;
     case KEY_F4: stats_reset(a); graph_reset(a); if (a->power) app_power_clear(a); break;
     case KEY_F5:
-        /* F5 is always "More": the panel framework (docs/ui-panel-framework.md).
+        /* F5 is "Options": the panel framework (docs/ui-panel-framework.md).
          * The function's own page if it has one (the current functions: the
          * mA/A input), else the common page. */
         if (panel_page_for(a) != PANEL_NONE) panel_open(a, panel_page_for(a));
@@ -1463,10 +1463,12 @@ void app_step(app_t *a)
 
 /* ---- view -------------------------------------------------------------------- */
 
-/* Six significant digits, trailing zeros kept ("%#.6g": 9.99860, not 9.9986),
- * so a line of these keeps its width, and its font size, from one reading to
- * the next (issue #69, forum #361). */
-static void fmt_si(char *out, size_t cap, double v)
+/* Significant digits with an SI prefix. Six with the trailing zeros kept
+ * ("%#.6g": 9.99860, not 9.9986) is the reading line's format, so a line of
+ * these keeps its width, and its font size, from one reading to the next
+ * (issue #69, forum #361). A soft key's value (REL's offset) asks for fewer
+ * and drops the trailing zeros. */
+static void fmt_si_prec(char *out, size_t cap, double v, int prec, int alt)
 {
     static const char *pfx[] = { "n", "u", "m", "", "k", "M" };
     if (cap == 0) return;
@@ -1475,12 +1477,37 @@ static void fmt_si(char *out, size_t cap, double v)
     static const double mul[] = { 1e9, 1e6, 1e3, 1, 1e-3, 1e-6 };
     char num[20];
     if (cap < 2) { if (cap) out[0] = 0; return; }
-    fmt_g(num, sizeof num, v * mul[i], 6, 1, -1);      /* 5.5 digits, the zeros kept */
+    fmt_g(num, sizeof num, v * mul[i], prec, alt, -1);
+    /* A value a hair under the next prefix (0.999997 V) rounds to "1000":
+     * take the bigger prefix so the soft key reads "1V", not "1000mV". */
+    const char *d = num[0] == '-' ? num + 1 : num;
+    if (i < 5 && strncmp(d, "1000", 4) == 0 && (d[4] == 0 || d[4] == '.')) {
+        i++;
+        fmt_g(num, sizeof num, v * mul[i], prec, alt, -1);
+    }
     size_t k = strlen(num);
     if (k + 2 > cap) k = cap - 2;
     memcpy(out, num, k);
     out[k] = pfx[i][0];              /* the prefix is one letter or none */
     out[k + 1] = 0;
+}
+
+static void fmt_si(char *out, size_t cap, double v) { fmt_si_prec(out, cap, v, 6, 1); }
+
+/* The unit of REL's offset, in the function's base unit (fmt_si adds the
+ * prefix): "50uV" on DC volts, "50uOhm" on ohms. The period screen keeps
+ * "Hz": REL stores the frequency and subtracts it before the reciprocal. */
+static const char *rel_unit(const app_t *a)
+{
+    switch (a->fn) {
+    case MEAS_DCV: case MEAS_ACV: case MEAS_DIODE: return "V";
+    case MEAS_DCI: case MEAS_ACI: return "A";
+    case MEAS_OHM2: case MEAS_OHM4: case MEAS_CONT: return "Ohm";
+    case MEAS_CAP: return "F";
+    case MEAS_FREQ: return "Hz";
+    case MEAS_TEMP: return "\xC2\xB0" "C";
+    default: return "";
+    }
 }
 
 /* B21: five significant digits with an m / k prefix on `base`: "451.20" "mW". */
@@ -1781,6 +1808,9 @@ void app_build_view(app_t *a)
     memset(v, 0, sizeof *v);
     v->battery = (int8_t)gauge_pct(a);
     ui_set_battery(v->battery);           /* in the view, so a change redraws */
+    /* The top bar's A: the screen's alarm is armed (quiet in dual and power,
+     * as the sound is). */
+    ui_set_alarm(alarm_has(a) && alarm_armed(a) && !a->dual && !a->power);
     power_notice(a, v->notice, sizeof v->notice);
     int r = a->range[a->fn];
     double d = displayed(a);
@@ -2039,7 +2069,16 @@ void app_build_view(app_t *a)
         key(v, 1, "SCALE", a->graph_fixed ? "RANGE" : "AUTO");
         key(v, 4, "PAUSE", a->graph_paused ? "ON" : "OFF");
     } else {
-        key(v, 0, "REL", a->rel ? "ON" : "OFF");
+        /* The button says what it is set to, at a glance: OFF, or the offset
+         * itself ("50uV"; docs/decisions.md). */
+        char rv[24];
+        if (a->rel) {
+            char rb[16], ru[24];
+            fmt_si_prec(rb, sizeof rb, a->rel_value, 4, 0);
+            snprintf(ru, sizeof ru, "%s%s", rb, rel_unit(a));
+            snprintf(rv, sizeof rv, "%s", ru);
+        } else snprintf(rv, sizeof rv, "OFF");
+        key(v, 0, "REL", rv);
         key(v, 1, "RANGE", ranged ? (a->autorange ? "AUTO" : "MAN") : "-");
     }
     static const char *const mini_name[3] = { "NUM", "NUM+G", "NUM+H" };
@@ -2060,7 +2099,7 @@ void app_build_view(app_t *a)
         key(v, 3, "-", 0);
         key(v, 4, "BACK", 0);
     }
-    else if (panel_page_for(a) != PANEL_NONE) key(v, 4, "MORE", 0);   /* the function's own menu */
+    else if (panel_page_for(a) != PANEL_NONE) key(v, 4, "OPTIONS", 0); /* the function's own menu */
     else if (a->fn == MEAS_DCI || a->fn == MEAS_ACI) {
         key(v, 4, "INPUT", r >= READOUT_CURRENT_A_FIRST ? "A" : "mA");
         if (!app_jack_avail(a)) v->key_off |= 1u << 4;          /* the board has no A-jack rows */

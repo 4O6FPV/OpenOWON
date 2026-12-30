@@ -3,6 +3,78 @@
 Decisions worth keeping, with the reason. One entry each: what was decided,
 why, and what it costs. The code is the truth; this is the why.
 
+## 2026-12-29: Options, button values, page counts, the top-bar alarm and Utility's power-up row
+
+**Decision.** After the first hands-on run of the threshold alarm, the owner
+set the conventions the panel framework follows from here on:
+
+- **F5 is Options, not More.** Every screen's F5 page is **Options**; **More**
+  is kept for the pages inside Options, so documentation says "Current →
+  Options → ..." and "More" only means another page of options.
+- **Buttons show their value, never a ">" arrow.** **REL** reads **OFF** or
+  the offset itself in its unit ("50uV", "1.5kV", "1.23kOhm", "25°C"; four
+  significant digits, trailing zeros dropped, prefix bumped when rounding
+  would print "1000mV": `fmt_si_prec` in `app.c`). **ALARM** reads **OFF**
+  or the threshold ("5.0V"). A **MORE** row reads its place among the
+  Options pages; the last page has no MORE row, so **3/3** is never shown.
+  The count is a depth-first walk of the available Options page tree from
+  the first-level page (`page_tree_walk`, `page_more_text` in `panel.c`):
+  on an alarm screen that is the first level, the second level and the
+  alarm's rail, so the first level's MORE shows **1/3**. The second level's
+  ALARM row opens the alarm's rail directly, so only the first level has a
+  MORE row today and **2/3** does not appear; the count would show it on a
+  page that did have a second MORE. The row's
+  `slot` chooses what a `PANEL_PAGE` row shows (`PANEL_PAGE_VALUE_NONE`
+  blank, `PANEL_PAGE_VALUE_MORE` the page count, `PANEL_PAGE_VALUE_ALARM`
+  the alarm's state); it does not hard-code a page id.
+- **AT PWR leaves the Options rail.** The power-up preference is an overall
+  setting, so `MI_ALARM_PWR` is visible in Utility as **ALARM ARMED AT POWER
+  UP** (it can afford the longer label there, with a divider before it); the
+  four per-screen alarm rows stay hidden in Utility. The SCPI name
+  `alarm_powerup` is unchanged and still whole-meter.
+- **The top-bar alarm marker is a temporary green A.** `ui_set_alarm()` in
+  `lib/ui/ui.c` draws a green **A** (`theme.ok`) in the top bar, just left
+  of the battery gauge, or at the right edge when the gauge is off; text on
+  the right of the bar (`bar_right()`) shifts left to make room. It is set
+  in `app_build_view` when the screen's alarm is armed and not in dual or
+  power mode, so it appears on every screen. The owner wants a ringing-bell
+  glyph (U+1F56D) and raised switching the label font from Liberation Sans
+  to Fira Mono (both SIL OFL); Liberation Sans lacks the glyph and the font
+  switch needs rendered comparisons and flash numbers, so the glyph/font
+  question is deferred to issue #91 and the **A** stands in until then.
+- **The alarm is independent of the Beeper setting.** `alarm_sound()` no
+  longer checks `a->beeper`: turning key beeps off must not silently disable
+  an armed alarm. Continuity still owns the beeper gate on its screen, and
+  the alarm stays quiet in dual display and power as before.
+- **The alarm keeps working in Graph and Histogram.** `alarm_sound()` runs
+  from `app_step` whatever the view, and the top-bar **A** stays visible;
+  this is documented in `features.md` and tested.
+- **Rails compact and hide empty pages.** The rows that are there fill the
+  soft keys from F1 and BACK/EXIT keeps F5 (`rail_row_index`), so an
+  unavailable row leaves no gap: on frequency and ohms ALARM moves to F1.
+  A `PANEL_PAGE` row is unavailable when its target page has no content
+  (`page_has_content`: only blank rows, BACK or EXIT), so continuity and
+  diode have no MORE row at all, and the cursor steps over every empty key.
+
+**Why.** The ">" arrow was unprofessional and hid what a button did; the
+value itself (`OFF`, `50uV`, `5.0V`) says both whether it is on and what
+it is set to. `Options` is clearer in prose than `More` and frees `More`
+for its natural meaning inside the menu. A global power-up preference does
+not belong on per-screen rails. Showing the alarm's state in the top bar
+makes an armed alarm visible from any view, and decoupling it from the
+Beeper setting removes a silent failure mode. Compaction keeps keys useful
+instead of leaving holes, and hiding a MORE that leads to nothing is the
+honest choice.
+
+**Cost.** No record-format change. The top-bar **A** is temporary until
+issue #91 settles the glyph/font. Code grows by the page-tree walk, the rail
+compaction and REL's compact formatting; flash numbers are in
+`docs/flash-budget.md`. Tests: `test_panel` (page counts, compaction, no
+">", no "3/3", AT PWR gone), `test_app` (Options label, REL offset text,
+alarm independent of Beeper, alarm in graph/histogram, Utility's power-up
+row), `test_ui` (the **A**'s position with and without the battery gauge)
+and updated scenarios.
+
 ## 2026-12-29: a rail of more than four rows overflows to MORE on the fourth key
 
 **Decision.** A rail holds five keys and **BACK** takes the last, so four
@@ -10,9 +82,10 @@ rows fit beside it. When a rail has more than four shared items, the first
 three stay on the rail and **MORE** on the fourth key opens a second level
 with the rest (up to four rows and **BACK**) - the rule the owner set for the
 alarm. On DC volts the common rail is SPEED, BEEPER, THEME, MORE, BACK;
-MORE opens dBm REF, ALARM, AT PWR, (blank), BACK. On the current functions
-INPUT, SPEED, THEME, MORE, BACK; MORE opens BEEPER, ALARM, AT PWR, (blank),
-BACK.
+MORE opens dBm REF, ALARM, (blank), BACK. On the current functions
+INPUT, SPEED, THEME, MORE, BACK; MORE opens BEEPER, ALARM, (blank), BACK.
+(The alarm's power-up row was on these second levels at first; the newer
+entry above moved it to Utility and compacted the rails.)
 
 **Why.** The common rail had four items (speed, beeper, theme, dBm
 reference) and the alarm adds two more (alarm and its power-up row). A
@@ -37,9 +110,11 @@ table (DC volts, AC volts, DC current, AC current, ohms shared by the two
 ohm screens, capacitance, frequency rate, frequency period, temperature),
 the per-screen state, the hysteresis and the tone. Its rows are five settings
 in the table (`uivalue.c`): `alarm_armed`, `alarm_threshold`,
-`alarm_step`, `alarm_sign`, `alarm_powerup`; they are hidden from the
-Utility menu (`menu_item_visible`), reached on the alarm rail
-(F5 -> MORE -> ALARM), and get their SCPI names from the same table and
+`alarm_step`, `alarm_sign`, `alarm_powerup`; the four per-screen rows
+are hidden from the Utility menu (`menu_item_visible`) and reached on the
+alarm rail (F5 -> MORE -> ALARM), while `alarm_powerup` is an overall
+Utility row (see the newer entry above); all get their SCPI names from the
+same table and
 `setreg.c`'s `order[]`. The alarm owns the beeper gate like continuity
 does, and stays quiet in dual display and power. It compares the displayed
 reading in the screen's base unit (REL applied; period uses the reciprocal;
@@ -52,7 +127,7 @@ list: zero, every multiple of the screen's **STEP** up to its ceiling (the
 ceiling kept even when STEP does not divide it), plus the current threshold
 when it is off-grid. STEP picks a decade of the screen's own unit from the
 screen's ladder, defaulting to one that divides the default threshold. The
-armed bits come back at power-on unless ALARM AT POWER UP is off. The sign
+armed bits come back at power-on unless ALARM ARMED AT POWER UP (Utility) is off. The sign
 row appears only on screens that read negative (DC volts, DC current,
 temperature): positive side only, or either side.
 

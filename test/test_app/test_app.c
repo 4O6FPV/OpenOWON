@@ -12,6 +12,7 @@
 #include <string.h>
 
 #include "app.h"
+#include "menu.h"
 #include "clock.h"
 #include "hy3131.h"
 #include "readout.h"
@@ -36,11 +37,11 @@ void tearDown(void) {}
 #define READS(s)  TEST_ASSERT_EQUAL_STRING((s), app.view.reading)
 
 /* The current functions have a panel of their own (docs/ui-panel-framework.md):
- * F5 opens it ("MORE"), F3 switches the INPUT row between the mA jack and the
- * A jack, F5 goes back. */
+ * F5 opens it ("OPTIONS"), F3 switches the INPUT row between the mA jack and
+ * the A jack, F5 goes back. */
 static void pick_jack(app_t *a, int want)  /* 0: the mA jack, 1: the A jack */
 {
-    app_key(a, KEY_F5);                     /* MORE: the rail opens */
+    app_key(a, KEY_F5);                     /* Options: the rail opens */
     app_key(a, KEY_F1);                     /* INPUT: the modal with the jacks */
     int cur = a->range[MEAS_DCI] >= READOUT_CURRENT_A_FIRST ? 1 : 0;
     if (cur != want) {
@@ -1512,6 +1513,8 @@ static void test_menu_information_rows(void)
     app_key(&app, KEY_RIGHT);                                     /* read-only: harmless */
     TEST_ASSERT_TRUE(app.menu_open);
     app_key(&app, KEY_DOWN);
+    TEST_ASSERT_EQUAL_INT(MI_ALARM_PWR, app.menu_sel);            /* the overall alarm row */
+    app_key(&app, KEY_DOWN);
     TEST_ASSERT_EQUAL_INT(0, app.menu_sel);                       /* wraps to the top */
 }
 
@@ -2370,7 +2373,7 @@ static void test_board_aci_low_ranges(void)
     app_key(&app, KEY_F5);                                     /* A jack: not offered */
     TEST_ASSERT_EQUAL_INT(2, app.range[MEAS_ACI]);
     app_build_view(&app);
-    /* F5 is always "More": the function's own page is not offered here, so
+    /* F5 is "Options": the function's own page is not offered here, so
      * the common page is, and the key is there. */
     TEST_ASSERT_FALSE(app.view.key_off & (1u << 4));
     app_key(&app, KEY_I);                                      /* DC current: both jacks */
@@ -3364,7 +3367,7 @@ static void test_f5_keeps_its_own_jobs(void)
     app_select(&app, MEAS_DCI);
     int ri = app.range[MEAS_DCI];
     app_build_view(&app);
-    TEST_ASSERT_EQUAL_STRING("MORE", app.view.key_label[4]);   /* the function's own menu */
+    TEST_ASSERT_EQUAL_STRING("OPTIONS", app.view.key_label[4]);   /* the function's own menu */
     app_key(&app, KEY_F5);
     TEST_ASSERT_EQUAL_UINT8(1, app.panel_level);               /* the panel is open */
     app_build_view(&app);
@@ -3488,7 +3491,7 @@ static void test_saved_mixed_units_in_one_list(void)
     w->dci = 0.0123;
     sim_board_run(&app, 1500);
     app_build_view(&app);
-    TEST_ASSERT_EQUAL_STRING("MORE", app.view.key_label[4]);
+    TEST_ASSERT_EQUAL_STRING("OPTIONS", app.view.key_label[4]);
     int r = app.range[MEAS_DCI];
     save_now();                                              /* the current */
     TEST_ASSERT_EQUAL_INT(r, app.range[MEAS_DCI]);            /* the jack stays */
@@ -3592,9 +3595,9 @@ static void test_f5_off_does_nothing(void)
 {
     app_select(&app, MEAS_DCV);
     app_build_view(&app);
-    TEST_ASSERT_EQUAL_STRING("MORE", app.view.key_label[4]);
+    TEST_ASSERT_EQUAL_STRING("OPTIONS", app.view.key_label[4]);
     app_key(&app, KEY_F5);
-    TEST_ASSERT_EQUAL_UINT8(1, app.panel_level);      /* MORE, on every screen */
+    TEST_ASSERT_EQUAL_UINT8(1, app.panel_level);      /* Options, on every screen */
     app_build_view(&app);
     TEST_ASSERT_EQUAL_STRING("BACK", app.view.key_label[4]);
     app_key(&app, KEY_F5);
@@ -3617,7 +3620,7 @@ static void test_settings_f5_round_trip_and_old_record(void)
 
 static void test_menu_and_setreg_f5_key(void)
 {
-    /* F5 is always "More" now, so the shortcut setting is gone: from the
+    /* F5 is "Options" now, so the shortcut setting is gone: from the
      * Utility menu and from the SCPI registry alike. */
     TEST_ASSERT_NULL(setreg_find("f5_key"));
     for (int i = 0; i < MI_COUNT; i++) TEST_ASSERT_NOT_NULL_MESSAGE(menu_labels[i], menu_labels[i]);
@@ -4367,15 +4370,15 @@ static void test_dbm_and_db_in_the_big_digits(void)
     TEST_ASSERT_FALSE(app.view.bar);
     TEST_ASSERT_FALSE(app.view.hires);
     app_build_view(&app);
-    TEST_ASSERT_EQUAL_STRING("MORE", app.view.key_label[4]);      /* F5 is always More */
+    TEST_ASSERT_EQUAL_STRING("OPTIONS", app.view.key_label[4]);     /* F5 is always Options */
 
     app_key(&app, KEY_MATH);                                      /* dB, against 9.92 dBm */
     sim_board_run(&app, 1000);
     READS("-9.92");
     TEST_ASSERT_EQUAL_STRING("dB", app.view.unit);
     TEST_ASSERT_EQUAL_STRING("0.7746 V AC   REF 9.92 dBm", app.view.sub);
-    TEST_ASSERT_EQUAL_STRING("MORE", app.view.key_label[4]);
-    app_key(&app, KEY_F5);                                        /* MORE */
+    TEST_ASSERT_EQUAL_STRING("OPTIONS", app.view.key_label[4]);
+    app_key(&app, KEY_F5);                                        /* Options */
     app_key(&app, KEY_F4);                                        /* MORE: the second level */
     app_key(&app, KEY_F1);                                        /* the dBm reference row: the modal */
     app_key(&app, KEY_F1);                                        /* the same key: it cycles, 600 -> 800 ohm */
@@ -6395,13 +6398,14 @@ static void test_the_alarm_sounds_over_the_threshold(void)
     TEST_ASSERT_FALSE(app.beeping);
     TEST_ASSERT_FALSE(sim_board_beeping());
 
-    /* With the beeper off, the alarm is still over but silent. */
+    /* The alarm is independent of the BEEPER setting: with the key beeps
+     * off, a reading over the threshold still sounds the alarm tone. */
     app.beeper = false;
     w->dcv = 5.5;
     sim_board_run(&app, 1000);
     TEST_ASSERT_TRUE(alarm_over(&app));
-    TEST_ASSERT_FALSE(app.beeping);
-    TEST_ASSERT_FALSE(sim_board_beeping());
+    TEST_ASSERT_TRUE(app.beeping);
+    TEST_ASSERT_TRUE(sim_board_beeping());
 
     /* An overloaded screen shows OVERLOAD, not a reading: no alarm. */
     app.overload = true;
@@ -6836,10 +6840,18 @@ static void test_the_alarm_settings_by_name(void)
     TEST_ASSERT_EQUAL_INT32(6000, app.alarm_th[ALARM_DCV]);
 }
 
-/* ALARM AT POWER UP: on by default, the armed bits come back after a reboot;
- * off, the threshold and step still come back but the alarm is not armed. */
+/* ALARM ARMED AT POWER UP (Utility's overall preference): on by default,
+ * the armed bits come back after a reboot; off, the threshold and step still
+ * come back but the alarm is not armed. The per-screen alarm rows stay out
+ * of Utility. */
 static void test_the_alarm_powerup_setting(void)
 {
+    TEST_ASSERT_TRUE(menu_item_visible(&app, MI_ALARM_PWR));
+    TEST_ASSERT_EQUAL_STRING("ALARM ARMED AT POWER UP", menu_labels[MI_ALARM_PWR]);
+    TEST_ASSERT_FALSE(menu_item_visible(&app, MI_ALARM_ARMED));
+    TEST_ASSERT_FALSE(menu_item_visible(&app, MI_ALARM_THRESH));
+    TEST_ASSERT_FALSE(menu_item_visible(&app, MI_ALARM_STEP));
+    TEST_ASSERT_FALSE(menu_item_visible(&app, MI_ALARM_SIGN));
     app_select(&app, MEAS_DCV);
     alarm_set_threshold(&app, 6000);
     alarm_set_armed(&app, true);
@@ -6864,12 +6876,12 @@ static void test_the_alarm_powerup_setting(void)
     TEST_ASSERT_TRUE(alarm_armed_at(&app, ALARM_DCV));
 }
 
-/* The alarm page from the keys: F5 -> More -> Alarm -> armed; the tone follows
- * the reading. */
+/* The alarm page from the keys: Options -> More -> Alarm -> armed; the tone
+ * follows the reading. */
 static void test_the_alarm_page_from_the_keys_sounds_the_tone(void)
 {
     app_select(&app, MEAS_DCV);
-    app_key(&app, KEY_F5);                        /* MORE */
+    app_key(&app, KEY_F5);                        /* Options */
     app_key(&app, KEY_F4);                        /* MORE: the second level */
     app_key(&app, KEY_F2);                        /* ALARM: its own rail */
     app_build_view(&app);
@@ -6881,7 +6893,7 @@ static void test_the_alarm_page_from_the_keys_sounds_the_tone(void)
     TEST_ASSERT_TRUE(alarm_armed(&app));
     TEST_ASSERT_EQUAL_UINT8(0, app.panel_pick);
     app_key(&app, KEY_F5);                        /* back to the second level */
-    app_key(&app, KEY_F5);                        /* back to More */
+    app_key(&app, KEY_F5);                        /* back to Options */
     app_key(&app, KEY_F5);                        /* close */
     TEST_ASSERT_EQUAL_UINT8(0, app.panel_level);
 
@@ -7048,6 +7060,95 @@ static void test_the_alarm_choices_and_options(void)
     TEST_ASSERT_EQUAL_STRING("", opt);
 }
 
+
+/* The soft key says what it is set to, not just ON: REL reads OFF, then
+ * the offset itself with its prefix and unit ("50uV"). */
+static void test_the_rel_button_shows_off_or_the_offset(void)
+{
+    app_select(&app, MEAS_DCV);
+    w->dcv = 1.0;
+    sim_board_run(&app, 1000);
+    app_build_view(&app);
+    TEST_ASSERT_EQUAL_STRING("REL", app.view.key_label[0]);
+    TEST_ASSERT_EQUAL_STRING("OFF", app.view.key_value[0]);
+    app_key(&app, KEY_F1);                       /* REL at 1.0 V */
+    app_build_view(&app);
+    TEST_ASSERT_EQUAL_STRING("1V", app.view.key_value[0]);
+    app.rel_value = 50e-6;
+    app_build_view(&app);
+    TEST_ASSERT_EQUAL_STRING("50uV", app.view.key_value[0]);
+    app.rel_value = 1.5e3;
+    app_build_view(&app);
+    TEST_ASSERT_EQUAL_STRING("1.5kV", app.view.key_value[0]);
+    app_key(&app, KEY_F1);                       /* off again */
+    app_build_view(&app);
+    TEST_ASSERT_EQUAL_STRING("OFF", app.view.key_value[0]);
+
+    app_select(&app, MEAS_OHM2);
+    w->ohm = 1230.0;
+    sim_board_run(&app, 1000);
+    app_key(&app, KEY_F1);
+    app_build_view(&app);
+    TEST_ASSERT_EQUAL_STRING("1.23kOhm", app.view.key_value[0]);
+
+    app_select(&app, MEAS_TEMP);
+    w->temp_c = 25.0; w->cj_c = 25.0;
+    sim_board_run(&app, 5000);
+    app_key(&app, KEY_F1);
+    app_build_view(&app);
+    TEST_ASSERT_EQUAL_STRING("25\xC2\xB0" "C", app.view.key_value[0]);
+
+    /* The period screen still subtracts the frequency from the frequency
+     * (test_the_alarm_follows_the_period_screen), so the offset is in Hz. */
+    app_select(&app, MEAS_FREQ);
+    w->freq = 1000.0;
+    sim_board_run(&app, 3000);
+    app_key(&app, KEY_F1);                       /* REL at 1 kHz */
+    app_key(&app, KEY_FREQ);                     /* period screen */
+    TEST_ASSERT_TRUE(app.period);
+    app_build_view(&app);
+    TEST_ASSERT_EQUAL_STRING("1kHz", app.view.key_value[0]);
+    app_key(&app, KEY_F1);                       /* off */
+    app_key(&app, KEY_FREQ);                     /* back to frequency */
+
+    /* Diode reads volts; the offset is shown in them. */
+    app_select(&app, MEAS_DIODE);
+    w->diode = 0.65;
+    sim_board_run(&app, 1000);
+    app_key(&app, KEY_F1);
+    app_build_view(&app);
+    TEST_ASSERT_EQUAL_STRING("650mV", app.view.key_value[0]);
+    app_key(&app, KEY_F1);                       /* off */
+}
+
+/* An armed alarm keeps working in the Graph and Histogram views: the sound
+ * follows the reading there as it does in the number view. */
+static void test_the_alarm_continues_in_graph_and_histogram(void)
+{
+    app_select(&app, MEAS_DCV);
+    alarm_set_threshold(&app, 1000);              /* 1.0 V */
+    alarm_set_armed(&app, true);
+    w->dcv = 2.0;
+    app_key(&app, KEY_F3);                        /* NUM+G */
+    app_key(&app, KEY_F3);                        /* NUM+H */
+    app_key(&app, KEY_F3);                        /* GRAPH */
+    TEST_ASSERT_EQUAL_INT(SCREEN_GRAPH, app.screen);
+    sim_board_run(&app, 1000);
+    TEST_ASSERT_TRUE(alarm_over(&app));
+    TEST_ASSERT_TRUE(app.beeping);
+    TEST_ASSERT_TRUE(sim_board_beeping());
+    app_key(&app, KEY_F3);                        /* HISTOGRAM */
+    TEST_ASSERT_TRUE(app.graph_hist);
+    sim_board_run(&app, 1000);
+    TEST_ASSERT_TRUE(alarm_over(&app));
+    TEST_ASSERT_TRUE(app.beeping);
+    TEST_ASSERT_TRUE(sim_board_beeping());
+    w->dcv = 0.5;
+    sim_board_run(&app, 1000);
+    TEST_ASSERT_FALSE(alarm_over(&app));
+    TEST_ASSERT_FALSE(app.beeping);
+    TEST_ASSERT_FALSE(sim_board_beeping());
+}
 
 int main(void)
 {
@@ -7304,5 +7405,7 @@ int main(void)
     RUN_TEST(test_the_continuity_beeper_keeps_its_gate);
     RUN_TEST(test_the_alarm_is_quiet_in_dual_and_power);
     RUN_TEST(test_the_alarm_choices_and_options);
+    RUN_TEST(test_the_rel_button_shows_off_or_the_offset);
+    RUN_TEST(test_the_alarm_continues_in_graph_and_histogram);
     return UNITY_END();
 }

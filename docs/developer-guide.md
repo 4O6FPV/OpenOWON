@@ -251,18 +251,22 @@ A setting that belongs to one function only - a per-function threshold, say
 - goes in the settings record too (step 4 above) and in the function's own
 page rows (`lib/app/panel.c`).
 
-Putting it on the **menu** - the F5 **More** page, a row that is not a
+Putting it on the **menu** - the F5 **Options** page, a row that is not a
 setting, a function's own page, and the keys the engine already owns - is
 step 5b just below.
 
 ### 5b. Put it on the menu (the panel framework)
 
-F5 is **More** on every screen: it opens a *page* of rows drawn by one engine
-(`lib/app/panel.c`). A row on the common page names a *setting* from the
-settings table (`lib/app/uivalue.c`), so the usual feature needs no menu code
-at all: the table row from step 5 **is** its menu entry. The design is
+F5 is **Options** on every screen: it opens a *page* of rows drawn by one
+engine (`lib/app/panel.c`). A row on the common page names a *setting* from
+the settings table (`lib/app/uivalue.c`), so the usual feature needs no menu
+code at all: the table row from step 5 **is** its menu entry. The design is
 [ui-panel-framework.md](ui-panel-framework.md); the rules a row must keep are
-[decisions.md](decisions.md).
+[decisions.md](decisions.md). In short: **Options** is the F5 page and
+**More** is only a row inside Options that opens another page; buttons show
+their value (REL's offset, ALARM's threshold), never a ">" arrow; a MORE row
+shows its place among the pages (`1/3`) and the last page has none; absent rows
+compact to F1 and a MORE whose target has no content is hidden.
 
 **a. A setting on the common page.** Add a `panel_row_t` to `common_rows[]`
 in `lib/app/panel.c`:
@@ -285,7 +289,11 @@ in `lib/app/panel.c`:
   stay on the rail and **MORE** on the fourth key opens the rest on a second
   level (up to four rows and BACK): `more_rows[]` and `current_more_rows[]`
   in `panel.c`, reached by `PANEL_PAGE` rows (`PAGE_MORE2`,
-  `PAGE_CURRENT2`). A long list of settings belongs on a full page
+  `PAGE_CURRENT2`). Give an opening `PANEL_PAGE` row its text in `slot`
+  (`PANEL_PAGE_VALUE_MORE` for a count, `PANEL_PAGE_VALUE_ALARM` for the
+  alarm state, `NONE` for blank) - never a ">" glyph. Available rows compact
+  to F1 (`rail_row_index`), and a row whose target page has no content is
+  hidden (`page_has_content`). A long list of settings belongs on a full page
   (`default_pages[]`, `PANEL_VIEW_FULL`, up to `PANEL_MAXROWS` = 12 rows).
 
 **b. A row that is not a setting.** `panel_row_t.kind`:
@@ -296,14 +304,19 @@ in `lib/app/panel.c`:
 | `PANEL_CHOICE` | one of the row's `choices[]` (name + value) | the choice table |
 | `PANEL_NUM` | min..max, a step per press | the row's `pset[fn]` slot |
 | `PANEL_HOOK` | the meter's own state (the input jack) | three cases: `panel_hook_choices/value/set` |
-| `PANEL_PAGE`, `PANEL_BACK`, `PANEL_EXIT`, `PANEL_INFO` | navigation, read-only | nothing |
+| `PANEL_PAGE` | opens another page; `slot` is a `panel_page_value_t` for its text (`NONE` blank, `MORE` the page count, `ALARM` OFF/threshold) | nothing |
+| `PANEL_BACK`, `PANEL_EXIT`, `PANEL_INFO` | navigation, read-only | nothing |
 
 `PANEL_CHOICE` and `PANEL_NUM` keep their value in the function's own slot
 (`app.pset[a->fn][slot]`, `PANEL_NSLOT` = 4), which the settings record
 carries; a `PANEL_HOOK` costs code, so prefer a setting. A setting that is
 only on a panel page (not the Utility menu) is hidden there with
-`menu_item_visible()` returning false - the alarm's five rows do that - and
-still gets its SCPI name by being in the table and in `setreg.c`'s `order[]`.
+`menu_item_visible()` returning false - the alarm's four per-screen rows do
+that; an overall preference such as `MI_ALARM_PWR` stays visible in Utility
+with a descriptive label - and still gets its SCPI name by being in the table
+and in `setreg.c`'s `order[]`. A feature with a state to show in the top
+bar adds a `ui_set_*` call in `lib/ui/ui.c` (see `ui_set_battery` and
+`ui_set_alarm`), set from `app_build_view()`.
 
 **c. A list of choices.** A setting that prints a list (`UVF_NAMES`,
 `UVF_THEME`, `UVF_OHM16`) gets its box from `uivalue_choices()`, which knows

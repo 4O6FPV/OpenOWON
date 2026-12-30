@@ -112,7 +112,7 @@ The card is **194 bytes**, in three parts (with room left over):
 | --- | --- | --- |
 | The old preferences | 0-55 | **byte for byte unchanged** - the same 56 values in the same places |
 | The per-function shelves | 56-143 | 88 bytes = **11 functions x 4 shelves x 2 bytes** |
-| The threshold alarm | 144-193 | 50 bytes = **9 screens**: thresholds (9 x 4 bytes), steps (9 bytes), armed bits (2 bytes), sign bits (2 bytes), the at-power-up flag (1 byte) |
+| The threshold alarm | 144-193 | 50 bytes = **9 screens**: thresholds (9 x 4 bytes), steps (9 bytes), armed bits (2 bytes), sign bits (2 bytes), the at-power-up flag (1 byte; Utility's ALARM ARMED AT POWER UP) |
 | Free for the next settings | 194-239 | 46 bytes, appended after the alarm |
 
 Each of the 11 functions gets **4 shelves**. Each shelf holds one signed

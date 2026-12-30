@@ -225,7 +225,7 @@ var GROUPS = [['Display', ['backlight', 'dim', 'theme', 'bargraph', 'fixed_digit
 var LABEL = { backlight: 'Backlight', dim: 'Dim after', theme: 'Theme on the meter', bargraph: 'Bar graph', fixed_digits: 'Fixed-width digits', hires: 'HI-RES: one more digit in DC volts (resolution, not accuracy)', batt_gauge: 'Battery gauge',
   speed: 'Speed', cont_threshold: 'Continuity threshold (Ω)', diode_threshold: 'Diode threshold (0.1 V)', temp_unit: 'Temperature unit',
   cj_offset: 'CJ offset (0.1 °C)', rtd_leads: 'PT100 leads (mΩ)', dbm_ref: 'dBm reference', db_ref: 'dB reference (0.01 dBm)',
-  alarm_armed: 'Alarm armed', alarm_threshold: 'Alarm threshold (screen unit)', alarm_step: 'Alarm threshold step', alarm_sign: 'Alarm sign (+ or ±)', alarm_powerup: 'Alarm at power up',
+  alarm_armed: 'Alarm armed', alarm_threshold: 'Alarm threshold (screen unit)', alarm_step: 'Alarm threshold step', alarm_sign: 'Alarm sign (+ or ±)', alarm_powerup: 'Alarm armed at power up',
   beeper: 'Beeper', beep_pitch: 'Beep pitch (Hz)',
   beep_volume: 'Beep volume (%)', beep_style: 'Beep style', beep_attack: 'Attack (ms)', beep_release: 'Release (ms)', beep_glide: 'Glide (%)',
   beep_pattern: 'Pattern', click_len: 'Click length (ms)', click_volume: 'Click volume (%, 0 = off)', wifi: 'Wi-Fi', wifi_setup: 'Wi-Fi setup mode', baud: 'Baud (USB side)',

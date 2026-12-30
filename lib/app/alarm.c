@@ -343,11 +343,13 @@ bool alarm_over(app_t *a)
 }
 
 /* The alarm's sound: it owns the beeper's gate while it is sounding, and it
- * stays quiet where a beep already means something (continuity). */
+ * stays quiet where a beep already means something (continuity). It is not
+ * gated by the BEEPER setting: turning the key beeps off must not silently
+ * disarm the alarm. */
 void alarm_sound(app_t *a)
 {
     if (a->fn == MEAS_CONT) { alarm_over(a); return; }   /* continuity owns the gate */
-    bool want = a->beeper && alarm_has(a) && !a->dual && !a->power && alarm_over(a);
+    bool want = alarm_has(a) && !a->dual && !a->power && alarm_over(a);
     if (want != a->beeping) sound_gate(&a->snd, want, a->p->millis());
     a->beeping = want;
 }

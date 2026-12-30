@@ -29,16 +29,19 @@ the table below.
 | `feature/experimental-table-system` (and the panel's keys: the Range key, the modal's owner, the dBm reference's box) | 123,476 | 60,844 |
 | `feature/experimental-table-system` (merged with `main` at 0.2.6-rc1, the modal window and the warning sweep) | **123,812** | **60,508** |
 | `feature/alarm` (the threshold alarm on the panel framework, on PR #87's settings headroom) | 128,560 | 55,760 |
+| `feature/alarm` (feedback: Options, button values, page counts, top-bar A, Utility power-up, rail compaction) | **129,608** | **54,712** |
 
 **The cap is now the region's maximum.** `scripts/flash-size.py` used to carry
 the image's own size as its cap, so every change that grew the image had to
 raise it. The cap is now the region's own size - **184,320 bytes** - so it
 does not move as the work grows, and it cannot be raised past what the
-linker allows. On `feature/alarm` the image is **128,560 bytes**; the
-region has **55,760 bytes** free for the work that is left. The threshold
-alarm cost **4,748 bytes** over `main` (the alarm logic, the panel's second
-level and five settings rows), on top of PR #87's settings headroom from
-`main`'s **123,812 bytes** (60,508 free).
+linker allows. On `feature/alarm` the image is **129,608 bytes**; the
+region has **54,712 bytes** free for the work that is left. The threshold
+alarm with the owner's feedback pass cost **5,796 bytes** over `main` (the
+alarm logic, the panel's second level and five settings rows, the page-count
+walk, rail compaction and the top-bar A; the feedback pass alone was 1,048
+bytes over the initial alarm commit, 129,608 vs 128,560), on top of PR #87's
+settings headroom from `main`'s **123,812 bytes** (60,508 free).
 
 **The old budget note was stale.** It was written before the label fonts went
 to 2 bits per pixel, and it is the reason the panel framework looked

@@ -669,6 +669,64 @@ static void test_the_current_item_is_drawn_in_the_accent(void)
     }
 }
 
+/* The top bar's alarm marker: a green A just left of the battery gauge, or
+ * at the right edge when the gauge is off; nothing outside the bar moves. */
+static void test_the_top_bar_shows_the_alarm_marker(void)
+{
+    static rgb565_t off[SCR_W * SCR_H];
+    const int ar = SCR_W - RAIL_W - 10;                   /* gauge off: right edge */
+    const int aw = fb_text_w("A", 2);
+    int n = 0, minx = SCR_W, maxx = -1, ok = 0;
+
+    ui_set_alarm(false);
+    ui_set_battery(-1);
+    fb_init(&f, buf, SCR_W, SCR_H);
+    screen_measure(&f, &theme_dark, "1.0000", "V DC", "", false, NULL, 0, "AUTO 5 V", "DCV", true);
+    memcpy(off, buf, sizeof off);
+
+    ui_set_alarm(true);
+    screen_measure(&f, &theme_dark, "1.0000", "V DC", "", false, NULL, 0, "AUTO 5 V", "DCV", true);
+    for (int y = 0; y < BAR_H; y++)
+        for (int x = 0; x < SCR_W; x++) {
+            rgb565_t p = buf[y * SCR_W + x];
+            if (p == off[y * SCR_W + x]) continue;
+            n++;
+            if (x < minx) minx = x;
+            if (x > maxx) maxx = x;
+            if (p == theme_dark.ok) ok++;
+        }
+    TEST_ASSERT_TRUE_MESSAGE(n > 0, "the A was not drawn");
+    TEST_ASSERT_TRUE_MESSAGE(ok > 0, "the A is not in the status green");
+    TEST_ASSERT_TRUE(minx >= ar - aw - 2);
+    TEST_ASSERT_TRUE(maxx <= ar + 1);
+    for (int y = BAR_H; y < SCR_H; y++)
+        for (int x = 0; x < SCR_W; x++)
+            TEST_ASSERT_EQUAL_HEX16(off[y * SCR_W + x], buf[y * SCR_W + x]);
+
+    /* With the battery gauge on, the A moves left of it with a gap. */
+    const int bx = SCR_W - RAIL_W - 10 - 3 - 28;          /* battery body's left */
+    ui_set_battery(50);
+    ui_set_alarm(false);
+    screen_measure(&f, &theme_dark, "1.0000", "V DC", "", false, NULL, 0, "AUTO 5 V", "DCV", true);
+    memcpy(off, buf, sizeof off);
+    ui_set_alarm(true);
+    screen_measure(&f, &theme_dark, "1.0000", "V DC", "", false, NULL, 0, "AUTO 5 V", "DCV", true);
+    n = 0; minx = SCR_W; maxx = -1;
+    for (int y = 0; y < BAR_H; y++)
+        for (int x = 0; x < SCR_W; x++) {
+            if (buf[y * SCR_W + x] == off[y * SCR_W + x]) continue;
+            n++;
+            if (x < minx) minx = x;
+            if (x > maxx) maxx = x;
+        }
+    TEST_ASSERT_TRUE(n > 0);
+    TEST_ASSERT_TRUE(maxx <= bx - 8);
+    TEST_ASSERT_TRUE(minx >= bx - 8 - aw - 2);
+
+    ui_set_alarm(false);
+    ui_set_battery(-1);
+}
+
 int main(void)
 {
     UNITY_BEGIN();
@@ -703,5 +761,6 @@ int main(void)
     RUN_TEST(test_every_theme_has_a_highlight_of_its_own);
     RUN_TEST(test_the_highlight_differs_from_the_main_text);
     RUN_TEST(test_the_current_item_is_drawn_in_the_accent);
+    RUN_TEST(test_the_top_bar_shows_the_alarm_marker);
     return UNITY_END();
 }
