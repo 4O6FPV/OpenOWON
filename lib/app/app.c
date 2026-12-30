@@ -1,5 +1,6 @@
 /* The meter application. See app.h and docs/app.md. */
 #include "app.h"
+#include "alarm.h"
 #include "clock.h"
 
 #include <math.h>
@@ -176,6 +177,7 @@ static void prefs_defaults(app_t *a)
     a->wifi_on = 1;                     /* B42 */
     a->rec_cursor = -1;
     a->rec_step = 1;
+    alarm_defaults(a);                  /* the threshold alarm's own defaults */
 }
 
 void app_apply_prefs(app_t *a)
@@ -219,7 +221,7 @@ void app_init(app_t *a, const platform_t *p)
 
     /* Power-on settings, if this board persists them.
      *
-     * The record is 144 bytes and lives in a 256 byte store slot.  A
+     * The record is 194 bytes and lives in a 256 byte store slot.  A
      * record written by an older firmware is a 128 byte slot, so it is read
      * with the old layout and carried over: the old slots are read first
      * (the newest of them), and the new ones after.  Reading the old layout
@@ -244,6 +246,8 @@ void app_init(app_t *a, const platform_t *p)
         int k = store_load(&a->store, buf, sizeof buf, &ver);
         if (k > 0) settings_apply(a, buf, (size_t)k, ver);
     }
+    /* The alarm comes back armed only if the user asked for that. */
+    if (!a->alarm_powerup) a->alarm_armed_bits = 0;
     if (!app_fn_avail(a, a->fn)) a->fn = MEAS_DCV;   /* saved on a board that had it */
     a->saved_len = settings_pack(a, a->saved, sizeof a->saved);
     stats_reset(a);
@@ -667,10 +671,23 @@ static bool rel_volts(const app_t *a)
     return a->rel && !db_on(a);
 }
 
-static double displayed(const app_t *a)
+double app_displayed(const app_t *a)
 {
     return rel_volts(a) ? a->value - a->rel_value : a->value;
 }
+
+double app_alarm_value(const app_t *a)
+{
+    double v = app_displayed(a);
+    int r = a->range[a->fn];
+    if (a->fn == MEAS_ACV || a->fn == MEAS_ACI || a->fn == MEAS_CAP)
+        v = meas_suppress_small(a->fn, r, v, false, rel_volts(a));
+    else if (a->fn == MEAS_FREQ && a->period)
+        v = v != 0.0 ? 1.0 / v : 0.0;
+    return v;
+}
+
+static double displayed(const app_t *a) { return app_displayed(a); }
 
 /* Volts to what MATH shows: dBm into the reference impedance, or dB against
  * the dB reference; with REL on, dB against the level REL was pressed at
@@ -1424,6 +1441,7 @@ void app_step(app_t *a)
         a->last_update = now;
         update(a);
     }
+    alarm_sound(a);                      /* the alarm follows the digits */
     sound_out(a, p->millis());
     persist(a, now);
     /* Recording every 15 ms makes every sample a change; a frame costs

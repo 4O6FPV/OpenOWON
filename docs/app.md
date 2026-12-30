@@ -434,15 +434,17 @@ once real captures exist.
 
 The plain-language version of this section is
 [settings-record.md](settings-record.md): what a settings record is, why it
-grew from 56 to 144 bytes, and what it costs.
+grew from 56 to 194 bytes, and what it costs.
 
 `lib/store` keeps power-on settings (function, ranges per function,
 autorange, period mode, dBm reference, continuity threshold, beeper,
-backlight, theme, every Utility menu row, and the recording mode and interval) in two 2 KB pages at 0x0803B800, with append-only 256-byte
-records (the record itself is 144 bytes; it grew for the functions' own
-settings, `app_t.pset`). Bytes 144..239 are free for new settings, appended
-the same way (issue #74). Each record has a sequence number and CRC32, and
-the magic word is
+backlight, theme, every Utility menu row, the recording mode and interval,
+and the threshold alarm's thresholds, steps, armed state, sign and
+at-power-up flag) in two 2 KB pages at 0x0803B800, with append-only
+256-byte records (the record itself is 194 bytes; it grew for the
+functions' own settings, `app_t.pset`, and then for the alarm). Bytes
+194..239 are free for new settings, appended the same way (issue #74).
+Each record has a sequence number and CRC32, and the magic word is
 written last.
 
 - **Power cuts.** `test_store` cuts power at every operation of a save, at
@@ -464,7 +466,11 @@ what tells the layouts apart, not the version number, so the record can grow
 again without a migration: a record one field shorter is still the newest
 one and still wins. The per-function shelves were halved from 8 to 4 slots
 on 2026-12-29 (232 to 144 bytes) to leave room for shared settings (issue
-#74); the shelves were empty, so nothing on a meter's card changed.
+#74); the shelves were empty, so nothing on a meter's card changed. The
+threshold alarm later appended its 50-byte block at 144..193 (194 bytes in
+all). A card shorter than 194 bytes leaves the alarm at its defaults, and
+the old 232-byte 0.2.6-rc1 card is skipped for both the shelves and the
+alarm block by its length, so old shelf bytes are never read as either.
 
 A record written by the firmware before the shelves (0.2.5 and earlier) sits
 in a 128-byte slot, so the boot reads that layout first and the 256-byte

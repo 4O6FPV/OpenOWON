@@ -3,14 +3,110 @@
 Decisions worth keeping, with the reason. One entry each: what was decided,
 why, and what it costs. The code is the truth; this is the why.
 
+## 2026-12-29: a rail of more than four rows overflows to MORE on the fourth key
+
+**Decision.** A rail holds five keys and **BACK** takes the last, so four
+rows fit beside it. When a rail has more than four shared items, the first
+three stay on the rail and **MORE** on the fourth key opens a second level
+with the rest (up to four rows and **BACK**) - the rule the owner set for the
+alarm. On DC volts the common rail is SPEED, BEEPER, THEME, MORE, BACK;
+MORE opens dBm REF, ALARM, AT PWR, (blank), BACK. On the current functions
+INPUT, SPEED, THEME, MORE, BACK; MORE opens BEEPER, ALARM, AT PWR, (blank),
+BACK.
+
+**Why.** The common rail had four items (speed, beeper, theme, dBm
+reference) and the alarm adds two more (alarm and its power-up row). A
+second level is already the framework's page mechanism (`PANEL_PAGE`): MORE
+is a row, not a new engine, and the three most-used rows stay one press
+away. The dBm reference moved with the overflow, from the fourth key to the
+second level, so the row that only matters in volts is no longer the one
+pushing others out.
+
+**Cost.** One extra press to the dBm reference and the alarm; two page
+tables and page ids (`PAGE_MORE2`, `PAGE_CURRENT2`). The current functions
+kept the jack first and moved the beeper to their second level to make room.
+The rule is in the user guide (docs/features.md) and the developer guide
+(5b).
+
+## 2026-12-29: the threshold alarm, named alarm, on the panel engine
+
+**Decision.** The old "buzz" work is implemented as **alarm**: the old name
+was dropped for clarity (it also collided with the 10 A duty warning's alarm
+beep, renamed in its own change). `lib/app/alarm.[ch]` holds the nine-screen
+table (DC volts, AC volts, DC current, AC current, ohms shared by the two
+ohm screens, capacitance, frequency rate, frequency period, temperature),
+the per-screen state, the hysteresis and the tone. Its rows are five settings
+in the table (`uivalue.c`): `alarm_armed`, `alarm_threshold`,
+`alarm_step`, `alarm_sign`, `alarm_powerup`; they are hidden from the
+Utility menu (`menu_item_visible`), reached on the alarm rail
+(F5 -> MORE -> ALARM), and get their SCPI names from the same table and
+`setreg.c`'s `order[]`. The alarm owns the beeper gate like continuity
+does, and stays quiet in dual display and power. It compares the displayed
+reading in the screen's base unit (REL applied; period uses the reciprocal;
+temperature always °C even when the display shows °F or K; an AC/ACI/CAP
+reading below the LOW floor counts as zero; an overload or no reading is
+quiet), rounds to counts, trips at the threshold and holds until a band below
+it (1 % of the threshold, at least 2 counts, never more than 25 % of it). A
+threshold of zero disarms the screen. **THRES** is a step grid, not a fixed
+list: zero, every multiple of the screen's **STEP** up to its ceiling (the
+ceiling kept even when STEP does not divide it), plus the current threshold
+when it is off-grid. STEP picks a decade of the screen's own unit from the
+screen's ladder, defaulting to one that divides the default threshold. The
+armed bits come back at power-on unless ALARM AT POWER UP is off. The sign
+row appears only on screens that read negative (DC volts, DC current,
+temperature): positive side only, or either side.
+
+**Storage.** The alarm block is appended at 144..193 (50 bytes: nine
+thresholds u32 LE at 144..179, nine step indices at 180..188, armed bits u16
+LE at 189..190, sign bits u16 LE at 191..192, power-up flag at 193) with
+**no version bump and no record-size change** (version 1, 256-byte store
+slot, 240-byte payload); `SETTINGS_FULL_LEN` goes from 144 to 194 and 46
+bytes remain free (194..239). The sign bits are u16, not u8, because
+temperature is the ninth screen (bit 8). Older/shorter records leave the
+alarm at its defaults. The 0.2.6-rc1 record is exactly 232 bytes with old
+eight-shelf data at 56..231, overlapping both the new shelves and the alarm
+block, so both reads are gated on `len != 232` (`OLD_EIGHT_SHELF_LEN`,
+with a static assert keeping `SETTINGS_FULL_LEN` from ever being 232
+again). The thresholds are stored per screen, not per function, because ohms
+shares two functions and frequency has two screens.
+
+**Why.** A threshold alarm is a universal measuring-screen feature, not a
+bespoke submenu: the panel framework already gives every screen a rail, a
+box and settings rows, so one table row per screen is the whole feature.
+Naming it "alarm" matches the front panel and the SCPI/service vocabulary;
+"buzz" was ambiguous with the 10 A warning. The block is appended, not
+versioned, because the record already grows by length and the 0.2.6-rc1
+eight-shelf layout was the one collision to guard against. The threshold is a
+step grid rather than the old work's fixed ladder of preset values: a fixed
+list cannot reach an arbitrary threshold, while a decade STEP gives a coarse
+sweep of the range in a few presses and a fine STEP lands on a value. Zero
+first is the unambiguous "off".
+
+**What is deliberately not in this change.** Continuity and diode have no
+alarm screen. Continuity's beeper already means "below the continuity
+threshold" (50 Ω default) and the diode beep is one edge per forward
+junction (0.7 V), so neither is the "above a threshold" alarm this first
+change implements; replacing their keys with a first-class alarm needs a
+direction setting ("lower than") and is a separate follow-up. Dual display
+and power have no alarm (the primary reading owns the screen). The SCPI
+surface is the settings names only - no dedicated `VOLTage:ALARm` commands
+yet.
+
+**Cost.** 50 bytes of the settings record (46 still free); the alarm arrays
+in `app_t` (51 bytes); flash difference measured in `docs/flash-budget.md`.
+Tests: the alarm unit tests in `test_app` (defaults, hysteresis, REL/sign,
+period, record round trip and validation, SCPI names, power-up, keys,
+continuity/dual/power gates, choices/options), `test_panel` for the rails and
+overflow, and `scenarios/alarm.sim`.
+
 ## 2026-12-29: four shelves a function, so the settings record has room
 
 **Decision.** Each function's own settings array is four int16 slots, not
 eight (`PANEL_NSLOT` = 4 in `lib/app/panel.h`). The settings record is 144
 bytes (56 preferences + 11 x 4 x 2 shelves), still in a 256-byte store
-record, still version 1. Bytes 144..239 (96 bytes) are free for the next
-shared settings: append them after the shelves and read them only when the
-record is long enough. This is the first step on issue #74.
+record, still version 1. Bytes 144..239 (96 bytes) are free at this step
+for the next shared settings: append them after the shelves and read them
+only when the record is long enough. This is the first step on issue #74.
 
 **Why.** The eight shelves a function were 176 of the record's 240 payload
 bytes and no shipped row uses any of them; only 8 bytes were left for a new
@@ -25,8 +121,11 @@ read this card's 56 preference bytes (its shelf read is gated on a length
 this card does not reach), so going back a version keeps the preferences.
 
 **Cost.** A function has four own numbers rather than eight (88 bytes less
-RAM). An older 232-byte card's bytes 56..143 are read as the new shelves and
-are zero in every field build; its bytes past 144 are ignored.
+RAM). An older 232-byte card's bytes 56..143 would be read as the new shelves
+and are zero in every field build; its bytes past 144 would be ignored. (The
+threshold alarm change later appends its block at 144..193 and gates both the
+shelf and alarm reads on `len != 232`, so that old card is skipped for both;
+see the entry above.)
 
 ## 2026-12-28: the panel framework's keys, after the first hands-on run
 

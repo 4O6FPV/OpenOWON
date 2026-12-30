@@ -80,6 +80,7 @@ static const char *field(const app_t *a, const char *f)
     if (!strcmp(f, "reading")) return v->reading;
     if (!strcmp(f, "notice")) return v->notice;                 /* B48 */
     if (!strcmp(f, "power")) return sim_board_powered() ? "on" : "off";
+    if (!strcmp(f, "beep")) return sim_board_beeping() ? "on" : "off";   /* the tone */
     if (!strcmp(f, "unit")) return v->unit;
     if (!strcmp(f, "range")) return v->range;
     if (!strcmp(f, "func")) return v->func;

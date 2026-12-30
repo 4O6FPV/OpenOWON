@@ -13,6 +13,7 @@
 #include <stdint.h>
 
 #include "acquire.h"
+#include "alarm.h"
 #include "datalog.h"
 #include "savelist.h"
 #include "link.h"
@@ -228,7 +229,7 @@ typedef struct app {
     uint16_t  cont_threshold;         /* ohms, default 50 (stock prefs +0x14) */
     uint8_t   diode_th_dv;            /* diode beep threshold, 0.1 V steps (B18), default 7 */
     bool      beeper;
-    bool      beeping;                /* continuity wants the tone */
+    bool      beeping;                /* continuity or the alarm wants the tone */
     sound_t   snd;                    /* beeper: pitch, volume, style (B57) */
     bool      junction;               /* diode: a forward drop is across the leads */
 
@@ -317,6 +318,14 @@ typedef struct app {
     uint8_t   panel_sel;              /* the row under the cursor */
     uint8_t   panel_pick;             /* 0: none; else the row + 1 that opened the picker */
     app_key_t panel_owner;            /* the key that opened the picker: it cycles the choices */
+    /* The threshold alarm, per screen: the threshold in the screen's own
+     * base unit, the ladder's index, and the armed and sign bits. */
+    int32_t   alarm_th[ALARM_NSCREEN];
+    uint8_t   alarm_step[ALARM_NSCREEN];
+    uint16_t  alarm_armed_bits;
+    uint16_t  alarm_sign_bits;
+    bool      alarm_sounding;         /* the alarm is on: its hysteresis latch */
+    bool      alarm_powerup;          /* the armed state survives a power cycle */
     int16_t   pset[MEAS_NFUNC][PANEL_NSLOT];   /* the functions' own settings */
     uint8_t   cal_sel;
 
@@ -389,6 +398,11 @@ void app_sound(app_t *a, snd_event_t e);
  * -8 (a step is already running). Progress in a->cal_job. */
 int  app_ucal_start(app_t *a, bool gain, double target);
 void app_select(app_t *a, meas_fn_t fn);
+/* The value the digits show: REL subtracted, in SI. */
+double app_displayed(const app_t *a);
+/* The reading the threshold alarm compares: REL applied, AC below the floor
+ * suppressed, and the period screen's reciprocal (temperature stays in C). */
+double app_alarm_value(const app_t *a);
 /* Reconfigure the front end for the current function and range: the AFE, the
  * filter and the measurement window start again. */
 void app_restart(app_t *a);

@@ -49,10 +49,19 @@
  * Bytes are only ever appended; a shorter record leaves the rest at defaults.
  * 56..143 the functions' own shelves (11 x 4 int16; was 11 x 8 until
  *   2026-12-29, when the shelves were halved to make room for the next
- *   shared settings - issue #74). 144..239 free.
+ *   shared settings - issue #74).
+ * 144..179 the threshold alarm's nine thresholds, u32 LE, in the screens'
+ *   own base units (alarm.h)
+ * 180..188 the alarm's nine step indices (u8)
+ * 189..190 the armed bits, one per screen (u16 LE)
+ * 191..192 the sign bits: either sign, on the screens that read negative
+ *   (u16 LE)
+ * 193     the armed state at power-up (0: off, 1: comes back)
+ * 194..239 free.
  */
 #include "settings.h"
 
+#include "alarm.h"
 #include "app.h"
 #include "store.h"
 
@@ -64,10 +73,20 @@
 
 _Static_assert(SETTINGS_MAX_LEN <= SETTINGS_RECORD_SIZE - STORE_HEADER_SIZE,
                "a settings record must fit one store record");
-_Static_assert(SETTINGS_FULL_LEN == 56 + MEAS_NFUNC * PANEL_NSLOT * 2,
-               "SETTINGS_FULL_LEN must be the preferences plus the shelves");
+_Static_assert(SETTINGS_SHELVES_LEN == 56 + MEAS_NFUNC * PANEL_NSLOT * 2,
+               "SETTINGS_SHELVES_LEN must be the preferences and the shelves");
+_Static_assert(SETTINGS_FULL_LEN == SETTINGS_SHELVES_LEN
+                                 + ALARM_NSCREEN * 4 + ALARM_NSCREEN + 2 + 2 + 1,
+               "SETTINGS_FULL_LEN must be the preferences, the shelves and the alarm");
 _Static_assert(SETTINGS_FULL_LEN <= SETTINGS_MAX_LEN,
                "what settings_pack writes must fit the record's payload");
+/* The 0.2.6-rc1 record is exactly 232 bytes (56 preferences + 11 x 8 x 2
+ * shelves), with eight-shelf data at 56..231; its bytes are not the new
+ * shelves or the alarm block, so both reads below skip that length. */
+#define OLD_EIGHT_SHELF_LEN 232
+_Static_assert(SETTINGS_FULL_LEN != OLD_EIGHT_SHELF_LEN,
+               "232 bytes is the old eight-shelf record");
+_Static_assert(SETTINGS_SHELVES_LEN >= 56, "the shelves start after the preferences");
 
 size_t settings_pack(const app_t *a, uint8_t *b, size_t cap)
 {
@@ -120,14 +139,34 @@ size_t settings_pack(const app_t *a, uint8_t *b, size_t cap)
     b[55] = (uint8_t)((uint16_t)a->db_ref_centi >> 8);
     /* 56..143: the functions' own settings (the panel's per-function shelves),
      * one int16 each, function by function: MEAS_NFUNC * PANEL_NSLOT * 2
-     * bytes. Bytes 144..239 are free: the next setting is appended here and
-     * its read is gated on the length (issue #74). */
+     * bytes. The next shared setting is appended after the alarm (194..239)
+     * and its read is gated on the length (issue #74). */
     for (int f = 0; f < MEAS_NFUNC; f++)
         for (int s = 0; s < PANEL_NSLOT; s++) {
             int i = 56 + (f * PANEL_NSLOT + s) * 2;
             b[i] = (uint8_t)a->pset[f][s];
             b[i + 1] = (uint8_t)((uint16_t)a->pset[f][s] >> 8);
         }
+    /* 144..193: the threshold alarm, every screen's own (alarm.h): the nine
+     * thresholds in the screens' own base units, the nine step indices,
+     * the armed and sign bits and the power-up flag. */
+    {
+        const int o = 144;
+        for (int i = 0; i < ALARM_NSCREEN; i++) {
+            uint32_t th = (uint32_t)a->alarm_th[i];
+            b[o + i * 4] = (uint8_t)th;
+            b[o + i * 4 + 1] = (uint8_t)(th >> 8);
+            b[o + i * 4 + 2] = (uint8_t)(th >> 16);
+            b[o + i * 4 + 3] = (uint8_t)(th >> 24);
+        }
+        for (int i = 0; i < ALARM_NSCREEN; i++) b[o + ALARM_NSCREEN * 4 + i] = a->alarm_step[i];
+        int bits = o + ALARM_NSCREEN * 4 + ALARM_NSCREEN;
+        b[bits] = (uint8_t)a->alarm_armed_bits;
+        b[bits + 1] = (uint8_t)(a->alarm_armed_bits >> 8);
+        b[bits + 2] = (uint8_t)a->alarm_sign_bits;
+        b[bits + 3] = (uint8_t)(a->alarm_sign_bits >> 8);
+        b[bits + 4] = (uint8_t)a->alarm_powerup;
+    }
     return SETTINGS_FULL_LEN;
 }
 
@@ -198,11 +237,36 @@ void settings_apply(app_t *a, const uint8_t *b, size_t len, uint16_t version)
         int16_t ref = (int16_t)(b[54] | b[55] << 8);
         if (ref >= -APP_DB_REF_MAX_CENTI && ref <= APP_DB_REF_MAX_CENTI) a->db_ref_centi = ref;
     }
-    if (len >= SETTINGS_FULL_LEN) {    /* the functions' own settings */
+    if (len >= SETTINGS_SHELVES_LEN && len != OLD_EIGHT_SHELF_LEN) {
+        /* the functions' own settings; an 8-shelf card is not this layout */
         for (int f = 0; f < MEAS_NFUNC; f++)
             for (int s = 0; s < PANEL_NSLOT; s++) {
                 int i = 56 + (f * PANEL_NSLOT + s) * 2;
                 a->pset[f][s] = (int16_t)(b[i] | b[i + 1] << 8);
             }
+    }
+    if (len >= SETTINGS_FULL_LEN && len != OLD_EIGHT_SHELF_LEN) {   /* the threshold alarm */
+        const int o = 144;
+        for (int i = 0; i < ALARM_NSCREEN; i++) {
+            uint32_t th = (uint32_t)b[o + i * 4] | (uint32_t)b[o + i * 4 + 1] << 8
+                        | (uint32_t)b[o + i * 4 + 2] << 16 | (uint32_t)b[o + i * 4 + 3] << 24;
+            if (th <= (uint32_t)alarm_screens[i].ceiling) a->alarm_th[i] = (int32_t)th;
+        }
+        for (int i = 0; i < ALARM_NSCREEN; i++)
+            if (b[o + ALARM_NSCREEN * 4 + i] < alarm_screens[i].steps)
+                a->alarm_step[i] = b[o + ALARM_NSCREEN * 4 + i];
+        int bits = o + ALARM_NSCREEN * 4 + ALARM_NSCREEN;
+        a->alarm_armed_bits = (uint16_t)(b[bits] | b[bits + 1] << 8);
+        a->alarm_sign_bits = (uint16_t)(b[bits + 2] | b[bits + 3] << 8);
+        if (b[bits + 4] <= 1) a->alarm_powerup = b[bits + 4] != 0;
+        /* A screen with no threshold cannot be armed, the sign only means
+         * something on screens that read negative, and no bits past the
+         * nine screens are kept. */
+        for (int i = 0; i < ALARM_NSCREEN; i++) {
+            if (!a->alarm_th[i]) a->alarm_armed_bits &= (uint16_t)~(1u << i);
+            if (!alarm_screens[i].bipolar) a->alarm_sign_bits &= (uint16_t)~(1u << i);
+        }
+        a->alarm_armed_bits &= (uint16_t)((1u << ALARM_NSCREEN) - 1u);
+        a->alarm_sign_bits &= (uint16_t)((1u << ALARM_NSCREEN) - 1u);
     }
 }

@@ -2,7 +2,9 @@
  *
  * The record is versioned and grows: it was 56 bytes of preferences, then
  * 232 (the preferences plus eight per-function slots), then 144 (the same
- * preferences plus four slots, issue #74), and it will grow again. Two things have to hold as it grows:
+ * preferences plus four slots, issue #74), then 194 (the threshold alarm
+ * appended at 144..193), and it will grow again. Two things have to hold as
+ * it grows:
  *
  *  - a record written by an older firmware is a 128 byte slot, so the boot
  *    reads the old layout as well and carries it over;

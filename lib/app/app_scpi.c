@@ -1165,6 +1165,7 @@ static void h_sett(scpi_t *s, const scpi_call_t *c)
     const sr_def_t *d = setreg_find(c->argv[0]);
     if (!d) { scpi_error(s, SCPI_E_PARAM); return; }
     if (c->query) {
+        if (!setreg_available(a, d)) { scpi_error(s, SCPI_E_SETTINGS); return; }
         char text[24];
         setreg_text(a, d, text, sizeof text);
         sr_clean(text);

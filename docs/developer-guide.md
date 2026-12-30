@@ -192,10 +192,15 @@ default. Saving is debounced and power-safe; you don't call anything.
 The record lives in a **256 byte** store record (`SETTINGS_RECORD_SIZE`),
 because it now carries the **functions' own settings** - the panel's
 per-function slots, `app_t.pset[fn][slot]`, four int16 each, so a
-function's own page settings survive a power cycle. The card is 144 bytes
-(56 + 11 x 4 x 2) and bytes 144..239 are free for new shared settings:
-append them after the shelves and gate the read on `if (len >= N)` as
-above (issue #74). The store's records
+function's own page settings survive a power cycle. The card is now 194
+bytes (56 + 11 x 4 x 2 shelves + the 50-byte alarm block at 144..193) and
+bytes 194..239 (46 bytes) are free for new shared settings: append them after
+the alarm and gate the read on `if (len >= N)` as above (issue #74). The
+shelf and alarm reads also skip a card of exactly 232 bytes: that is the
+0.2.6-rc1 layout (eight shelves), whose bytes 56..231 are old shelves rather
+than the new shelves or alarm data (`OLD_EIGHT_SHELF_LEN` and
+`SETTINGS_FULL_LEN != 232`, a static assert in `settings.c`).
+The store's records
 come in 128, 256 or 512 bytes (`lib/store`), so this is a change of the
 record size, not of the page: the settings pages are 2 KB each and hold
 eight records.
@@ -269,11 +274,18 @@ in `lib/app/panel.c`:
 - `label` NULL takes the Utility menu's label (`menu_labels[]`, `menu.c`);
   a label of its own replaces it on the page.
 - `need` is what the row needs of the board to mean anything:
-  `PANEL_NEED_VOLTS` for the dBm reference (not drawn elsewhere, and the
-  cursor steps over it), `PANEL_NEED_NONE` otherwise. `PANEL_NEED_AJACK` is
-  the same idea at the page level (the current functions' own page).
-- The rail holds five keys and **BACK** takes the last, so there are four
-  rows and BACK. A long list of settings belongs on a full page
+  `PANEL_NEED_VOLTS` for the dBm reference, `PANEL_NEED_ALARM` for the alarm
+  rows (a screen without a threshold alarm hides them) and
+  `PANEL_NEED_BIPOLAR` for the alarm's sign row (only screens that read
+  negative); a row that does not apply is not drawn and the cursor steps
+  over it. `PANEL_NEED_AJACK` is the same idea at the page level (the current
+  functions' own page).
+- The rail holds five keys and **BACK** takes the last, so four rows fit
+  beside it. When a rail has more than four shared items, the first three
+  stay on the rail and **MORE** on the fourth key opens the rest on a second
+  level (up to four rows and BACK): `more_rows[]` and `current_more_rows[]`
+  in `panel.c`, reached by `PANEL_PAGE` rows (`PAGE_MORE2`,
+  `PAGE_CURRENT2`). A long list of settings belongs on a full page
   (`default_pages[]`, `PANEL_VIEW_FULL`, up to `PANEL_MAXROWS` = 12 rows).
 
 **b. A row that is not a setting.** `panel_row_t.kind`:
@@ -288,7 +300,10 @@ in `lib/app/panel.c`:
 
 `PANEL_CHOICE` and `PANEL_NUM` keep their value in the function's own slot
 (`app.pset[a->fn][slot]`, `PANEL_NSLOT` = 4), which the settings record
-carries; a `PANEL_HOOK` costs code, so prefer a setting.
+carries; a `PANEL_HOOK` costs code, so prefer a setting. A setting that is
+only on a panel page (not the Utility menu) is hidden there with
+`menu_item_visible()` returning false - the alarm's five rows do that - and
+still gets its SCPI name by being in the table and in `setreg.c`'s `order[]`.
 
 **c. A list of choices.** A setting that prints a list (`UVF_NAMES`,
 `UVF_THEME`, `UVF_OHM16`) gets its box from `uivalue_choices()`, which knows
@@ -297,7 +312,17 @@ choices and no box until it is added there. The name of a choice is the
 text the row's own value would show (`uivalue_text_of`), so there is no
 second table of names. If the display order is not the value order (the
 speed is shown HIGH..ULO), the row supplies `uivalue_choice_value()` /
-`uivalue_choice_index()`; the stored value does not change.
+`uivalue_choice_index()`; the stored value does not change. The alarm's
+threshold, step and sign go one further: their choices depend on the screen
+on show, so `uivalue_choices()`, `uivalue_choice_value()`,
+`uivalue_choice_index()` and `uivalue_options()` all take the `app_t *` and
+ask `alarm.c` (its screen table gives the ceiling and the step ladder; the
+threshold's choices are 0 and every step up to the ceiling, with the current
+value inserted when it is off that grid).
+Its values live in `app_t`'s alarm fields, not at a fixed struct offset, so
+its rows also have `UVH_ALARM_*` hooks in `uivalue_get()`,
+`uivalue_adjust()` and `uivalue_set()`; the hooks are the pattern for a
+setting that is per screen or otherwise not one field.
 
 **d. The keys are the engine's** - do not add a key handler for a row:
 

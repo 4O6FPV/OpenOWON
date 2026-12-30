@@ -4,6 +4,7 @@
 #include <stdio.h>
 #include <string.h>
 
+#include "alarm.h"
 #include "app.h"
 #include "readout.h"
 #include "ui.h"
@@ -58,33 +59,75 @@ void panel_hook_set(app_t *a, uint8_t hook, int16_t value)
 
 /* ---- the pages ------------------------------------------------------------- */
 
-/* The current functions' page: the jack to measure on. The A-jack ranges are
- * the ones from READOUT_CURRENT_A_FIRST up (readout.h).
- *
- * A rail page: the rows go in the softkeys and the reading stays on screen.
- * Three of the rows are empty for now: SPEED, BEEPER and THEME are the
- * meter's own state, and a row that changes them needs a hook of its own
- * (docs/ui-panel-framework.md, the open questions). */
+/* The page ids, in default_pages[]'s order. */
+enum {
+    PAGE_MORE = 1,          /* F5 on every screen: the common rail */
+    PAGE_DC_CURRENT,        /* F5 on DC current: the jack first */
+    PAGE_AC_CURRENT,        /* F5 on AC current */
+    PAGE_MORE2,             /* MORE on the common rail: the second level */
+    PAGE_CURRENT2,          /* MORE on the current rail */
+    PAGE_ALARM              /* ALARM on the second level: the alarm's own rail */
+};
+
+/* A rail holds five keys and BACK takes the last, so four rows is the most
+ * a rail can show directly. When there are more than four shared items the
+ * first three stay on the rail and MORE on the fourth key opens the rest
+ * (docs/decisions.md). */
+
+/* The current functions' page: the jack to measure on. The A-jack ranges
+ * are the ones from READOUT_CURRENT_A_FIRST up (readout.h). The beeper
+ * moved to this rail's second level (PAGE_CURRENT2) to make room for the
+ * jack: five keys hold the jack, two of the shared rows, MORE and BACK. */
 static const panel_row_t current_rows[] = {
     { "INPUT", NULL, PANEL_HOOK, PANEL_H_INPUT, 0, 0, 0, 0, 0 },
-    { "", NULL, PANEL_INFO, 0, 0, 0, 0, 0, 0 },
-    { "", NULL, PANEL_INFO, 0, 0, 0, 0, 0, 0 },
-    { "", NULL, PANEL_INFO, 0, 0, 0, 0, 0, 0 },
+    { NULL, NULL, PANEL_SETTING, MI_SPEED, 0, 0, 0, 0, 0 },
+    { NULL, NULL, PANEL_SETTING, MI_THEME, 0, 0, 0, 0, 0 },
+    { "MORE", NULL, PANEL_PAGE, 0, 0, 0, 0, PAGE_CURRENT2, 0 },
     { "BACK", NULL, PANEL_BACK, 0, 0, 0, 0, 0, 0 },
 };
 
 /* The common page: what F5 opens on every screen ("More"). The rows name
- * a Utility setting, so they are data - a setting on this page is one row
- * of the table below and no code at all (uivalue.h). */
+ * a setting from the table (uivalue.h), so they are data - a setting on
+ * this page is one row of the table and no code at all. Three rows, MORE
+ * and BACK: the rest of the settings are on PAGE_MORE2. */
 static const panel_row_t common_rows[] = {
     { NULL, NULL, PANEL_SETTING, MI_SPEED, 0, 0, 0, 0, 0 },
     { NULL, NULL, PANEL_SETTING, MI_BEEPER, 0, 0, 0, 0, 0 },
     { NULL, NULL, PANEL_SETTING, MI_THEME, 0, 0, 0, 0, 0 },
-    /* The dBm reference is the volts' business: the dBm maths is volts
-     * only, so the row is not offered on the other screens (the soft key
-     * is blank there and BACK keeps its own). */
+    { "MORE", NULL, PANEL_PAGE, 0, 0, 0, 0, PAGE_MORE2, 0 },
+    { "BACK", NULL, PANEL_BACK, 0, 0, 0, 0, 0, 0 },
+};
+
+/* The common rail's second level: the dBm reference (volts only: the row
+ * is not offered on other screens), the threshold alarm, its power-up row,
+ * and BACK. */
+static const panel_row_t more_rows[] = {
     { "dBm REF", NULL, PANEL_SETTING, MI_DBM_REF, 0, 0, 0, 0, PANEL_NEED_VOLTS },
-    { "BACK", NULL, PANEL_BACK, 0, 0, 0, 0, 0, 0},
+    { "ALARM", NULL, PANEL_PAGE, 0, 0, 0, 0, PAGE_ALARM, PANEL_NEED_ALARM },
+    { "AT PWR", NULL, PANEL_SETTING, MI_ALARM_PWR, 0, 0, 0, 0, PANEL_NEED_ALARM },
+    { "", NULL, PANEL_INFO, 0, 0, 0, 0, 0, 0 },
+    { "BACK", NULL, PANEL_BACK, 0, 0, 0, 0, 0, 0 },
+};
+
+/* The current rail's second level: the beeper, the alarm and its power-up
+ * row. The dBm reference is not offered here (the dBm maths is volts). */
+static const panel_row_t current_more_rows[] = {
+    { NULL, NULL, PANEL_SETTING, MI_BEEPER, 0, 0, 0, 0, 0 },
+    { "ALARM", NULL, PANEL_PAGE, 0, 0, 0, 0, PAGE_ALARM, PANEL_NEED_ALARM },
+    { "AT PWR", NULL, PANEL_SETTING, MI_ALARM_PWR, 0, 0, 0, 0, PANEL_NEED_ALARM },
+    { "", NULL, PANEL_INFO, 0, 0, 0, 0, 0, 0 },
+    { "BACK", NULL, PANEL_BACK, 0, 0, 0, 0, 0, 0 },
+};
+
+/* The threshold alarm's own rail: the alarm, its threshold, the increment
+ * and the sign (on the screens that read negative). The reading stays on
+ * screen while the alarm is set up - which is the point of it. */
+static const panel_row_t alarm_rows[] = {
+    { "ALARM", NULL, PANEL_SETTING, MI_ALARM_ARMED, 0, 0, 0, 0, PANEL_NEED_ALARM },
+    { "THRES", NULL, PANEL_SETTING, MI_ALARM_THRESH, 0, 0, 0, 0, PANEL_NEED_ALARM },
+    { "STEP", NULL, PANEL_SETTING, MI_ALARM_STEP, 0, 0, 0, 0, PANEL_NEED_ALARM },
+    { "SIGN", NULL, PANEL_SETTING, MI_ALARM_SIGN, 0, 0, 0, 0, PANEL_NEED_BIPOLAR },
+    { "BACK", NULL, PANEL_BACK, 0, 0, 0, 0, 0, 0 },
 };
 
 static const panel_page_t default_pages[] = {
@@ -92,6 +135,9 @@ static const panel_page_t default_pages[] = {
     { "MORE", common_rows, 5, PANEL_ANY, PANEL_NEED_NONE, PANEL_VIEW_RAIL },
     { "DC CURRENT", current_rows, 5, MEAS_DCI, PANEL_NEED_AJACK, PANEL_VIEW_RAIL },
     { "AC CURRENT", current_rows, 5, MEAS_ACI, PANEL_NEED_AJACK, PANEL_VIEW_RAIL },
+    { "MORE", more_rows, 5, PANEL_ANY, PANEL_NEED_NONE, PANEL_VIEW_RAIL },
+    { "MORE", current_more_rows, 5, PANEL_ANY, PANEL_NEED_NONE, PANEL_VIEW_RAIL },
+    { "ALARM", alarm_rows, 5, PANEL_ANY, PANEL_NEED_ALARM, PANEL_VIEW_RAIL },
 };
 const panel_page_t *panel_pages = default_pages;
 uint8_t panel_npages = (uint8_t)(sizeof(default_pages) / sizeof(default_pages[0]));
@@ -122,6 +168,9 @@ static bool page_available(const app_t *a, const panel_page_t *pg)
 {
     switch (pg->need) {
     case PANEL_NEED_AJACK: return app_jack_avail(a);
+    case PANEL_NEED_VOLTS: return a->fn == MEAS_DCV || a->fn == MEAS_ACV;
+    case PANEL_NEED_ALARM: return alarm_has(a);
+    case PANEL_NEED_BIPOLAR: return alarm_bipolar(a);
     default: return true;
     }
 }
@@ -163,13 +212,16 @@ static bool row_available(const app_t *a, const panel_row_t *row)
     switch (row->need) {
     case PANEL_NEED_VOLTS: return a->fn == MEAS_DCV || a->fn == MEAS_ACV;
     case PANEL_NEED_AJACK: return app_jack_avail(a);
+    case PANEL_NEED_ALARM: return alarm_has(a);
+    case PANEL_NEED_BIPOLAR: return alarm_bipolar(a);
     default: return true;
     }
 }
 
 /* A row's choices: its own, or a hook's. */
-static const panel_choice_t *row_choices(const panel_row_t *row)
+static const panel_choice_t *row_choices(const app_t *a, const panel_row_t *row)
 {
+    (void)a;
     return row->kind == PANEL_HOOK ? panel_hook_choices(row->slot) : row->choices;
 }
 
@@ -204,10 +256,10 @@ static const char *row_label(const panel_row_t *row)
 }
 
 /* How many choices a row offers: its own, a hook's, or a setting's. */
-static int row_choice_count(const panel_row_t *row)
+static int row_choice_count(const app_t *a, const panel_row_t *row)
 {
-    if (row->kind == PANEL_SETTING) return uivalue_choices(row->slot);
-    return nchoices(row_choices(row));
+    if (row->kind == PANEL_SETTING) return uivalue_choices(a, row->slot);
+    return nchoices(row_choices(a, row));
 }
 
 /* The name of the choice a value stands for. */
@@ -221,7 +273,7 @@ static const char *choice_name(const panel_choice_t *c, int16_t v)
 static void panel_value(const app_t *a, const panel_row_t *row, char *out, size_t cap)
 {
     int16_t v = row_value(a, row);
-    const panel_choice_t *c = row_choices(row);
+    const panel_choice_t *c = row_choices(a, row);
     const char *nm = choice_name(c, v);
     out[0] = 0;
     switch (row->kind) {
@@ -244,12 +296,28 @@ static void panel_value(const app_t *a, const panel_row_t *row, char *out, size_
 
 /* ---- the panel ------------------------------------------------------------- */
 
+/* Where the cursor starts on a page: the first row that is there (a rail's
+ * empty or unavailable rows are blank keys and the cursor must not sit on
+ * one, docs/decisions.md). */
+static int first_row(const app_t *a, const panel_page_t *pg)
+{
+    if (!pg) return 0;
+    if (pg->view == PANEL_VIEW_RAIL) {
+        for (int i = 0; i < pg->nrows; i++) {
+            const panel_row_t *row = &pg->rows[i];
+            const char *lab = row_label(row);
+            if (lab && lab[0] && row_available(a, row)) return i;
+        }
+    }
+    return 0;
+}
+
 bool panel_open(struct app *a, uint8_t page)
 {
     if (page == PANEL_NONE || page >= panel_npages) return false;
     a->panel_level = 1;
     a->panel_stack[0] = page;
-    a->panel_sel = 0;
+    a->panel_sel = (uint8_t)first_row(a, page_by_id(page));
     a->panel_pick = 0;
     a->dirty = true;
     return true;
@@ -268,7 +336,7 @@ static void panel_push(struct app *a, uint8_t page)
     if (page == PANEL_NONE || page >= panel_npages) return;
     if (a->panel_level >= PANEL_STACK) return;
     a->panel_stack[a->panel_level++] = page;
-    a->panel_sel = 0;
+    a->panel_sel = (uint8_t)first_row(a, current_page(a));
     a->panel_pick = 0;
     a->dirty = true;
 }
@@ -283,7 +351,7 @@ static void panel_back(struct app *a)
     }
     if (a->panel_level > 1) {
         a->panel_level--;
-        a->panel_sel = 0;
+        a->panel_sel = (uint8_t)first_row(a, current_page(a));
     } else {
         panel_close(a);
     }
@@ -303,7 +371,7 @@ static void panel_move(struct app *a, int dir)
 static void panel_step(app_t *a, const panel_row_t *row, int dir)
 {
     if (!row) return;
-    const panel_choice_t *c = row_choices(row);
+    const panel_choice_t *c = row_choices(a, row);
     int n = nchoices(c);
     int16_t v = row_value(a, row);
     switch (row->kind) {
@@ -355,8 +423,8 @@ int panel_pick_count(const app_t *a)
 {
     const panel_row_t *row = pick_row(a);
     if (!row) return 0;
-    if (row->kind == PANEL_SETTING) return uivalue_choices(row->slot);
-    return nchoices(row_choices(row));
+    if (row->kind == PANEL_SETTING) return uivalue_choices(a, row->slot);
+    return nchoices(row_choices(a, row));
 }
 
 /* The name of a choice: the text the row's own value would show, for the
@@ -368,10 +436,10 @@ int panel_pick_name(const app_t *a, int i, char *out, size_t cap)
     out[0] = 0;
     if (!row) return 0;
     if (row->kind == PANEL_SETTING) {
-        uivalue_text_of(a, row->slot, uivalue_choice_value(row->slot, i), out, cap);
+        uivalue_text_of(a, row->slot, uivalue_choice_value(a, row->slot, i), out, cap);
         return (int)strlen(out);
     }
-    const panel_choice_t *c = row_choices(row);
+    const panel_choice_t *c = row_choices(a, row);
     if (!c || i < 0 || i >= nchoices(c)) return 0;
     snprintf(out, cap, "%s", c[i].name);
     return (int)strlen(out);
@@ -386,11 +454,11 @@ static int pick_index(const app_t *a)
         /* A setting's value is not always its choice's number: the speed is
          * shown from HIGH down, so the row says which choice a value is. */
         int v = uivalue_get(a, row->slot);
-        int n = uivalue_choices(row->slot);
-        int idx = uivalue_choice_index(row->slot, v);
+        int n = uivalue_choices(a, row->slot);
+        int idx = uivalue_choice_index(a, row->slot, v);
         return (idx < 0 || idx >= n) ? 0 : idx;
     }
-    const panel_choice_t *c = row_choices(row);
+    const panel_choice_t *c = row_choices(a, row);
     int n = nchoices(c);
     int16_t v = row_value(a, row);
     for (int i = 0; i < n; i++) if (c[i].value == v) return i;
@@ -403,16 +471,16 @@ static void pick_move(app_t *a, int dir)
     const panel_row_t *row = pick_row(a);
     if (!row) return;
     if (row->kind == PANEL_SETTING) {
-        int n = uivalue_choices(row->slot);
+        int n = uivalue_choices(a, row->slot);
         if (n < 1) return;
         int idx = pick_index(a) + dir;
         if (idx < 0) idx = n - 1;                 /* it wraps round */
         if (idx >= n) idx = 0;
-        uivalue_set(a, row->slot, uivalue_choice_value(row->slot, idx));
+        uivalue_set(a, row->slot, uivalue_choice_value(a, row->slot, idx));
         a->dirty = true;
         return;
     }
-    const panel_choice_t *c = row_choices(row);
+    const panel_choice_t *c = row_choices(a, row);
     int n = nchoices(c);
     if (n < 1) return;
     int idx = pick_index(a) + dir;
@@ -454,7 +522,7 @@ static void row_activate(app_t *a, int i)
     const char *lab = row_label(row);
     if (!lab || !lab[0]) return;                          /* an empty key */
     a->panel_sel = (uint8_t)i;
-    if (row_choice_count(row) > 1) {
+    if (row_choice_count(a, row) > 1) {
         a->panel_pick = (uint8_t)(i + 1);                 /* the modal */
         a->panel_owner = row_owner_key(a, i);             /* it cycles the choices */
         a->dirty = true;
@@ -492,7 +560,7 @@ int panel_rail_cursor(const app_t *a)
  *
  * A rail page is different: the softkeys *are* the rows, so F1..F5 act on
  * their own row, and the arrows are the cursor (LEFT/RIGHT change the row
- * under it). The Buzz submenu did this by hand (docs/ui-panel-framework.md).
+ * under it). The alarm submenu did this by hand (docs/ui-panel-framework.md).
  *
  * A row with choices opens the modal when its own key is pressed; the
  * arrows step it without the modal.

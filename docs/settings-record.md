@@ -6,7 +6,7 @@ This is the explanation for someone who knows the meter's screens but not
 the code. It answers three questions:
 
 1. What is a "settings record"?
-2. What is different now that it grew from 56 to 144 bytes?
+2. What is different now that it grew from 56 to 194 bytes?
 3. What does that mean for the dozen new features on the list?
 
 ## 1. What a settings record is
@@ -16,7 +16,7 @@ places in the chip's flash:
 
 | What it remembers | Where | Size |
 | --- | --- | --- |
-| Your settings: the function you were on, the backlight, the theme, the beep | the **settings record** | one blob, 144 bytes |
+| Your settings: the function you were on, the backlight, the theme, the beep, the alarm | the **settings record** | one blob, 194 bytes |
 | Your recorded readings (the data log) | its own pages | 10,668 points |
 | The factory calibration (the accuracy) | a page we never touch | 1,392 bytes |
 
@@ -104,22 +104,24 @@ easy to confuse with the new thing. **The range was already per-function**
 the 500 mA range" already worked. What the old card could *not* do was
 give a function a **setting** of its own.
 
-### The new record: 144 bytes, and a shelf for each function
+### The record today: 194 bytes, a shelf for each function, and the alarm
 
-The new card is **144 bytes**, in two parts (with room left over):
+The card is **194 bytes**, in three parts (with room left over):
 
 | Part | Bytes | What |
 | --- | --- | --- |
 | The old preferences | 0-55 | **byte for byte unchanged** - the same 56 values in the same places |
 | The per-function shelves | 56-143 | 88 bytes = **11 functions x 4 shelves x 2 bytes** |
-| Free for the next settings | 144-239 | 96 bytes, appended after the shelves |
+| The threshold alarm | 144-193 | 50 bytes = **9 screens**: thresholds (9 x 4 bytes), steps (9 bytes), armed bits (2 bytes), sign bits (2 bytes), the at-power-up flag (1 byte) |
+| Free for the next settings | 194-239 | 46 bytes, appended after the alarm |
 
 Each of the 11 functions gets **4 shelves**. Each shelf holds one signed
 16-bit number (-32,768 to 32,767). That is the whole mechanism: a function
 has somewhere to put four numbers of its own. The shelves were eight per
 function in the first version (176 bytes); they were halved on 2026-12-29 so
-the card has room for shared settings too - the next feature appends its
-bytes after the shelves (issue #74).
+the card has room for shared settings too (issue #74). The threshold alarm
+then appended its 50-byte block after the shelves, leaving 46 bytes free for
+the next shared setting.
 
 Nothing about the old 56 bytes moved, which is why your existing settings
 survive the change - see section 4.
@@ -170,8 +172,8 @@ That is exactly what the new features want. From the upstream list
 
 Eleven functions times four shelves is **44 shelves** available. The list
 above wants perhaps twelve. There is room, and the room is already paid
-for - and the 96 bytes after the shelves are free for settings shared by
-the whole meter, which is where the alarm's thresholds go.
+for - and 46 bytes after the alarm block are still free for settings shared
+by the whole meter.
 
 ## 3. What it cost
 
@@ -183,7 +185,7 @@ watches - was not affected by the record growing at all.
 
 **Twice as often page erases.** The card is written whole, so a bigger card
 means fewer copies fit on a page. The old 56-byte card went into 128-byte
-slots, 16 to a page; the new 144-byte card goes into 256-byte slots, 8 to a
+slots, 16 to a page; the new 194-byte card goes into 256-byte slots, 8 to a
 page. When a page fills it is erased. Measured over 20 saves: **one page
 erase with the old layout, two with the new.** Flash pages have a finite
 number of erase cycles in them, so this is real, and it is the price of
@@ -197,7 +199,11 @@ out of 48 KB. Two things grew: the shelves are 88 bytes (11 x 4 x 2), and
 the working copy of the card in memory is 240 bytes instead of 112. Some of
 that came back, because the framework dropped the old F5-shortcut setting
 and the save-key flag. RAM is the tighter resource here, and it is worth
-knowing that this feature spent some of it.
+knowing that this feature spent some of it. The threshold alarm adds 152
+bytes more (34,452 bytes in all on `feature/alarm`): nine thresholds, nine
+steps, the armed and sign bits, and a few state flags. (Checked with
+`make size` after the alarm change; adding the ninth sign bit cost no
+more.)
 
 ## 4. Getting the settings across
 
@@ -206,7 +212,10 @@ The boot reads the old layout first, then the new one, and applies each
 field it finds. The 56 preference bytes are in the same places in both, so
 your backlight, theme, beep and the rest are read straight across. The
 shelves are new, so they start at their defaults - a feature that uses
-them will fill them in as you use it.
+them will fill them in as you use it. A card shorter than 194 bytes leaves
+the alarm at its defaults, and the old 0.2.6-rc1 card (exactly 232 bytes,
+with eight shelves at 56-231) is skipped for both the new shelves and the
+alarm block by its length, so old shelf bytes are never read as either.
 
 **Going down (this one -> an older firmware):** the firmware before the
 shelves (0.2.5 and earlier) looks for a note card in 128-byte slots and does
@@ -228,10 +237,11 @@ migration.
 
 ### The ceiling
 
-The store's biggest slot is 512 bytes, which holds a 496-byte payload. So
-the shelves could grow from 4 per function to **20 per function** before
-anything has to change shape - and even then it is only a matter of moving
-to a 512-byte slot.
+The store's biggest slot is 512 bytes, which holds a 496-byte payload. With
+the 56 preference bytes and the 50-byte alarm block in place, the shelves
+could still grow from 4 per function to **17 per function** before anything
+has to change shape - and even then it is only a matter of moving to a
+512-byte slot.
 
 There is one wrinkle to know about if that day comes: a bigger slot does
 not see a smaller card's records, except by luck. A card written in
@@ -246,10 +256,10 @@ the pattern is in place.
 - A settings record is one small note card in flash holding everything you
   have changed. It is rewritten whole each time, so a power cut cannot
   corrupt it.
-- It grew from 56 to 144 bytes because the meter now has eleven functions
-  and each needs somewhere to keep settings of its own. The old 56 bytes
-  did not move; 88 new bytes were added on top, and 96 bytes are still free
-  for settings shared by the whole meter.
+- It grew from 56 to 194 bytes: 88 bytes for the eleven functions' four
+  shelves each, then 50 bytes for the threshold alarm. The old 56 bytes did
+  not move; 46 bytes after the alarm are still free for settings shared by
+  the whole meter.
 - The old card gave **one** value per setting for the whole meter. The new
   card keeps that, and adds four shelves per function for settings that
   belong to one screen only.
@@ -266,7 +276,7 @@ the pattern is in place.
 
 | File | What |
 | --- | --- |
-| `lib/app/settings.h` | the sizes: 144 bytes, a 256-byte slot, 96 bytes free |
+| `lib/app/settings.h` | the sizes: 194 bytes, a 256-byte slot, 46 bytes free |
 | `lib/app/settings.c` | the layout, byte by byte, and the pack/unpack |
 | `lib/app/app.c` | the boot: the old layout first, then the new one |
 | `lib/store/store.c` | how a card is written, checksummed and found |

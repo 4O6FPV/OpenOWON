@@ -323,9 +323,15 @@ expect reading 0.00
 expect unit dBm
 expect sub 0.7746 V AC   REF 600 Ω
 shot build/sim-46-dbm.bmp
-key F5                    # More: the dBm reference is on its fourth key
+key F5                    # More: the common rail
 run 300
-expect key4 600 Ω
+expect label4 MORE
+expect key2 ON
+key F4                    # MORE: the second level
+run 300
+expect key1 600 Ω
+key F5
+run 300
 key F5
 run 300
 key MATH                   # dB

@@ -57,6 +57,11 @@ const char *const menu_labels[MI_COUNT] = {
     [MI_SERIAL_SHOW] = "  SHOW",
     [MI_CAL]       = "CALIBRATION",
     [MI_BATTERY]   = "BATTERY",
+    [MI_ALARM_ARMED]  = "ALARM",
+    [MI_ALARM_THRESH] = "ALARM THRESHOLD",
+    [MI_ALARM_STEP]   = "ALARM STEP",
+    [MI_ALARM_SIGN]   = "ALARM SIGN",
+    [MI_ALARM_PWR]    = "ALARM AT POWER UP",
 };
 
 const bool menu_divider[MI_COUNT] = {
@@ -128,6 +133,9 @@ static void close_menu(app_t *a)
 
 bool menu_item_visible(const app_t *a, int item)
 {
+    /* The alarm's rows are on the panel's alarm page (F5 -> More -> Alarm),
+     * not in the Utility menu. */
+    if (item >= MI_ALARM_ARMED && item <= MI_ALARM_PWR) return false;
     if (item == MI_WIFI || item == MI_WIFI_SETUP) return a->link_seen;
     if (item == MI_AUTO_OFF || item == MI_LOWBATT_OFF || item == MI_POWER_OFF) {
         if (!a->p || !a->p->power_off) return false;     /* B48: a board that can */

@@ -3,7 +3,7 @@
  *
  * The Utility menu (menu.c) is one big switch: every row's value and every
  * row's change is a case of it, so a new row costs code wherever it lives,
- * and a second menu (the Buzz submenu, the calibration page) is another
+ * and a second menu (the alarm submenu, the calibration page) is another
  * bespoke screen with its own key handler and its own drawing.
  *
  * A panel is the opposite. A *page* is a table of rows; a row is a label, a
@@ -16,7 +16,7 @@
  *
  * A page is shown either as a full page (the measurement is covered) or as
  * a *rail* (the rows go in the softkeys and the measurement stays on screen
- * and keeps updating - what the Buzz submenu does by hand).
+ * and keeps updating - what the alarm submenu does by hand).
  *
  * docs/ui-panel-framework.md has the design, the measured costs and the
  * open questions.
@@ -69,7 +69,7 @@ typedef enum {
     PANEL_VIEW_FULL = 0,   /* the page replaces the screen (a page of rows) */
     PANEL_VIEW_RAIL        /* the rows go in the softkeys; the measurement
                            * stays on screen and keeps updating (docs/
-                           * ui-panel-framework.md). The Buzz submenu did
+                           * ui-panel-framework.md). The alarm submenu did
                            * this by hand. */
 } panel_view_t;
 
@@ -79,7 +79,9 @@ typedef enum {
 typedef enum {
     PANEL_NEED_NONE = 0,
     PANEL_NEED_AJACK,        /* the A jack for the current functions */
-    PANEL_NEED_VOLTS        /* the volts: the dBm reference is theirs */
+    PANEL_NEED_VOLTS,        /* the volts: the dBm reference is theirs */
+    PANEL_NEED_ALARM,        /* the screen has a threshold alarm */
+    PANEL_NEED_BIPOLAR       /* the alarm's sign row: the screen reads negative */
 } panel_need_t;
 
 /* A page: a list of rows with a title. `owner` is the function the page

@@ -17,6 +17,7 @@
 #ifndef APP_SETREG_H
 #define APP_SETREG_H
 
+#include <stdbool.h>
 #include <stddef.h>
 
 #include "menu.h"
@@ -38,6 +39,9 @@ struct app;
 int             setreg_count(void);
 const sr_def_t *setreg_def(int i);
 const sr_def_t *setreg_find(const char *name);
+/* False where the named setting has no meaning on the screen on show (the
+ * four per-screen alarm settings on continuity and diode). */
+bool            setreg_available(const struct app *a, const sr_def_t *d);
 int             setreg_get(const struct app *a, const sr_def_t *d);
 void            setreg_text(const struct app *a, const sr_def_t *d, char *out, size_t cap);
 /* 0, or -222 (out of range), -221 (read-only). */

@@ -65,31 +65,45 @@ Key names are the front-panel labels from OWON's manual.
 | F2 | auto ↔ manual range |
 | F3 | **VIEW**: number → number + mini trend → number + mini histogram → graph → histogram → number |
 | F4 | clear statistics and the graph |
-| F5 | **More**: a menu of the softkeys, with **the reading still on screen and still updating**. On DC and AC current it is the function's own page, with the input (mA or A) on it; everywhere else the common page, with **Speed**, **Beeper**, **Theme** and the **dBm reference** on it. In dual display: **EXIT**. On the graph screen: pause |
+| F5 | **More**: a menu of the softkeys, with **the reading still on screen and still updating**. First level: **Speed**, **Beeper**, **Theme**, **MORE** (the second level: **dBm REF** on the volts screens, **ALARM** and **AT PWR** on screens with a threshold alarm) and **Back**. On DC and AC current the first level is the function's own page: **Input**, **Speed**, **Theme**, **MORE** (**Beeper**, **ALARM**, **AT PWR**) and **Back**. In dual display: **EXIT**. On the graph screen: pause |
 
 Every key press clicks, as on stock (turn the beeper off in the Utility
 menu to silence it). The colour theme is in the Utility menu.
 
 ### The function's own menu
 
-DC and AC current have a page of their own. Press **F5** and the softkeys
-become the menu while **the reading stays on screen and keeps updating**:
-**Input** on the first key, three empty keys, and **Back** on the last.
+Press **F5** and the softkeys become the menu while **the reading stays on
+screen and keeps updating**. Every screen gets a page; DC and AC current
+have one of their own.
 
-Every other function gets the **common page**: **Speed**, **Beeper** and
-**Theme** on the first three keys, and **Back** on the last. On the volts
-screens the **dBm reference** is on the fourth key as well - the dBm maths
-is volts only, so that key is blank on the other screens. Each of them is a
-setting of the meter itself, so the page shows its value.
+**The common first level** (volts, ohms, capacitance, frequency,
+temperature): **Speed**, **Beeper**, **Theme**, **MORE** and **Back**. Each
+of the first three is a setting of the meter itself, so the page shows its
+value. **MORE** on the fourth key opens the second level: **dBm REF** on the
+volts screens (the dBm maths is volts only, so that key is blank elsewhere),
+**ALARM** and **AT PWR** on the screens that have a threshold alarm, a blank
+key, and **Back**.
+
+**DC and AC current** get the **Input** row first: **Input**, **Speed**,
+**Theme**, **MORE** and **Back**. Their second level is **Beeper**,
+**ALARM**, **AT PWR**, a blank key and **Back**.
+
+**The overflow rule.** A rail holds five keys and **Back** takes the last,
+so four rows fit beside it. When a rail has more than four shared items,
+the first three stay on the rail and **MORE** on the fourth key opens the
+rest on a second level (up to four rows and **Back**). That is why the dBm
+reference and the alarm sit one press further in than the speed, beeper and
+theme.
 
 **The softkeys are the way into the menu.** A key with a list of choices
 opens a small box below the reading with the choices: the two jacks for
 **Input**, the speeds for **Speed**, the themes for **Theme**, the
-impedances for the **dBm reference**. Press the same key again to cycle to
-the next choice (the number changes as you watch), the up and down arrows
-cycle too, and the **Range** key takes the highlighted one and closes the
-box. A list longer than six shows six at a time, and the box moves with the
-cursor, so every choice can be seen - the dBm reference has seventeen.
+impedances for the **dBm reference**, **OFF/ON** for **ALARM**, the step grid
+for **THRES**, the increment ladder for **STEP**, and **+ / ±** for **SIGN**. Press the same key again to cycle to the next choice (the
+number changes as you watch), the up and down arrows cycle too, and the
+**Range** key takes the highlighted one and closes the box. A list longer
+than six shows six at a time, and the box moves with the cursor, so every
+choice can be seen - the dBm reference has seventeen.
 
 The box belongs to the key that opened it: **any other soft key closes
 it**, the way **Back** does, and does nothing else. With no box open, the
@@ -97,13 +111,63 @@ it**, the way **Back** does, and does nothing else. With no box open, the
 it opens the theme box - and **Back** on the last key goes back. The up and
 down arrows move the cursor from key to key while no box is open.
 
-Other functions will get menus the same way: a page of rows, one engine for
-all of them, and the same box for any setting that is a list (docs/ui-panel-framework.md).
-
 The jack is on the range line anyway ("500 mA", "5 A"), so the menu is only
 needed to change it.
 
 <img src="screens/panel-dc-current.png" width="480" alt="The current functions' menu">
+
+### The threshold alarm
+
+The alarm sounds when the reading passes a threshold you set. Every
+measuring screen keeps **its own** threshold, in **its own** unit: DC and
+AC volts (5.0 V by default), DC and AC current (5.0 mA), ohms (500 Ω),
+capacitance (5.0 µF), frequency (1.0 kHz, or 100.0 ms in period mode) and
+temperature (100.0 °C; the temperature alarm is always in °C, even when the
+reading is shown in °F or K). Dual display and power have no alarm;
+continuity and diode keep their own beeper (see below).
+
+Press **F5**, then **MORE**, then **ALARM** to open the alarm's own rail:
+**ALARM** (armed, OFF or ON), **THRES** (the threshold), **STEP** (the
+increment the threshold moves by), **SIGN** (the positive side only, or
+either side - only where the reading can go negative), and **Back**.
+
+**THRES** opens the box below the reading with the screen's own choices:
+zero and every multiple of the **STEP** increment up to the screen's top
+range (on DC volts, 1.0 V steps from 0 to 1000 V unless STEP is changed; the
+top range is included even when STEP does not divide it), with the threshold
+as it is now if it is not on that grid. Pick one and the threshold is that
+value, so a coarser STEP is the quick way across the range and a finer one
+the way to land on a value. **STEP** picks the increment from the screen's
+own ladder, a decade of its base unit (1 mV to 100 V on DC volts; 1 °C as
+the default on temperature), and the THRES box follows it. A threshold of
+zero is the first choice in the box and means no threshold: the alarm comes
+off, and cannot be armed until a threshold is set.
+
+The alarm follows the reading (with REL applied, in the screen's own unit -
+not the dB/dBm figure): it sounds when the reading is over the threshold,
+and it stops a little below it - a band of 1 % of the threshold, at least
+two counts and never more than a quarter of the threshold - so a reading
+sitting on the threshold does not stutter. An AC reading below the LOW
+floor counts as zero, as it does on the digits, and an overload shows no
+reading, so the alarm stays quiet. **SIGN** is on the screens that read
+negative: **+** trips on the positive side only, **±** on either side.
+
+**ALARM AT POWER UP** (**AT PWR** on the second level, on by default): with
+it on, the armed state comes back across a power cycle; with it off, the
+thresholds, steps and signs still come back, but every screen disarms at
+the next power-on.
+
+The alarm's settings are on its own rail, not the Utility menu. They are
+also reachable over SCPI as `alarm_armed`, `alarm_threshold`,
+`alarm_step`, `alarm_sign` and `alarm_powerup`, about the screen on
+show ([scpi.md](scpi.md)).
+
+Continuity and diode are not alarm screens here: continuity's beeper is its
+own threshold (50 Ω by default, tripping **below** it) and the diode beep
+is one short beep per junction. A unified alarm with a "lower than" direction
+is a separate follow-up.
+
+<img src="screens/alarm-rail.png" width="480" alt="The threshold alarm's rail">
 
 ### Other keys
 
@@ -127,8 +191,8 @@ in dB. The top bar says dBm or dB.
 
 - **dBm** is the power the voltage would put into the reference impedance,
   against 1 mW: 0.7746 V into 600 Ω is 0.00 dBm. The **dBm reference** on
-  the **More** page (F5) steps the impedance through stock's 17 values
-  (50 Ω to 8 kΩ), as Utility → **dBm reference** does.
+  the **More** page (F5, then MORE, then dBm REF) steps the impedance through
+  stock's 17 values (50 Ω to 8 kΩ), as Utility → **dBm reference** does.
 - **dB** is that dBm minus Utility → **dB reference** (stock's *dB Rel*):
   with the reference at 9.92 dBm, 0.7746 V into 600 Ω reads −9.92 dB.
 - **REL** (F1) in dBm or dB makes the level it is pressed at the reference:

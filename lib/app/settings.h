@@ -13,17 +13,20 @@
 #include <stdint.h>
 
 #define SETTINGS_VERSION        1
-/* The record carries the preferences (56 bytes) and the functions' own
+/* The record carries the preferences (56 bytes), the functions' own
  * settings (the panel's per-function shelves: MEAS_NFUNC * PANEL_NSLOT
- * int16 = 88 bytes): 144 bytes, in a 256 byte store record (the store's
- * records are 128, 256 or 512 bytes).  The version stays 1: the length
- * tells the layouts apart, so an older record still loads (and its missing
- * bytes stay at their defaults).  The 96 bytes after the shelves (144..239)
- * are free for the next settings: append them after the shelves and gate
- * the read on the length (issue #74). */
+ * int16 = 88 bytes), and the threshold alarm's block (50 bytes: nine
+ * thresholds, nine step indices, the armed and sign bits (two bytes each)
+ * and the power-up flag): 194 bytes, in a 256 byte store record (the
+ * store's records are 128, 256 or 512 bytes).  The version stays 1: the
+ * length tells the layouts apart, so an older record still loads (and its
+ * missing bytes stay at their defaults).  The 46 bytes after the alarm
+ * (194..239) are free for the next settings: append them after the alarm
+ * and gate the read on the length (issue #74). */
 #define SETTINGS_RECORD_SIZE   256
 #define SETTINGS_MAX_LEN      240    /* = the payload of a 256 byte record */
-#define SETTINGS_FULL_LEN     144    /* what settings_pack writes: 56 + the shelves */
+#define SETTINGS_SHELVES_LEN  144    /* preferences + the per-function shelves */
+#define SETTINGS_FULL_LEN     194    /* what settings_pack writes: 56 + the shelves + the alarm */
 #define SETTINGS_SAVE_DELAY_MS 3000u
 
 struct app;   /* app_t */
