@@ -2825,6 +2825,142 @@ static void test_calibration_page(void)
     app_key(&app, KEY_UTILITY);
 }
 
+/* The INTF race (sim_hy3131_set_intf_race): a conversion's flag raised while
+ * INTF is being read is lost, on an XDM1241 about 1 in 30. Every conversion must
+ * still give a reading, whatever the function's rate; and no conversion two. */
+static void every_conversion_counts(const char *what, uint32_t period_ms, double wiped_share)
+{
+    char msg[120];
+    w->noise_counts = 200.0;                     /* as a real converter: no two results alike */
+    sim_board_run(&app, 3000);                   /* past the discards */
+    sim_hy3131_set_intf_race(wiped_share);
+    uint32_t n0 = app.samples, ms = 400u * period_ms;
+    for (uint32_t t = 0; t < ms; t += period_ms) {
+        w->acv = 1.0 + 1e-4 * (t / period_ms % 7u);   /* the RMS model has no noise of its own */
+        sim_board_run(&app, period_ms);
+    }
+    int n = (int)(app.samples - n0), wiped = (int)sim_hy3131_wiped();
+    snprintf(msg, sizeof msg, "%s: %d readings of 400 conversions, %d flags wiped", what, n, wiped);
+    if (w->irq == 0) TEST_ASSERT_TRUE_MESSAGE(n >= 399 && wiped == 0, msg);     /* INTF is only read with the flag up */
+    else TEST_ASSERT_TRUE_MESSAGE(wiped >= 8 && n + wiped >= 398, msg);         /* no worse than polling */
+    TEST_ASSERT_TRUE_MESSAGE(n <= 401, msg);
+    sim_hy3131_set_intf_race(0.0);
+    w->noise_counts = 0;
+}
+
+static void every_function_counts(double wiped_share)
+{
+    w->dcv = 1.0; w->ohm = 100.0; w->dci = 1e-4; w->aci = 0;
+    app_select(&app, MEAS_DCV);
+    ask("RATE S", 50); every_conversion_counts("DC V, SPEED LOW", 246, wiped_share);
+    ask("RATE M", 50); every_conversion_counts("DC V, SPEED MID", 123, wiped_share);
+    ask("RATE F", 50); every_conversion_counts("DC V, SPEED HIGH", 61, wiped_share);
+    app_select(&app, MEAS_OHM2); every_conversion_counts("ohms, SPEED HIGH", 61, wiped_share);
+    ask("RATE S", 50);
+    app_select(&app, MEAS_ACV);  every_conversion_counts("AC V", 240, wiped_share);
+    app_select(&app, MEAS_CONT); every_conversion_counts("continuity", 4, wiped_share);
+}
+
+/* With the interrupt line, and where it is stuck low or high: then INTF is
+ * polled, and flags do get wiped. */
+static void test_no_reading_lost_to_the_intf_race(void)
+{
+    for (w->irq = -1; w->irq <= 1; w->irq++) every_function_counts(0.05);
+    w->irq = 0;
+}
+
+/* How soon after power-on the interrupt line is trusted, at SPEED LOW, if 60%
+ * of the flags come between the look at it and the read of INTF. */
+static void test_the_interrupt_line_is_trusted_within_seconds(void)
+{
+    w->dcv = 1.0;
+    w->noise_counts = 200.0;
+    sim_hy3131_set_line_race(0.6);
+    uint32_t ms = 0;
+    while (!app.acq.line_ok && ms < 60000) { sim_board_run(&app, 100); ms += 100; }
+    TEST_ASSERT_TRUE(ms <= 5000);
+    sim_board_run(&app, 60000);
+    TEST_ASSERT_TRUE(app.acq.line_ok);   /* and stays so */
+    uint32_t n = app.samples, t = sim_hy3131_transactions();
+    sim_board_run(&app, 24600);
+    TEST_ASSERT_INT_WITHIN(1, 100, app.samples - n);
+    TEST_ASSERT_TRUE(sim_hy3131_transactions() - t < 1000);
+    sim_hy3131_set_line_race(0.0);
+    w->noise_counts = 0;
+}
+
+/* After a change of function the trusted line is waited for from the start:
+ * the filter still fills, longer than ACQ_LINE_MS after the last reading. */
+static void test_a_change_does_not_poll_the_chip(void)
+{
+    static const char *const to[4] = { "CONF:RES 500", "CONF:VOLT:DC 5", "CONF:VOLT:AC 5", "CONF:VOLT:DC 5" };
+    ask("CONF:VOLT:DC 5", 50);
+    sim_board_run(&app, 10000);
+    TEST_ASSERT_TRUE(app.acq.line_ok);
+    for (int i = 0; i < 4; i++) {
+        uint32_t t = sim_hy3131_transactions();
+        ask(to[i], 50);
+        sim_board_run(&app, 1500);
+        TEST_ASSERT_TRUE(sim_hy3131_transactions() - t < 100);
+        TEST_ASSERT_TRUE(app.acq.line_ok);
+    }
+}
+
+/* A slow count takes longer than ACQ_LINE_MS, so it is asked for, and often
+ * found without the line: that must not end the trust in it. */
+static void test_a_slow_count_keeps_the_trust_in_the_line(void)
+{
+    w->freq = 5.0;
+    ask("CONF:VOLT:DC 5", 5000);
+    TEST_ASSERT_TRUE(app.acq.line_ok);
+    sim_hy3131_set_line_race(0.6);
+    for (int i = 0; i < 10; i++) {
+        ask("CONF:FREQ", 2000 + 150 * i);
+        TEST_ASSERT_TRUE(app.acq.line_ok);
+    }
+    sim_hy3131_set_line_race(0.0);
+}
+
+/* The flag that the interrupt line shows, by function. */
+static void test_the_interrupt_line_shows_the_functions_flag(void)
+{
+    static const struct { const char *conf; uint8_t flag; } is[] = {
+        { "CONF:VOLT:DC 5", HY_F_AD1 }, { "CONF:VOLT:AC 5", HY_F_RMS }, { "CONF:RES 500", HY_F_AD1 }, { "CONF:CAP 50E-6", HY_F_CT },
+        { "CONF:CAP 5E-3", HY_F_AD1 }, { "CONF:CAP 50E-3", HY_F_AD1 }, { "CONF:FREQ", HY_F_CT }, { "CONF:VOLT:DC 5", HY_F_AD1 },
+    };
+    for (size_t i = 0; i < sizeof is / sizeof is[0]; i++) {
+        ask(is[i].conf, 200);
+        TEST_ASSERT_EQUAL_HEX8_MESSAGE(is[i].flag, sim_hy3131_reg(HY_INTE), is[i].conf);
+    }
+}
+
+/* The interrupt line fails while it is trusted: one pause of ACQ_LINE_MS,
+ * then every conversion again. And it is trusted again when it recovers. */
+static void test_the_interrupt_line_fails_and_recovers(void)
+{
+    ask("RATE F", 50);
+    w->dcv = 1.0;
+    w->noise_counts = 200.0;
+    for (int turn = 0; turn < 2; turn++) {
+        sim_board_run(&app, 5000);
+        TEST_ASSERT_TRUE(app.acq.line_ok);
+        w->irq = -1;
+        uint32_t n = app.samples, longest = 0, since = 0;
+        for (int ms = 0; ms < 6100; ms++) {
+            sim_board_run(&app, 1);
+            since = app.samples == n ? since + 1 : 0;
+            if (since > longest) longest = since;
+            n = app.samples;
+            if (ms == 1000) longest = 0;                   /* the pause is over */
+            if (ms == 999) TEST_ASSERT_TRUE(longest <= ACQ_LINE_MS + 61u);
+        }
+        TEST_ASSERT_TRUE(longest <= 62);
+        TEST_ASSERT_FALSE(app.acq.line_ok);
+        w->irq = 0;
+    }
+    w->noise_counts = 0;
+}
+
 /* B11: SPEED sets the AD1 rate. Over SCPI (RATE S/M/F) the board hook is
  * called, and samples arrive every ~246 / 123 / 61 ms. */
 static int dcv_samples_in(uint32_t ms)
@@ -6335,6 +6471,12 @@ int main(void)
     RUN_TEST(test_board_aci_low_ranges);
     RUN_TEST(test_board_function_limits);
     RUN_TEST(test_failed_pin_check_measures_nothing);
+    RUN_TEST(test_no_reading_lost_to_the_intf_race);
+    RUN_TEST(test_the_interrupt_line_fails_and_recovers);
+    RUN_TEST(test_the_interrupt_line_is_trusted_within_seconds);
+    RUN_TEST(test_a_change_does_not_poll_the_chip);
+    RUN_TEST(test_a_slow_count_keeps_the_trust_in_the_line);
+    RUN_TEST(test_the_interrupt_line_shows_the_functions_flag);
     RUN_TEST(test_speed_sets_the_conversion_rate);
     RUN_TEST(test_mini_views_under_the_reading);
     RUN_TEST(test_clock_calendar);

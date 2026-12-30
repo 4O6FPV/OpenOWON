@@ -73,6 +73,19 @@ void sim_hy3131_set_ad1_fill(unsigned n, double frac);
 /* Advance the model by one millisecond. */
 void sim_hy3131_tick_ms(void);
 
+/* The chip's INTF race: reading INTF clears it, and a flag raised during the
+ * read is lost. A conversion that ends while the firmware is polling INTF
+ * (it read it within the last ms) loses its flag with this chance; the data
+ * registers have the result all the same. On an XDM1241 ~0.03 with INTF read on
+ * every pass: a read wipes for ~10 us, 3000 to 4000 reads a second.
+ * sim_hy3131_wiped(): flags lost so far.
+ * Reset: 0, no race. Host only: not in the copy of the model xdm1241-ui runs. */
+void sim_hy3131_set_intf_race(double share);
+uint32_t sim_hy3131_wiped(void);
+/* While INTF is polled, a flag that rises between the firmware's look at the
+ * interrupt line and its read of INTF is read without the line having shown
+ * it: this share of them, if INTF was read within the last ms. */
+void sim_hy3131_set_line_race(double share);
 /* Cold-junction G the model should use (must match the calibration the app
  * is given; meas_cj_gain(cal.cj_g)). */
 void sim_hy3131_set_cj_gain(double g);

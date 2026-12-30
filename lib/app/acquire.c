@@ -75,10 +75,10 @@ static void configure(acq_t *a, const platform_t *p, meas_fn_t fn, int range,
      * a result of the still-filling filter (about a quarter of the input)
      * would be taken as a reading. */
     (void)hy3131_read8(HY_INTF);
-    if (fn == MEAS_CAP && !acq_cap_slope(fn, range)) hy3131_write8(HY_INTE, HY_F_CT);   /* the end of a count on hy3131_irq() */
+    hy3131_write8(HY_INTE, acq_cap_slope(fn, range) ? HY_F_AD1 : need_flag(fn));   /* the end of a conversion on hy3131_irq() */
     if ((fn == MEAS_CAP && !acq_cap_slope(fn, range)) || fn == MEAS_FREQ) ct_restart(fn);   /* the first gate gets the preset too */
     a->t0 = p->millis();
-    a->ct_gate_at = a->t0;
+    a->ct_gate_at = a->ready_at = a->t0;
     a->flags = 0;
     static const uint8_t drop[MEAS_NFUNC] = {
         ACQ_DISCARD, ACQ_DISCARD_AC, ACQ_DISCARD, ACQ_DISCARD_AC,             /* DCV ACV DCI ACI */
@@ -106,11 +106,29 @@ static bool ct_stopped(acq_t *a, uint32_t now)
     return stopped;
 }
 
-static bool ready(acq_t *a, uint8_t flag)
+/* A new conversion since the last call?
+ *
+ * Reading INTF clears it, and a flag raised during a read is wiped unseen:
+ * read on every pass, about 1 conversion in 30 went missing that way on an
+ * XDM1241. So INTF is only read once the interrupt line says that the flag
+ * is up. The line is trusted once it has shown a conversion: one is enough,
+ * as it stays up until INTF is read, so it can't miss a flag. Before that,
+ * and if no flag shows for ACQ_LINE_MS, INTF is read on every pass. Some
+ * conversions are then found without the line, as their flag rises after
+ * the look at it.
+ *
+ * Counters (CTF): ct_stopped() finds a count whose flag was not seen. They
+ * say nothing about the line, as a count longer than ACQ_LINE_MS is asked
+ * for although the line works. */
+static bool ready(acq_t *a, uint8_t flag, uint32_t now)
 {
+    bool line = hy3131_irq();
+    if (!line && a->line_ok && now - a->ready_at < ACQ_LINE_MS) return false;
     a->flags |= hy3131_read8(HY_INTF);
     if (!(a->flags & flag)) return false;
     a->flags &= (uint8_t)~flag;
+    if (flag != HY_F_CT) a->line_ok = line;
+    a->ready_at = now;
     return true;
 }
 
@@ -293,7 +311,7 @@ static bool cap_slope_poll(acq_t *a, const platform_t *p, acq_sample_t *out, uin
         /* Rest at least the phase's time, and until the capacitor is low
          * enough for a charge to give points (one left high from a charge
          * or from the circuit would clip at once). */
-        if (ready(a, HY_F_AD1)) {
+        if (ready(a, HY_F_AD1, now)) {
             uint8_t b[3];
             hy3131_read_burst(HY_AD1_DATA, b, 3);
             a->cap_rest_v = meas_cap_volts(hy3131_sext24(le24(b)));
@@ -308,7 +326,7 @@ static bool cap_slope_poll(acq_t *a, const platform_t *p, acq_sample_t *out, uin
         a->st = ACQ_IDLE;
         return false;
     }
-    if (ready(a, HY_F_AD1)) {
+    if (ready(a, HY_F_AD1, now)) {
         uint8_t b[3];
         hy3131_read_burst(HY_AD1_DATA, b, 3);
         double v = meas_cap_volts(hy3131_sext24(le24(b)));
@@ -367,7 +385,7 @@ bool acq_poll(acq_t *a, const platform_t *p, acq_sample_t *out)
 
     case ACQ_CJ1:
     case ACQ_CJ2:
-        if (now - a->t0 < ACQ_CJ_SETTLE_MS || !ready(a, HY_F_AD1)) return false;
+        if (now - a->t0 < ACQ_CJ_SETTLE_MS || !ready(a, HY_F_AD1, now)) return false;
         if (a->st == ACQ_CJ1) {
             a->cj_v1 = read_dcv_mv(p);
             configure(a, p, MEAS_DCV, 1, AFE_AUX_CJ2, ACQ_CJ2);
@@ -407,7 +425,7 @@ bool acq_poll(acq_t *a, const platform_t *p, acq_sample_t *out)
             if (early) a->ct_prev = UINT32_MAX;      /* nothing from the count before; CTA has 24 bits */
             if (early || now - a->ct_check_at < 100u) return false;
         }
-        if (!ready(a, need_flag(a->fn)) && !((a->fn == MEAS_CAP || a->fn == MEAS_FREQ) && ct_stopped(a, now))) {
+        if (!ready(a, need_flag(a->fn), now) && !((a->fn == MEAS_CAP || a->fn == MEAS_FREQ) && ct_stopped(a, now))) {
             if (a->fn != MEAS_CAP || now - a->ct_gate_at < lim) return false;
             /* No cycle finished: far too big for this range. */
             *out = (acq_sample_t){ .value = NAN, .emf_mv = NAN, .rtd_ohm = NAN, .raw = NAN, .overrange = true };
@@ -442,7 +460,7 @@ bool acq_poll(acq_t *a, const platform_t *p, acq_sample_t *out)
         a->st = ACQ_SEC_WAIT;
         /* fall through */
     case ACQ_SEC_WAIT:
-        if (!ready(a, need_flag(a->fn2)) && !(a->fn2 == MEAS_FREQ && ct_stopped(a, now))) return false;
+        if (!ready(a, need_flag(a->fn2), now) && !(a->fn2 == MEAS_FREQ && ct_stopped(a, now))) return false;
         if (!convert(a, p, a->fn2, a->range2, out)) return false;
         user_cal(a, a->fn2, a->range2, out);
         if (a->discard) { a->discard--; return false; }

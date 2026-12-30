@@ -2339,9 +2339,10 @@ static void render_gap(app_t *a, bool in_reading)
     const platform_t *p = a->p;
     /* While ranging, a frame (~150 ms on the meter) would hold up the
      * hunt: keep the front end's settle, discards and fast conversions
-     * moving between bands (B10d). Not in steady state: each poll reads
-     * INTF over the slow isolated bus (~6 ms at 192 us a half bit). The
-     * sample itself waits for the next step, so the frame stays whole. */
+     * moving between bands (B10d). Not in steady state: each poll read
+     * INTF over the bus then (now only with the interrupt line up:
+     * acquire.c, ready). The sample itself waits for the next step, so
+     * the frame stays whole. */
     /* At SPEED M and F (B11) too: a reading every 62-125 ms, and a frame
      * takes ~150 ms, so drawing would cap them at ~5 a second (on our
      * meter, 2026-11-16: 5.0/s at both). Queue them; while ranging, one. */
