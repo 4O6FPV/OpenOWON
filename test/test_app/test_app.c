@@ -3190,32 +3190,38 @@ static void test_an_old_record_is_carried_over_at_boot(void)
     TEST_ASSERT_EQUAL_UINT8(3, fresh.theme_idx);
 }
 
-/* The functions' own settings - the panel's per-function slots - survive a
- * power cycle, and each function keeps its own. */
-static void test_settings_function_slots_round_trip(void)
+/* The record is the 56 preference bytes plus the shared bytes allocated in
+ * settings_record.map; the old per-function shelves are gone.  The old
+ * 232-byte eight-shelf card still carries its preferences across. */
+static void test_settings_record_is_prefs_plus_map(void)
 {
     uint8_t rec[SETTINGS_MAX_LEN];
     app_t fresh;
     app_init(&fresh, sim_board_platform());
 
-    app.pset[MEAS_DCV][0] = 3;
-    app.pset[MEAS_DCV][1] = -2;
-    app.pset[MEAS_OHM2][0] = 7;
     size_t n = settings_pack(&app, rec, sizeof rec);
-    TEST_ASSERT_TRUE(n > 56);
+    TEST_ASSERT_EQUAL_UINT(SETTINGS_FULL_LEN, n);
+    TEST_ASSERT_EQUAL_UINT(SETTINGS_PREFS_LEN + SETTINGS_EXTRA_BYTES, n);
+    TEST_ASSERT_TRUE(n >= SETTINGS_PREFS_LEN);
 
-    fresh.pset[MEAS_DCV][0] = 0;
-    fresh.pset[MEAS_OHM2][0] = 0;
+    app.backlight_pct = 37;
+    n = settings_pack(&app, rec, sizeof rec);
+    TEST_ASSERT_EQUAL_UINT8(37, rec[18]);
+    fresh.backlight_pct = 50;
     settings_apply(&fresh, rec, n, SETTINGS_VERSION);
-    TEST_ASSERT_EQUAL_INT16(3, fresh.pset[MEAS_DCV][0]);
-    TEST_ASSERT_EQUAL_INT16(-2, fresh.pset[MEAS_DCV][1]);
-    TEST_ASSERT_EQUAL_INT16(7, fresh.pset[MEAS_OHM2][0]);
-    TEST_ASSERT_EQUAL_INT16(0, fresh.pset[MEAS_OHM2][1]);   /* not the other one's */
+    TEST_ASSERT_EQUAL_UINT8(37, fresh.backlight_pct);
 
-    /* a record from before the slots keeps its own values */
-    fresh.pset[MEAS_DCV][0] = 5;
-    settings_apply(&fresh, rec, 56, SETTINGS_VERSION);
-    TEST_ASSERT_EQUAL_INT16(5, fresh.pset[MEAS_DCV][0]);
+    /* the old 232-byte card (0.2.6-rc1): bytes 56..231 are not shared fields */
+    uint8_t old[232];
+    memset(old, 0xA5, sizeof old);
+    memcpy(old, rec, SETTINGS_PREFS_LEN);
+    fresh.backlight_pct = 50;
+    settings_apply(&fresh, old, sizeof old, SETTINGS_VERSION);
+    TEST_ASSERT_EQUAL_UINT8(37, fresh.backlight_pct);
+    /* and a record from before the shared region leaves its fields alone */
+    fresh.backlight_pct = 50;
+    settings_apply(&fresh, rec, SETTINGS_PREFS_LEN, SETTINGS_VERSION);
+    TEST_ASSERT_EQUAL_UINT8(37, fresh.backlight_pct);
 }
 
 /* ---- 0.2.0: CLICK VOLUME (forum #325) -------------------------------------- */
@@ -6524,6 +6530,6 @@ int main(void)
     RUN_TEST(test_bar_sample_over_and_rel);
     RUN_TEST(test_bar_setting_persists_and_scpi);
     RUN_TEST(test_an_old_record_is_carried_over_at_boot);
-    RUN_TEST(test_settings_function_slots_round_trip);
+    RUN_TEST(test_settings_record_is_prefs_plus_map);
     return UNITY_END();
 }

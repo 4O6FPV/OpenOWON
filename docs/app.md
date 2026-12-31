@@ -433,15 +433,18 @@ once real captures exist.
 ## Settings persistence
 
 The plain-language version of this section is
-[settings-record.md](settings-record.md): what a settings record is, why it
-grew from 56 to 232 bytes, and what it costs.
+[settings-record.md](settings-record.md): what a settings record is, how it
+is laid out, and what it costs; the shared-field design and tooling are
+[settings-record-map.md](settings-record-map.md).
 
 `lib/store` keeps power-on settings (function, ranges per function,
 autorange, period mode, dBm reference, continuity threshold, beeper,
 backlight, theme, every Utility menu row, and the recording mode and interval) in two 2 KB pages at 0x0803B800, with append-only 256-byte
-records (the record itself is 232 bytes; it grew for the functions' own
-settings, `app_t.pset`). Each record has a sequence number and CRC32, and
-the magic word is
+records. The record itself is the 56 legacy preference bytes plus the
+shared fields allocated in `lib/app/settings_record.map` (currently none:
+the written record is 56 bytes with 184 bytes of payload free; the old
+per-function shelves `app_t.pset` are gone). Each record has a sequence
+number and CRC32, and the magic word is
 written last.
 
 - **Power cuts.** `test_store` cuts power at every operation of a save, at
@@ -457,19 +460,24 @@ written last.
 - **On the meter it is off** until `HAL_STORE_ENABLED` is set
   (`lib/hal/hal_pins.h`), after the v3 dump shows those pages are unused.
 
-The record only ever grows (`settings.c` lists the layout). An older, shorter
-record loads, and fields it lacks keep their defaults. The length is what
-tells the layouts apart, not the version number, so the record can grow
-again without a migration: a record one field shorter is still the newest
-one and still wins.
+The record only ever grows (`settings.c` lists the legacy bytes 0..55;
+`settings_record.map` lists the shared fields). An older, shorter record
+loads, and fields it lacks keep their defaults. The length is what tells
+the layouts apart, not the version number, so the record can grow again
+without a migration: a record one field shorter is still the newest one
+and still wins. The old 232-byte eight-shelf card (0.2.6-rc1) is skipped
+for the shared region by length (`SETTINGS_OLD_SHELF_LEN`), so its shelf
+bytes are never read as map fields; preferences 0..55 still load.
 
-A record written by the firmware before this change sits in a 128-byte
-slot, so the boot reads that layout first and the 256-byte layout after
-it - reading the old one first matters, because the new layout's scan can
-still see an old record that happens to sit on a 256-byte boundary, and
-that one is not the newest. Going back to an older firmware does lose the
-settings: its 128-byte scan does not find a 256-byte record. The
-calibration is in a different part of the flash and is not touched.
+A record written by the firmware before the 256-byte layout sits in a
+128-byte slot, so the boot reads that layout first and the 256-byte layout
+after it - reading the old one first matters, because the new layout's
+scan can still see an old record that happens to sit on a 256-byte
+boundary, and that one is not the newest. Going back to a pre-shelf
+firmware does lose the settings: its 128-byte scan does not find a
+256-byte record. Going back to the 232-byte shelf firmware loads the 56
+preference bytes but none of the map fields. The calibration is in a
+different part of the flash and is not touched.
 
 ## Not yet built
 

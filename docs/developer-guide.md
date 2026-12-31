@@ -174,39 +174,66 @@ Rules that keep the code portable:
 
 ### 4. Remember it across power cycles
 
-Append it to the settings record in `lib/app/settings.c`. The record only
-ever grows:
-1. Add the byte(s) at the end.
-2. Raise the length in `settings_pack`.
-3. In `settings_apply`, read them only `if (len >= N)` and validate them.
+The settings record has two parts: **bytes 0..55 are the legacy
+preferences** in `lib/app/settings.c`, byte for byte unchanged and never
+renumbered, and **byte 56 onwards is the shared record map** in
+`lib/app/settings_record.map`. The per-function shelves are gone; new
+settings are allocated explicitly in the map, not hand-written offsets.
 
-```c
-b[27] = (uint8_t)(a->diode_threshold_mv / 10);          /* 10 mV steps */
-...
-if (len >= 28 && b[27] >= 10 && b[27] <= 300) a->diode_threshold_mv = b[27] * 10u;
-```
+1. Allocate the field with the tool (it picks the next aligned bits, updates
+   the generated header and the table in `docs/settings-record-map.md`):
 
-An older, shorter record then still loads, and the new field keeps its
-default. Saving is debounced and power-safe; you don't call anything.
+   ```sh
+   python3 scripts/record-map.py --add diode_threshold --type u16 \
+       --scope meter --desc "diode beep threshold, 10 mV steps"
+   ```
 
-The record lives in a **256 byte** store record (`SETTINGS_RECORD_SIZE`),
-because it now carries the **functions' own settings** - the panel's
-per-function slots, `app_t.pset[fn][slot]`, one int16 each, so a
-function's own page settings survive a power cycle. The store's records
-come in 128, 256 or 512 bytes (`lib/store`), so this is a change of the
-record size, not of the page: the settings pages are 2 KB each and hold
-eight records.
+   Booleans pack as bits (`--type bool`, `--count N` for an array);
+   numerics are byte-aligned unless `--align` says otherwise. `--scope
+   function` allocates one element per function (indexed by `a->fn`),
+   `screen` one per alarm/display screen, `meter` one for the whole meter.
+2. Read and write it through the generated constants and accessors in
+   `lib/app/settings_record_map.h`, against `app_t.extra`:
 
-**A record written by an older firmware is a 128 byte slot.** `app_init`
-reads the old layout first and carries it over, so the preferences survive
-the change; only the new fields (the functions' own settings) start at
-their defaults. The calibration, the log and the saved readings are
-elsewhere in flash and are not touched.
+   ```c
+   settings_bits_set(a->extra, REC_DIODE_THRESHOLD_BIT,
+                     REC_DIODE_THRESHOLD_BITS, (uint32_t)a->diode_threshold_mv);
+   a->diode_threshold_mv = (uint16_t)settings_bits_get(
+       a->extra, REC_DIODE_THRESHOLD_BIT, REC_DIODE_THRESHOLD_BITS);
+   ```
 
-Going the other way - this firmware, then an older one - loses the
-settings: the old firmware's 128-byte scan does not find a 256-byte
-record, so it starts from defaults. The calibration is untouched, so the
-meter keeps its accuracy.
+   Or use `settings_field_get/set` with a `settings_field_t` descriptor
+   (for a panel row, see 5b). `SETTINGS_EXTRA_BYTES` and
+   `SETTINGS_FULL_LEN` follow the map automatically; `settings_pack` and
+   `settings_apply` copy `a->extra` to and from byte 56. Validate loaded
+   values where the feature uses them, as before. The map's `--default`
+   initialises `a->extra` through `settings_defaults`; an absent or
+   shorter record leaves those defaults alone.
+
+An older, shorter record still loads, and the new field keeps its default.
+Saving is debounced and power-safe; you don't call anything.
+
+The record lives in a **256 byte** store record (`SETTINGS_RECORD_SIZE`):
+56 legacy preference bytes plus the map's shared bytes (0 today, 184 bytes
+of payload free). Its version stays 1 because the length tells older
+layouts apart. The store's records come in 128, 256 or 512 bytes
+(`lib/store`); the settings pages are 2 KB each and hold eight records.
+
+**A record written by an older pre-shelf firmware is a 128 byte slot.**
+`app_init` reads the old layout first and carries it over, so the
+preferences survive the change; only the new shared fields start at their
+defaults. The old **232-byte eight-shelf card** (0.2.6-rc1) still loads its
+preferences 0..55; `settings_apply` skips bytes 56..231 by length
+(`SETTINGS_OLD_SHELF_LEN`) so old shelf data is never read as map fields.
+The calibration, the log and the saved readings are elsewhere in flash and
+are not touched.
+
+Going the other way: a 0.2.6-rc1 firmware reads a 256-byte slot and loads
+the 56 preference bytes (so preferences survive going back one version),
+but its shelf read does not trigger on a shorter record. Going back to a
+pre-shelf firmware loses the settings: its 128-byte scan does not find a
+256-byte record, so it starts from defaults. The calibration is untouched,
+so the meter keeps its accuracy.
 [settings-record.md](settings-record.md) is the same ground in plain
 language, for anyone who does not read the code.
 
@@ -238,8 +265,9 @@ case ("min", "mA", "°C"; `docs/ui-development.md`). Changes made
 there apply immediately through `app_apply_prefs`.
 
 A setting that belongs to one function only - a per-function threshold, say
-- goes in the settings record too (step 4 above) and in the function's own
-page rows (`lib/app/panel.c`).
+- gets a `--scope function` field in the record map (step 4 above) and a
+row on the function's own page (`lib/app/panel.c`), pointing at that
+field's descriptor.
 
 Putting it on the **menu** - the F5 **More** page, a row that is not a
 setting, a function's own page, and the keys the engine already owns - is
@@ -258,7 +286,7 @@ at all: the table row from step 5 **is** its menu entry. The design is
 in `lib/app/panel.c`:
 
 ```c
-{ NULL, NULL, PANEL_SETTING, MI_DIODE_THRESHOLD, 0, 0, 0, 0, 0 },
+{ NULL, NULL, PANEL_SETTING, MI_DIODE_THRESHOLD, 0, 0, 0, 0, 0, 0, 0 },
 ```
 
 - `label` NULL takes the Utility menu's label (`menu_labels[]`, `menu.c`);
@@ -276,14 +304,24 @@ in `lib/app/panel.c`:
 | kind | what it is | what it needs |
 | --- | --- | --- |
 | `PANEL_SETTING` | a setting from `uivalue.c` (`slot` = the `MI_` item) | nothing beyond the table row |
-| `PANEL_CHOICE` | one of the row's `choices[]` (name + value) | the choice table |
-| `PANEL_NUM` | min..max, a step per press | the row's `pset[fn]` slot |
+| `PANEL_CHOICE` | one of the row's `choices[]` (name + value) | the choice table and a record-map field descriptor |
+| `PANEL_NUM` | min..max, a step per press | a record-map field descriptor |
 | `PANEL_HOOK` | the meter's own state (the input jack) | three cases: `panel_hook_choices/value/set` |
 | `PANEL_PAGE`, `PANEL_BACK`, `PANEL_EXIT`, `PANEL_INFO` | navigation, read-only | nothing |
 
-`PANEL_CHOICE` and `PANEL_NUM` keep their value in the function's own slot
-(`app.pset[a->fn][slot]`, `PANEL_NSLOT` = 8), which the settings record
-carries; a `PANEL_HOOK` costs code, so prefer a setting.
+`PANEL_CHOICE` and `PANEL_NUM` name a field descriptor from the record map
+in their `field` member (the generated `REC_FIELD_<NAME>` index into
+`panel_fields`, which is `settings_fields` by default) and an `elem`
+element when the field is an array. A `function`-scoped field is indexed
+by `a->fn`; `PANEL_NUM` clamps loaded values to `min`..`max`:
+
+```c
+{ "THRESH", levels, PANEL_CHOICE, 0, 0, 0, 0, 0, 0, REC_FIELD_THRESH, 0 },
+```
+
+The record bits are only what the map allocates for that field; there is
+no per-function shelf array. A `PANEL_HOOK` costs code, so prefer a
+setting or a map field.
 
 **c. A list of choices.** A setting that prints a list (`UVF_NAMES`,
 `UVF_THEME`, `UVF_OHM16`) gets its box from `uivalue_choices()`, which knows

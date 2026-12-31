@@ -1,8 +1,9 @@
 /* What a boot does with the settings in flash.
  *
  * The record is versioned and grows: it was 56 bytes of preferences, then
- * 232 (the preferences plus the functions' own slots), and it will grow
- * again. Two things have to hold as it grows:
+ * 232 (the old eight-shelf layout, now skipped by length), and now it is the
+ * 56 preferences plus the shared fields allocated in
+ * lib/app/settings_record.map.  Two things have to hold as it grows:
  *
  *  - a record written by an older firmware is a 128 byte slot, so the boot
  *    reads the old layout as well and carries it over;
@@ -151,6 +152,51 @@ static void test_an_old_firmware_cannot_read_a_new_record(void)
     TEST_ASSERT_EQUAL_INT(-1, store_load(&old, got, sizeof got, &ver));
 }
 
+/* The generated map accessors: bits across byte boundaries, descriptors
+ * with arrays and signed values, and the bit helpers. */
+static void test_record_map_accessors(void)
+{
+    uint8_t b[8];
+    memset(b, 0, sizeof b);
+
+    settings_bits_set(b, 5, 7, 0x5A);
+    TEST_ASSERT_EQUAL_UINT32(0x5A, settings_bits_get(b, 5, 7));
+    TEST_ASSERT_EQUAL_UINT32(0, settings_bits_get(b, 0, 4));       /* untouched */
+    settings_bits_set(b, 5, 7, 0x33);
+    TEST_ASSERT_EQUAL_UINT32(0x33, settings_bits_get(b, 5, 7));
+    TEST_ASSERT_EQUAL_UINT32(0x33 & 0x1Fu, settings_bits_get(b, 5, 5));
+
+    /* a 32-bit field at an unaligned bit offset, then cleared again */
+    settings_bits_set(b, 7, 32, 0xDEADBEEFu);
+    TEST_ASSERT_EQUAL_UINT32(0xDEADBEEFu, settings_bits_get(b, 7, 32));
+    settings_bits_set(b, 7, 32, 0);
+    TEST_ASSERT_EQUAL_UINT32(0, settings_bits_get(b, 7, 32));
+
+    settings_bit_set(b, 13, true);
+    TEST_ASSERT_TRUE(settings_bit_get(b, 13));
+    TEST_ASSERT_FALSE(settings_bit_get(b, 12));
+    settings_bit_set(b, 13, false);
+    TEST_ASSERT_FALSE(settings_bit_get(b, 13));
+
+    static const settings_field_t fields[] = {
+        { .bit = 0, .bits = 1, .stride = 1, .count = 11, .flags = SETTINGS_FIELD_PER_FN },
+        { .bit = 11, .bits = 2, .stride = 2, .count = 1, .flags = 0 },
+        { .bit = 13, .bits = 7, .stride = 7, .count = 1, .flags = 0 },
+        { .bit = 20, .bits = 8, .stride = 8, .count = 2, .flags = SETTINGS_FIELD_SIGNED },
+    };
+    settings_field_set(b, &fields[0], 3, 1);
+    TEST_ASSERT_EQUAL_UINT32(1, settings_field_get(b, &fields[0], 3));
+    TEST_ASSERT_EQUAL_UINT32(0, settings_field_get(b, &fields[0], 2));
+    TEST_ASSERT_EQUAL_UINT32(0, settings_field_get(b, &fields[0], 11));   /* out of range */
+    settings_field_set(b, &fields[1], 0, 2);
+    TEST_ASSERT_EQUAL_UINT32(2, settings_field_get(b, &fields[1], 0));
+    settings_field_set(b, &fields[2], 0, 100);
+    TEST_ASSERT_EQUAL_UINT32(100, settings_field_get(b, &fields[2], 0));
+    settings_field_set(b, &fields[3], 1, (uint32_t)-2);
+    TEST_ASSERT_EQUAL_INT32(-2, settings_field_get_signed(b, &fields[3], 1));
+    TEST_ASSERT_EQUAL_INT32(0, settings_field_get_signed(b, &fields[3], 0));
+}
+
 int main(void)
 {
     UNITY_BEGIN();
@@ -158,5 +204,6 @@ int main(void)
     RUN_TEST(test_the_layouts_do_not_see_each_other_equally);
     RUN_TEST(test_a_record_cannot_outgrow_its_slot);
     RUN_TEST(test_an_old_firmware_cannot_read_a_new_record);
+    RUN_TEST(test_record_map_accessors);
     return UNITY_END();
 }

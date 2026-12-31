@@ -54,8 +54,8 @@ A row is a label, a kind, and where its value lives.
 | Kind | The value | Changing it |
 | --- | --- | --- |
 | `PANEL_SETTING` | a setting from the settings table (`uivalue.c`); `slot` is its `MI_` item | the table's own step; a list opens the box |
-| `PANEL_CHOICE` | one of the row's `choices[]` (a name and the value it stands for) | steps through the list, wrapping |
-| `PANEL_NUM` | a number, `min`..`max`, `step` a press | steps, and stops at the ends |
+| `PANEL_CHOICE` | one of the row's `choices[]` (a name and the value it stands for), in a record-map field | steps through the list, wrapping |
+| `PANEL_NUM` | a number, `min`..`max`, `step` a press, in a record-map field | steps, and stops at the ends |
 | `PANEL_HOOK` | the meter's own state (the input jack) | a case in `panel_hook_set` |
 | `PANEL_INFO` | the row's own text | read-only |
 | `PANEL_PAGE` | ">" | opens another page: a second or third level |
@@ -64,8 +64,9 @@ A row is a label, a kind, and where its value lives.
 
 The **generic** kinds cost no code at all: `PANEL_SETTING` names a row of
 the settings table (`lib/app/uivalue.c`), and `PANEL_CHOICE` / `PANEL_NUM`
-keep their value in the function's own settings array (`app.pset[fn][slot]`).
-The code grows only for a new *kind*, never for a new row.
+name a field descriptor from the settings record map (`field` and `elem`;
+`panel_fields`, generated from `lib/app/settings_record.map`). The code
+grows only for a new *kind*, never for a new row.
 
 `PANEL_HOOK` is the escape hatch for rows that are about the meter's own
 state rather than a setting (the mA/A input). It is a case in each of
@@ -84,12 +85,16 @@ A row's value comes from one of three places.
 go. One row describes the value wherever it appears: the Utility menu, the
 menu page, SCPI. A `PANEL_SETTING` row names it (`slot` = the `MI_` item) and
 adds no code.
-- **The function's own slots** (`app.pset[MEAS_NFUNC][8]`, `int16_t`, 176
-bytes of RAM) - for a row that is not a Utility setting: a per-function
-threshold, say. They are per function, so the DC volts alarm and the
-capacitance alarm do not share a slot, and they are in the settings record
-too, so they survive a power cycle ([settings-record.md](settings-record.md)
-for the plain version).
+- **A record-map field** (`lib/app/settings_record.map`, generated into
+`lib/app/settings_record_map.h`) - for a row that is not a Utility setting:
+a per-function threshold, say. The field is allocated explicitly (bits for
+a boolean, an aligned numeric only where needed) in the shared bytes of the
+settings record, held in `app_t.extra`; a `function`-scoped field is an
+array indexed by `a->fn`, so the DC volts and capacitance values do not
+interfere, and it survives a power cycle
+([settings-record-map.md](settings-record-map.md) for the design and
+[settings-record.md](settings-record.md) for the plain version). The old
+per-function shelf array (`app_t.pset`) is gone.
 - **The meter's own state**, through a hook (`PANEL_HOOK`) - the input jack,
 the range.
 
@@ -253,7 +258,7 @@ framework needs, and one step short of the feature that tests it:
 | 2 | one table of settings | `lib/app/uivalue.[ch]`; `menu.c` and `setreg.c` read it |
 | 3 | the page engine, and a row that names a setting | `lib/app/panel.[ch]`, `PANEL_SETTING` |
 | 4 | F5 is always More | the common page |
-| 5 | the functions' own settings survive a power cycle | the settings record carries `app_t.pset` |
+| 5 | the functions' own settings survive a power cycle | the settings record map carries `app_t.extra` fields |
 | 6 | our own decimal printing | `lib/fmt/`, 4,400 bytes |
 | 7 | the threshold alarm on the engine | **not here** - see below |
 
@@ -269,9 +274,9 @@ Stage 7 is the Buzz alarm**, and it is not ported here: it is a
 feature that is in flight on other branches (`feature/buzz-*`, a dozen of
 them), and the newest version of it is hand-written inside `app.c` and
 `panel.c`. Porting it is a rewrite, not a merge, and it would duplicate
-work in flight. What it needs is here: the alarm's threshold is a setting
-in the table, its rows are rows on a page, and its per-function value is
-in `app_t.pset` - which now survives a power cycle.
+work in flight. What it needs is here: the alarm's thresholds are fields
+allocated through the settings record map, its rows are rows on a page, and
+a `function`/`screen`-scoped field survives a power cycle.
 
 The measurement the plan asked for is the reason to do it: the same alarm
 built by hand was 134,924 bytes; built on the engine it was 137,668 (the
@@ -317,13 +322,16 @@ These are the decisions the framework needs before more functions use it.
    (`panel_row_t.need`: `PANEL_NEED_VOLTS`, `PANEL_NEED_AJACK`); a row that
    does not apply is not drawn and the cursor steps over it - the dBm
    reference on the non-volts screens.
-4. ~~**Do the per-function settings persist?**~~ **Answered:** yes. The
-   framework's per-function slots (`app_t.pset[fn][slot]`) are now in the
-   settings record, one int16 each, so a function's own page settings
-   survive a power cycle. The record grew to 232 bytes and lives in a
-   256 byte store record (the store's records come in 128, 256 or 512
-   bytes). No scheme for "only the ones that were changed" was needed:
-   eleven functions of eight slots is 176 bytes, which fits.
+4. ~~**Do the per-function settings persist?**~~ **Answered, then
+   replaced:** per-function persistence works through the **settings
+   record map** (`lib/app/settings_record.map`, issue #97), not fixed
+   shelves. The old `app_t.pset[fn][slot]` array reserved 176 bytes on
+   every record with no shipped user; it is removed. A field is allocated
+   only when a feature exists, as bits or aligned bytes in `app_t.extra`,
+   and lives in the same 256-byte store record (56 preference bytes plus
+   the map's shared bytes; the record is 56 bytes today with 184 bytes of
+   payload free). `scripts/record-map.py --check` guards overlaps, bounds
+   and the old 232-byte shelf layout.
 5. **How deep do the levels go?** The stack is three deep (a function's
    page, a sub-page, a sub-sub-page). The Buzz submenu wants two levels of
    its own (the submenu, and the modal over it). Is three enough?
@@ -375,8 +383,9 @@ is where a reading becomes something else.
 
 **The same menu with different code is cheap.** The component matcher on
 ohms and on capacitance is one page with the same rows (target, tolerance),
-because the values live in the function's own settings array: the settings
-are per function for free. What differs between them is the *behaviour* -
+because a `function`-scoped record-map field is indexed by `a->fn`: the
+settings are per function for the cost of the bits allocated. What differs
+between them is the *behaviour* -
 which unit, which limits - and that is one hook, or one case in one switch.
 So "the same menu, different code" costs one hook, not a second menu.
 

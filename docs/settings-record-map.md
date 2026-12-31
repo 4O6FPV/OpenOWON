@@ -1,28 +1,26 @@
 # The settings record without shelves: an explicit, tool-managed map
 
-*Status: proposed, in progress. Replaces the four-shelf approach in draft
-PR #87 (issue #74), and draft alarm PR #90 will be rebased onto it. Tracking
-issue: #97.*
+*Status: implemented on branch `feature/settings-record-map`; it replaces
+draft PR #87 (issue #74). Tracking issue: #97. The map is empty on this
+branch (the record is 56 bytes until the first feature allocates a field);
+draft alarm PR #90 will be rebased onto it as the first consumer.*
 
-This document records the plan to **drop the per-function "shelves"** from
-the settings record and replace them with **explicit bits and fields in
-shared storage**, managed from one human-readable map. It records the
-reasoning, the proposed byte layout, the helper tooling, and the
-compatibility rules.
+This document records why the per-function "shelves" were dropped from the
+settings record and replaced with **explicit bits and fields in shared
+storage**, managed from one human-readable map. It records the reasoning,
+the byte layout, the helper tooling, and the compatibility rules.
 
 ## 1. Why the shelves are being dropped
 
-The shelves are `app_t.pset[MEAS_NFUNC][PANEL_NSLOT]`: signed 16-bit
-slots, four per function, stored in the settings record at bytes 56..143
-(11 × 4 × 2 = 88 bytes).
-
-They came in with the panel framework (commit `4264dd0`, 2026-12-24) so a
-generic menu row (`PANEL_CHOICE` / `PANEL_NUM`) could keep its value in
-the function's own array and cost only a table row, not code. They were
-persisted to the record in commit `5b84b84` (2026-12-27) at eight per
-function (176 bytes, the 232-byte 0.2.6-rc1 layout). PR #87 halved them to
-four per function to free shared space. **No shipped row has ever used a
-shelf**; all 88 bytes are reserved and empty.
+The shelves were `app_t.pset[MEAS_NFUNC][PANEL_NSLOT]`: signed 16-bit
+slots. They came in with the panel framework (commit `4264dd0`,
+2026-12-24) so a generic menu row (`PANEL_CHOICE` / `PANEL_NUM`) could
+keep its value in the function's own array and cost only a table row, not
+code. They were persisted to the record in commit `5b84b84` (2026-12-27)
+at eight per function: 11 × 8 × 2 = 176 bytes, the 232-byte 0.2.6-rc1
+layout at bytes 56..231. PR #87 proposed halving them to four per function
+(88 bytes). **No shipped row ever used a shelf**; all 176 bytes on main
+were reserved and empty.
 
 The shelf model over-allocates and fits awkwardly:
 
@@ -36,19 +34,21 @@ The shelf model over-allocates and fits awkwardly:
   (rate and period). Storing the alarm in shelves needs aliasing and
   special cases.
 - **Reserved forever.** The record is the scarce resource: 240 bytes of
-  payload in a 256-byte slot. Shelves spend 88 bytes (37% of the payload)
-  up front for roughly a dozen planned settings (issues 58–72).
+  payload in a 256-byte slot. On main, shelves spend 176 bytes (73% of the
+  payload) up front for roughly a dozen planned settings (issues 58–72).
 
 Dropping the shelves turns that reservation into **184 shared bytes**
 (after the 56 preference bytes) that future features allocate only when
 they exist. Booleans become bits; per-function features pay only for the
 functions that offer them; numeric fields are stored only where needed.
 
-## 2. Proposed record layout
+## 2. Record layout
 
-Preferences stay byte-for-byte unchanged at 0..55. The shelves disappear.
-The alarm is the first consumer of the explicit map, using the compact
-encoding below.
+Preferences stay byte-for-byte unchanged at 0..55. The shelves are gone:
+`app_t.pset` and `PANEL_NSLOT` no longer exist. On this branch the map
+is empty, so `settings_pack` writes **56 bytes** and leaves **184 bytes**
+of the 240-byte payload free. The alarm is the planned first consumer of
+the explicit map, using the compact encoding below.
 
 | Bytes | Size | Element |
 |---|---:|---|
@@ -57,9 +57,10 @@ encoding below.
 | 74–75 | 2 | Alarm state bits: armed (9) + sign (3) + power-up (1) + 3 spare |
 | 76–239 | **164** | Free for future features, allocated explicitly through the map |
 
-Written record: **76 bytes** (was 194 with the current alarm, or 144 with
-the four-shelf interim), still in a 256-byte store slot with a 240-byte
-payload. Free payload: **164 bytes** (was 46).
+With the alarm allocated as above the written record would be **76 bytes**
+(was 194 on the alarm branch), still in a 256-byte store slot with a
+240-byte payload. Free payload: **164 bytes** (was 46). On this branch,
+before any map row exists, the record is 56 bytes with 184 bytes free.
 
 ### 2.1 Thresholds: 16-bit decimal float
 
@@ -111,20 +112,35 @@ scattered offsets or silently overlapping bit positions.
 
 ### 3.1 One source of truth
 
-A single map file (working name `lib/app/settings_record.map`) lists every
-field, one line/row per allocation:
+A single map file, `lib/app/settings_record.map`, lists every shared
+field: one pipe-separated row per allocation, with a commented column
+header. Comments are allowed anywhere. Positions (`at`) are `byte.bit`
+from the start of the record, and are explicit so inserting a row cannot
+silently shift the others. The columns are:
 
-| Field | Type | Bits | Align | Default | Scope | Description |
-|---|---|---:|---:|---:|---|---|
-| `fn` … `db_ref` | legacy prefs | 448 | — | — | meter | bytes 0–55, untouched |
-| `alarm_th[9]` | `u16` decimal float | 9 × 16 = 144 | byte | 0 | screen | 3 sig digits + exponent |
-| `alarm_armed` | bitfield | 9 | — | 0 | screen | one armed bit per screen |
-| `alarm_sign` | bitfield | 3 | — | 0 | meter | DCV, DCI, TEMP |
-| `alarm_powerup` | bit | 1 | — | 0 | meter | armed at power-up |
-| … | | | | | | |
+`name | type | bits | count | align | at | default | scope | description`
 
-The map is the only place a position is chosen. Comments hold the
-description; the allocation tool fills in offsets/masks.
+- `type` is `bool` (1 bit), `u8`/`i8`, `u16`/`i16` or `u32`/`i32`;
+  `bits` is the width of one element and must match the type.
+- `count` is the number of elements (stride equals bits); a plain field has
+  1.
+- `align` is `bit`, `byte`, `word` or `dword`.
+- `scope` is `meter`, `function` (rows index by `a->fn`) or `screen`.
+- `description` says why the field exists.
+
+The map as it stands, rendered by `--render` (`--check` verifies this
+table, the generated header and the map agree):
+
+<!-- record-map:begin -->
+| Field | Type | Bits | Count | Align | At | Default | Scope | Description |
+| --- | --- | ---: | ---: | --- | ---: | ---: | --- | --- |
+| *preferences* (legacy) | raw | 448 | 1 | byte | 0.0 | - | meter | bytes 0..55: unchanged legacy preferences (settings.c) |
+| *no shared fields yet* | | | | | | | | |
+<!-- record-map:end -->
+
+Bytes 0..55 are the legacy preferences and never move; allocation starts at
+byte 56. The old 232-byte shelf card is skipped by length, so the checker
+refuses a layout whose `SETTINGS_FULL_LEN` would be exactly 232.
 
 ### 3.2 Offline allocator and checker
 
@@ -132,11 +148,19 @@ A small Python script (`scripts/record-map.py`, stdlib only) manages the
 map; none of it runs on the meter:
 
 - `--check` — verify no overlapping bits, no overflow past 240 bytes,
-  alignment rules respected, generated header in sync, and old layouts not
-  colliding (e.g. length 232). Intended for CI and `make check`.
-- `--add NAME --bits N --align B --default D --scope ... --desc ...` —
-  allocate the next free position (bit-packed booleans; byte/word-aligned
-  numerics) and update the map.
+  alignment and default rules, and that the generated header and this
+  document's table are in sync. It runs in `make check` through
+  `make record-map`.
+- `--add NAME --type TYPE [--count N] [--align A] [--default D] [--scope S]
+  --desc "..."` — allocate the next free, aligned position (booleans
+  default to `bit` alignment, numerics to `byte`), append the row, and
+  update both the generated header and this table. Example:
+
+  ```sh
+  python3 scripts/record-map.py --add alarm_th --type u16 --count 9 \
+      --align byte --scope screen --desc "alarm threshold, 16-bit decimal float"
+  ```
+
 - `--emit` / `--render` — regenerate the C header and the rendered table
   in this document from the map.
 
@@ -146,43 +170,56 @@ so normal builds need no Python beyond what the repo already uses.
 
 ### 3.3 On-device accessors and data-driven rows
 
-A tiny inline helper layer (in the generated header or a small C file)
-provides:
+The generated `lib/app/settings_record_map.h` contains the compile-time
+constants (`SETTINGS_EXTRA_BYTES`, `SETTINGS_FULL_LEN`, per-field
+`REC_<NAME>_BIT/BITS/STRIDE/COUNT/FLAGS/DEFAULT`) and inline helpers:
 
 ```c
-static inline bool rec_get_bit(const uint8_t *b, int bit);
-static inline void rec_set_bit(uint8_t *b, int bit, bool on);
-/* and byte/u16/u32 field accessors with masks */
+static inline uint32_t settings_bits_get(const uint8_t *b, uint16_t bit, uint8_t n);
+static inline void     settings_bits_set(uint8_t *b, uint16_t bit, uint8_t n, uint32_t v);
+static inline bool     settings_bit_get(const uint8_t *b, uint16_t bit);
+static inline void     settings_bit_set(uint8_t *b, uint16_t bit, bool on);
+static inline uint32_t settings_field_get(const uint8_t *b, const settings_field_t *f, uint8_t idx);
+static inline void     settings_field_set(uint8_t *b, const settings_field_t *f, uint8_t idx, uint32_t v);
+static inline int32_t  settings_field_get_signed(const uint8_t *b, const settings_field_t *f, uint8_t idx);
 ```
 
-With constant offsets, LTO folds these to a shift and a load/store: near-zero
-flash cost.
+The shared bytes live in `app_t.extra` in RAM (sized by
+`SETTINGS_EXTRA_BYTES`, with a 4-byte minimum while the map is empty) and
+are copied to and from record bytes 56.. by `settings_pack` /
+`settings_apply`. A short record only applies the shared bytes it contains;
+`settings_defaults` initialises the rest from the map's `default` column.
+With constant offsets, LTO folds the accessors into a shift and a load/store:
+near-zero flash cost.
 
 The old automatic behaviour of `pset[fn][slot]` for panel rows is kept by
-**descriptors** rather than a shelf array: each setting row names a small
-descriptor `{bit_offset, width, min, max, default}` (or a field in the
-existing settings table), and one generic get/set helper reads/writes it.
-A new per-function or per-screen setting is again one data row — no switch
-in four places — but the row costs only its descriptor bytes in flash, not
-a 2-byte record slot per function.
+**descriptors** rather than a shelf array: `PANEL_CHOICE` and `PANEL_NUM`
+rows name a descriptor in `settings_fields[]` (generated from the map) with
+`field` and `elem`, and one generic get/set helper reads/writes it. A
+`function`-scoped field is indexed by `a->fn`; other fields use the row's
+element index. A new row is still data — no switch in four places — and
+costs only descriptor bytes in flash, not 2 bytes per function in the
+record.
 
 ## 4. Compatibility and migration
 
 The existing length-based rules still apply; no version bump:
 
 - **Old 232-byte card (0.2.6-rc1, eight shelves):** bytes 56..231 are old
-  shelf data and are zero on every field build. The new reader skips it by
-  length (`len != 232`) and applies defaults for new fields; preferences
-  0..55 still load unchanged.
+  shelf data and are zero on every field build. The new reader skips the
+  shared region for a 232-byte record (`len != SETTINGS_OLD_SHELF_LEN`)
+  and leaves the shared fields at their defaults; preferences 0..55 still
+  load unchanged. The map checker refuses to allocate a layout whose
+  `SETTINGS_FULL_LEN` is exactly 232, and a `_Static_assert` guards it.
 - **Downgrade to 0.2.6-rc1:** the new card is shorter than 232 bytes, so
   the old shelf read (gated on `len >= 232`) does not trigger. The 56
   shared preference bytes still load, so preferences survive going back
-  one version. Older pre-shelf 128-byte cards are handled by the existing
-  boot path (old layout read first).
+  one version; any map fields are lost. Older pre-shelf 128-byte cards are
+  handled by the existing boot path (old layout read first).
 - **New fields append by length:** each generation sets
-  `SETTINGS_FULL_LEN`; a shorter card leaves newer fields at their
-  defaults. Fields should have zero defaults so an absent/old byte is
-  unambiguous; validation on load rejects corrupt values.
+  `SETTINGS_FULL_LEN`; `settings_apply` copies only the shared bytes a
+  shorter record contains and leaves newer fields at their defaults.
+  Validation on load rejects corrupt values in each feature's own accessor.
 - **The 512-byte store slot remains the ceiling** (496-byte payload) if
   the record ever outgrows 240; that migration is unchanged and avoided
   for now because a 512-byte scan cannot see 256-byte records.
@@ -191,7 +228,7 @@ The existing length-based rules still apply; no version bump:
 
 ## 5. Savings and future room
 
-| Item | Current (alarm branch) | Proposed |
+| Item | Current (alarm branch) | With the map |
 |---|---:|---:|
 | Preferences | 56 B | 56 B |
 | Per-function shelves | 88 B reserved, 0 used | **0 B — removed** |
@@ -217,24 +254,35 @@ open decision; the map makes the choice visible in one place.
 
 ## 6. Work plan and PR sequence
 
-1. **This branch (`feature/settings-record-map`, off `main`)** replaces
-   PR #87: remove the shelf array (`pset`, `PANEL_NSLOT`), add the map
-   file, allocator/checker, generated header, accessors, and descriptor
-   path for panel rows; update tests and the user/developer docs.
-2. **PR #87** stays draft and is superseded/closed once this lands.
+1. ~~**This branch (`feature/settings-record-map`, off `main`)** replaces
+   PR #87.~~ **Done here:** the shelf array (`pset`, `PANEL_NSLOT`) is
+   removed; the map, allocator/checker, generated header, accessors and
+   descriptor path for panel rows are in place; tests and docs updated.
+2. **PR #87** stays draft until this lands, then is closed as superseded.
 3. **PR #90 (alarm)** stays draft, is rebased onto the new record, and its
-   record fields move into the map with the compact layout (thresholds
-   u16, steps RAM, state bits 2 bytes).
+   record fields are added through `scripts/record-map.py --add` with the
+   compact layout (thresholds u16, steps RAM, state bits 2 bytes).
 4. **Issue #74** ("Settings record storage approaching capacity") is the
    parent problem; this work closes the record-space concern and leaves
-   164 free shared bytes.
+   184 free shared bytes on this branch (164 once the alarm allocates its
+   20).
 
-## 7. Open questions
+## 7. Decisions and remaining open questions
 
-- Exact storage map format and whether the allocator emits the header,
-  this document's table, or both; keep it stdlib-only.
-- Whether to remove the unused `PANEL_CHOICE` / `PANEL_NUM` shelf row
-  kinds outright or repoint them to map field descriptors.
-- Scope granularity for each future feature; 3 vs 4 significant digits for
-  alarm thresholds.
-- How much validation the generic descriptor path does on loaded values.
+Settled in this branch:
+
+- **Map format:** a pipe-separated, commented table with explicit
+  `byte.bit` positions; the allocator owns positions, the header and this
+  table. Stdlib-only.
+- **Panel rows:** `PANEL_CHOICE` and `PANEL_NUM` are kept and repointed
+  to generated map descriptors instead of deleted.
+- **Defaults:** the map's `default` column is initialised into
+  `app_t.extra` by `settings_defaults`; a missing/short record leaves
+  those defaults alone.
+
+Still open for future features:
+
+- Scope granularity for each feature (meter / function / screen).
+- 3 vs 4 significant digits for alarm thresholds.
+- How much validation each field does when a corrupt record value is
+  loaded (the panel numeric rows clamp to min..max).

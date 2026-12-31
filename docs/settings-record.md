@@ -1,12 +1,12 @@
 # The settings record, in plain terms
 
-*What the meter remembers, where it keeps it, and why it got bigger.*
+*What the meter remembers, where it keeps it, and how new settings fit.*
 
 This is the explanation for someone who knows the meter's screens but not
 the code. It answers three questions:
 
 1. What is a "settings record"?
-2. What is different now that it grew from 56 to 232 bytes?
+2. What changed from the old 56-byte card?
 3. What does that mean for the dozen new features on the list?
 
 ## 1. What a settings record is
@@ -16,12 +16,12 @@ places in the chip's flash:
 
 | What it remembers | Where | Size |
 | --- | --- | --- |
-| Your settings: the function you were on, the backlight, the theme, the beep | the **settings record** | one blob, 232 bytes |
+| Your settings: the function you were on, the backlight, the theme, the beep | the **settings record** | one blob, 56 bytes today (plus any shared fields a feature allocates) |
 | Your recorded readings (the data log) | its own pages | 10,668 points |
 | The factory calibration (the accuracy) | a page we never touch | 1,392 bytes |
 
 The **settings record** is the meter's memory of *your* preferences. Think
-of it as a small note card. It holds one number per thing you can change:
+of it as a small note card. It holds one value per thing you can change:
 the function you were measuring, the range you were on, how bright the
 backlight is, which theme, how fast the meter reads, how it beeps, how
 often it records, and so on.
@@ -63,9 +63,7 @@ can never cost you your accuracy.
 
 The settings area is **4 KB of flash that was reserved from the start** -
 two 2 KB pages. Nothing about the record growing has used up any of it;
-the pages were already there, empty, waiting. This is worth being clear
-about, because "the record got 176 bytes bigger" sounds like it should
-have cost something. **It cost nothing.** The record is data the meter
+the pages were already there, empty, waiting. The record is data the meter
 writes at runtime; the flash *size* that the project's budget watches is
 the firmware in the top block, and that is a different thing entirely.
 
@@ -98,168 +96,173 @@ So the old card had **one** backlight setting, **one** beep pitch, **one**
 continuity threshold, **one** dB reference - for all eleven functions at
 once.
 
-There was exactly one exception, and it is worth knowing because it is
-easy to confuse with the new thing. **The range was already per-function**
+There was exactly one exception: **the range was already per-function**
 (bytes 1-11, one per function). So "volts is on the 20 V range, amps is on
-the 500 mA range" already worked. What the old card could *not* do was
-give a function a **setting** of its own.
+the 500 mA range" already worked.
 
-### The new record: 232 bytes, and a shelf for each function
+### The 232-byte shelf card: leftovers now removed
 
-The new card is **232 bytes**, in two parts:
+A later layout grew the card to **232 bytes**: the same 56 preferences plus
+**176 bytes of per-function shelves** (11 functions x 8 shelves x 2
+bytes). A shelf was a slot where a function's own page could keep one
+signed 16-bit number.
+
+No shipped screen ever used a shelf: all 176 bytes were reserved and
+empty. Reserving 176 of the 240 payload bytes (73%) up front for a handful
+of planned features is too wasteful. The shelves are therefore **gone**
+(issue #97): `app_t.pset` and `PANEL_NSLOT` no longer exist.
+
+### The new record: preferences plus an explicit map
+
+The card still starts with the **same 56 preference bytes at 0..55** - byte
+for byte unchanged, never renumbered. After them is **shared storage** that
+features allocate from one table, `lib/app/settings_record.map`. Today that
+table is empty, so the record written is **56 bytes** and **184 bytes** of
+the 240-byte payload are free for future features.
 
 | Part | Bytes | What |
 | --- | --- | --- |
 | The old preferences | 0-55 | **byte for byte unchanged** - the same 56 values in the same places |
-| The per-function shelves | 56-231 | 176 bytes = **11 functions x 8 shelves x 2 bytes** |
+| Shared fields | 56 onward | allocated explicitly in `settings_record.map`; none today, 184 bytes free |
 
-Each of the 11 functions gets **8 shelves**. Each shelf holds one signed
-16-bit number (-32,768 to 32,767). That is the whole mechanism: a function
-has somewhere to put eight numbers of its own.
+The map is the note card's table of contents. A feature that needs to
+remember something asks the map tool (`scripts/record-map.py --add`) for
+the bits or bytes it needs; the tool picks the next aligned place, checks
+nothing overlaps or runs past byte 239, and updates the generated C
+header (`lib/app/settings_record_map.h`). A yes/no option costs **1 bit**,
+not 22 bytes of per-function shelves; a per-function option costs only the
+functions it exists for; a number costs its width, only where needed.
 
-Nothing about the old 56 bytes moved, which is why your existing settings
-survive the change - see section 4.
+The alarm is the first planned consumer: 9 thresholds x 16 bits (3
+significant digits + decimal exponent, 18 bytes), 2 bytes of state bits,
+and its steps kept in RAM only (0 bytes) - **20 bytes** instead of 160
+bytes of shelves plus 50 bytes of alarm fields. That leaves 164 of the 240
+payload bytes free. (It is not on this branch yet; the alarm PR adds those
+rows with the same tool.)
 
-### What a shelf is *for*
+### What a shared field looks like
 
-The new menu system (the panel framework) draws every menu as a **list of
-rows**. A row is one line: a name and a value. There are three kinds that
-matter here:
+A row in the map is one line: name, type (`bool`, `u8`, `i8`, `u16`,
+`i16`, `u32`, `i32`), width in bits, element count, alignment, position,
+default, scope (`meter`, `function` or `screen`), and a description. For
+example, if the alarm were allocated on this branch:
 
-| Kind of row | Whose value is it? |
-| --- | --- |
-| **A setting** (BACKLIGHT, THEME, the dB reference...) | **Yours, shared by the whole meter** - one value, exactly as before |
-| **A shelf** (a number or a list of choices, belonging to a function) | **The function's own** - DC volts has one, capacitance has another, and they do not interfere |
-| **A hook** (the meter's own state: which jack, which range) | The meter's, read-only or one step at a time |
+```
+alarm_th       | u16  | 16 |  9 | byte | 56.0    |     0 | screen   | nine thresholds, 16-bit decimal float
+alarm_armed    | bool |  1 |  9 | bit  | 74.0    |     0 | screen   | one armed bit per screen
+alarm_sign     | bool |  1 |  3 | bit  | 75.1    |     0 | meter    | negative allowed: DCV, DCI, TEMP
+alarm_powerup  | bool |  1 |  1 | bit  | 75.4    |     0 | meter    | armed at power-up
+```
 
-So a row of the second kind costs **nothing but a line in a table**: the
-menu engine already knows how to read a number out of a shelf, write a new
-one back, and show it. Adding a new per-function setting is adding a line
-to a list - no new code, no new byte in the card, nothing to remember to do
-later.
+The firmware reads and writes these through small inline accessors
+(`settings_bits_get/set`, `settings_bit_get/set`, `settings_field_get/set`)
+against `app_t.extra`, the RAM copy of the shared bytes. The record's own
+layout is still the 56 bytes in `settings.c` plus `app_t.extra` after them,
+so `settings_pack` / `settings_apply` copy it without any per-field code.
 
-### What that looks like on the device
+The new menu system still draws a menu as a **list of rows**. A row that
+is not a Utility setting names one of these map fields (a descriptor), and
+the same engine reads, writes, displays and steps it. Adding a new
+per-function or per-meter setting is a map row plus a menu row - data, not
+a switch in four places - and it costs only the record bits it uses.
 
-You already know the old behaviour. Change the backlight on the volts
-screen and the capacitance screen changes with it. Change the beep pitch
-and the ohm screen beeps differently too. That is the "one value for the
-whole meter" rule, and it is unchanged: those rows are still shared.
-
-The new thing is that a row can now belong to a function. On the volts
-screen you could have a **threshold row** that says "beep above 4.5 V", and
-on the capacitance screen the same row could say "beep above 2.0 nF" - and
-each screen would remember its own number across a power cycle, because
-each has its own shelf.
-
-That is exactly what the new features want. From the upstream list
-(issues 58-72):
-
-| Feature | What it wants | What the new card gives it |
-| --- | --- | --- |
-| A chime when the reading settles | a switch and a tolerance | a shelf for the switch, a shelf for the tolerance |
-| A different tone for a negative reading | a switch | a shelf |
-| A live circuit warning | a switch | a shelf |
-| Component binning (target, tolerance) | two numbers | two shelves |
-| Peak detect | a mode and a time | a shelf for the time |
-| A configurable filter | a kind, a window, a sample count | three shelves |
-| Your own scaling and unit | a multiplier, an offset, a unit | two shelves and a choice row |
-
-Eleven functions times eight shelves is **88 shelves** available. The list
-above wants perhaps twenty. There is room, and the room is already paid
-for.
-
-## 3. What it cost
+## 3. What it costs
 
 Being honest about the three real costs:
 
-**No flash.** The record lives in flash that was already reserved, and it
-grew inside it. The firmware image - the thing the project's size budget
-watches - was not affected by the record growing at all.
+**No flash.** The record lives in flash that was already reserved, and the
+shared bytes are part of the same note card. The firmware image - the
+thing the project's size budget watches - is not affected by how many
+fields the map allocates. The generated accessors fold to a shift and a
+load/store, and the map tool never runs on the meter.
 
-**Twice as often page erases.** The card is written whole, so a bigger card
-means fewer copies fit on a page. The old 56-byte card went into 128-byte
-slots, 16 to a page; the new 232-byte card goes into 256-byte slots, 8 to a
-page. When a page fills it is erased. Measured over 20 saves: **one page
-erase with the old layout, two with the new.** Flash pages have a finite
-number of erase cycles in them, so this is real, and it is the price of
-the bigger card. It is not alarming in practice - saves are held back
-until you have stopped changing things for three seconds, so a page erase
-takes a session's worth of changes, not one - but it is a genuine trade,
-not a free lunch.
+**Page erases stay at 256-byte slots for now.** The record still lives in
+256-byte slots, 8 to a 2 KB page, because the 0.2.6-rc1 shelf layout and
+the map layout have to coexist for upgrades. When a page fills it is
+erased. That is the same 8 saves per erase the shelf layout had; the old
+56-byte card went into 128-byte slots, 16 to a page. It is a genuine
+trade, not a free lunch, but it is unchanged from before this cleanup and
+a later move to smaller slots would need a compatibility path.
 
-**292 bytes of RAM.** The meter's RAM use went from 34,096 to 34,388 bytes,
-out of 48 KB. Two things grew: the shelves are 176 bytes (11 x 8 x 2), and
-the working copy of the card in memory is 240 bytes instead of 112. Some of
-that came back, because the framework dropped the old F5-shortcut setting
-and the save-key flag. RAM is the tighter resource here, and it is worth
-knowing that this feature spent some of it.
+**Less RAM, not more.** The old shelf array was 176 bytes; it is gone. The
+RAM working copy of the card is still 240 bytes (`SETTINGS_MAX_LEN`), and
+the shared fields live in `app_t.extra`, sized by the map (a 4-byte
+minimum while the map is empty; it grows only as fields are allocated).
+So this work returns the shelf RAM rather than spending more.
 
 ## 4. Getting the settings across
 
-**Going up (an older firmware -> this one): your settings come with you.**
-The boot reads the old layout first, then the new one, and applies each
-field it finds. The 56 preference bytes are in the same places in both, so
-your backlight, theme, beep and the rest are read straight across. The
-shelves are new, so they start at their defaults - a feature that uses
-them will fill them in as you use it.
+**Going up from a pre-shelf firmware: your settings come with you.** The
+boot reads the old 128-byte-slot layout first, then the 256-byte layout,
+and applies each field it finds. The 56 preference bytes are in the same
+places, so your backlight, theme, beep and the rest are read straight
+across. Shared fields start at their defaults and fill in as you use them.
 
-**Going down (this one -> an older firmware): your settings are lost.**
-This one has to be said plainly. An older firmware looks for a note card in
-128-byte slots and does not find one there, so it starts from defaults.
-Your *accuracy* is untouched - the calibration is in a different place and
-is never written - and your recorded data is untouched. But your
-preferences, including the range of each function, are gone until you set
-them again. (Verified by a test that reads a new-format card with the old
-layout and gets nothing.)
+**Going up from the 232-byte shelf card (0.2.6-rc1): your preferences come
+with you.** The 56 preference bytes are read the same way; bytes 56..231
+are old shelf data and the new reader skips them by length
+(`SETTINGS_OLD_SHELF_LEN`), so old shelf bytes never become map fields.
+They were never used anyway.
+
+**Going down to the 232-byte shelf firmware:** the new card is shorter (or
+in the same 256-byte slot), so the old shelf read (which requires at least
+232 bytes) does not trigger, while the 56 preference bytes still load.
+Your preferences survive going back one version; map fields are lost.
+
+**Going down to a pre-shelf firmware:** your settings are lost. That old
+firmware looks for a note card in 128-byte slots and does not find one, so
+it starts from defaults. Your *accuracy* is untouched - the calibration is
+in a different place and is never written - and your recorded data is
+untouched. But your preferences, including the range of each function, are
+gone until you set them again. (Verified by a test that reads a
+new-format card with the old layout and gets nothing.)
 
 **The card can grow again.** The version number stayed at 1; what tells the
 layouts apart is the card's *length*, and every field is checked for length
-before it is read. So a card one field longer simply adds a field, and a
-card one field shorter still wins and leaves the missing fields at their
-defaults. The next feature that needs a new preference does not need a
-migration.
+before it is read. A shorter card applies only the shared bytes it has and
+leaves newer fields at their map defaults. The one length the map checker
+forbids is 232, because that is the old shelf card's length. The next
+feature that needs a new preference or field does not need a migration.
 
 ### The ceiling
 
-The store's biggest slot is 512 bytes, which holds a 496-byte payload. So
-the shelves could grow from 8 per function to **20 per function** before
-anything has to change shape - and even then it is only a matter of moving
-to a 512-byte slot.
-
-There is one wrinkle to know about if that day comes: a bigger slot does
-not see a smaller card's records, except by luck. A card written in
-256-byte slots is invisible to a scan looking for 512-byte slots unless it
-happens to land on a 512-byte boundary. The same wrinkle is already
-handled for the 128-byte layout - that is exactly why the boot reads the
-old layout first, so the newer card always wins - so the fix is known and
-the pattern is in place.
+The store's biggest slot is 512 bytes, which holds a 496-byte payload. The
+record is limited to 240 bytes in its 256-byte slot; the map has 184 bytes
+free today (164 after the planned alarm), and the checker stops an
+allocation past byte 239. If it ever needs more, moving to a 512-byte slot
+is the same known change as before: a bigger slot does not see a smaller
+card's records except by luck, so the boot reads the old layouts first.
+That is avoided for now.
 
 ## 5. The short version
 
 - A settings record is one small note card in flash holding everything you
   have changed. It is rewritten whole each time, so a power cut cannot
   corrupt it.
-- It grew from 56 to 232 bytes because the meter now has eleven functions
-  and each needs somewhere to keep settings of its own. The old 56 bytes
-  did not move; 176 new bytes were added on top.
-- The old card gave **one** value per setting for the whole meter. The new
-  card keeps that, and adds eight shelves per function for settings that
-  belong to one screen only.
-- It cost no flash space (the pages were reserved already), 292 bytes of
-  RAM, and one extra page erase every twenty saves.
-- Your settings survive an upgrade. They do not survive a downgrade, but
-  your accuracy and your recorded data always do.
-- The dozen new features are the reason: a feature that wants a threshold,
-  a tolerance or a mode is now a line in a table rather than a new byte, a
-  new field and new code - and the space for its numbers is already there.
+- It starts with the same **56 preference bytes** as always. The old 176
+  bytes of **per-function shelves** were never used and have been removed.
+- New settings are **shared fields** allocated explicitly in
+  `lib/app/settings_record.map` and managed by `scripts/record-map.py`: a
+  yes/no option costs a bit, a number costs its width, only where needed.
+- The record written today is **56 bytes**, leaving **184 bytes** free;
+  the planned alarm takes 20 of them, leaving 164.
+- It costs no firmware flash, keeps the 256-byte slot and its 8 saves per
+  erase for now, and returns the 176 bytes of shelf RAM.
+- Your preferences survive upgrades from both older layouts and going back
+  to the 232-byte shelf build. The old 232-byte shelf bytes are skipped by
+  length, so they are never misread as new fields.
 
 ## Where the details are
 
 | File | What |
 | --- | --- |
-| `lib/app/settings.h` | the sizes: 232 bytes, a 256-byte slot |
-| `lib/app/settings.c` | the layout, byte by byte, and the pack/unpack |
-| `lib/app/app.c` | the boot: the old layout first, then the new one |
+| `lib/app/settings_record.map` | the shared field map: one row per field, explicit positions |
+| `lib/app/settings_record_map.h` | generated constants, descriptors and accessors (do not edit by hand) |
+| `scripts/record-map.py` | allocate (--add), check (--check), emit the header (--emit), render the doc table (--render) |
+| `lib/app/settings.h` | the sizes: 56 legacy bytes, 256-byte slot, 240-byte payload |
+| `lib/app/settings.c` | the legacy layout 0..55, the pack/unpack, skipping the old 232-byte card |
+| `lib/app/app.c` | the boot: the old layout first, then the new one; `app_t.extra` defaults |
+| `lib/app/panel.c` | panel rows backed by map field descriptors |
 | `lib/store/store.c` | how a card is written, checksummed and found |
-| `docs/ui-panel-framework.md` | the menu system the shelves serve |
-| `test/test_settings/` | the tests for all of the above |
+| `docs/settings-record-map.md` | the design, tooling and the rendered map table |
+| `test/test_settings/`, `scripts/test_record_map.py` | the tests for all of the above |
