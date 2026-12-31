@@ -48,7 +48,7 @@ static void test_text_widths_add_up_and_grow_with_scale(void)
     TEST_ASSERT_EQUAL_INT(fb_text_w("A", 2) + fb_text_w("B", 2), fb_text_w("AB", 2));
     TEST_ASSERT_TRUE(fb_text_w("ABC", 1) < fb_text_w("ABC", 2));
     TEST_ASSERT_TRUE(fb_text_w("ABC", 2) < fb_text_w("ABC", 4));
-    TEST_ASSERT_TRUE(fb_text_w("i", 2) < fb_text_w("W", 2));      /* proportional */
+    TEST_ASSERT_EQUAL_INT(fb_text_w("i", 2), fb_text_w("W", 2));  /* monospaced */
     TEST_ASSERT_TRUE(fb_text_h(1) < fb_text_h(2) && fb_text_h(2) < fb_text_h(4));
 }
 
@@ -92,8 +92,19 @@ static void test_title_case_labels(void)
     TEST_ASSERT_EQUAL_INT(caps, fb_text_w("XDM1041", 2));
     TEST_ASSERT_EQUAL_INT(caps2 - open_caps + fb_text_w("Open", 2),   /* the word after the dash still changes */
                           fb_text_w("XDM1241-OPEN", 2));
+    /* Monospaced, so width cannot prove the transform: compare pixels. */
+    static rgb565_t caps_draw[SCR_W * SCR_H];
+    ui_set_title_case(true);
+    fb_clear(&f, 0);
+    fb_text(&f, 10, 10, "AUTO", 2, 0xFFFF);
+    memcpy(caps_draw, buf, sizeof caps_draw);
+    fb_clear(&f, 0);
+    fb_text(&f, 10, 10, "Auto", 2, 0xFFFF);
+    TEST_ASSERT_EQUAL_INT(0, memcmp(caps_draw, buf, sizeof caps_draw));
     ui_set_title_case(false);
-    TEST_ASSERT_TRUE(fb_text_w("AUTO", 2) > fb_text_w("Auto", 2));
+    fb_clear(&f, 0);
+    fb_text(&f, 10, 10, "AUTO", 2, 0xFFFF);
+    TEST_ASSERT_TRUE(memcmp(caps_draw, buf, sizeof caps_draw) != 0);
 }
 
 static void test_label_text_is_bounded_and_antialiased(void)
@@ -125,54 +136,49 @@ static int count_colour(rgb565_t c, int y)
 /* B37: bar length tracks the fraction; past full scale it turns warn. */
 static void test_bar_graph_draws_to_scale(void)
 {
+    /* 44 segments of 4 px with 2 px gaps: sw = (300 - 43*2)/44 = 4. */
     fb_clear(&f, 0);
-    ui_bar(&f, &theme_dark, 10, 100, 300, 10, 0.5f, UI_BAR_LEFT);
-    TEST_ASSERT_INT_WITHIN(1, 150, count_colour(theme_dark.accent, 105));
+    ui_bar(&f, &theme_dark, 10, 100, 300, 10, 0.5f, UI_BAR_LEFT, "5 V");
+    TEST_ASSERT_INT_WITHIN(1, 22 * 4, count_colour(theme_dark.accent, 105));
     fb_clear(&f, 0);
-    ui_bar(&f, &theme_dark, 10, 100, 300, 10, -0.5f, UI_BAR_CENTRE);  /* left of centre */
-    TEST_ASSERT_INT_WITHIN(1, 75, count_colour(theme_dark.accent, 105));
+    ui_bar(&f, &theme_dark, 10, 100, 300, 10, -0.5f, UI_BAR_CENTRE, "5 V");  /* left of centre */
+    TEST_ASSERT_INT_WITHIN(1, 11 * 4, count_colour(theme_dark.accent, 105));
     TEST_ASSERT_EQUAL_HEX16(theme_dark.accent, buf[105 * SCR_W + 10 + 150 - 10]);
-    TEST_ASSERT_EQUAL_HEX16(0, buf[105 * SCR_W + 10 + 150 + 10]);
+    TEST_ASSERT_TRUE(buf[105 * SCR_W + 10 + 150 + 10] != theme_dark.accent);  /* unlit track */
+    TEST_ASSERT_TRUE(buf[105 * SCR_W + 10 + 150 + 10] != 0);
     fb_clear(&f, 0);
-    ui_bar(&f, &theme_dark, 10, 100, 300, 10, 1.05f, UI_BAR_LEFT); /* over range */
-    TEST_ASSERT_INT_WITHIN(1, 300, count_colour(theme_dark.warn, 105));
-    TEST_ASSERT_EQUAL_INT(11, count_colour(theme_dark.grid, 112));   /* 11 ticks */
+    ui_bar(&f, &theme_dark, 10, 100, 300, 10, 1.05f, UI_BAR_LEFT, "5 V"); /* over range */
+    TEST_ASSERT_INT_WITHIN(1, 44 * 4, count_colour(theme_dark.warn, 105));
+    /* Ruler: 20 divisions; major ticks (every fifth) are 2 rows, minor 1. */
+    TEST_ASSERT_EQUAL_INT(16, count_colour(theme_dark.grid, 111));
+    TEST_ASSERT_EQUAL_INT(5, count_colour(theme_dark.dim, 112));
 }
 
-/* Issue #38: BAR GRAPH CENTRE (and the unipolar bar it keeps for AC, ohms,
- * ...) draws exactly as the bar did before ON became full width: these are
- * the old drawing's hashes, captured before the change.
- *
- * The hash is of the *shape* - the pixels the bar covers - and not of
- * their colour: the bar is drawn in the theme's colours, and a theme may
- * change them (the current item's colour, the accent, is a theme's own
- * choice), and the bar's shape is what this test is about. */
-static uint32_t bar_hash(float frac, int mode)
-{
-    fb_clear(&f, 0);
-    ui_bar(&f, &theme_dark, 12, 232, 364, 10, frac, mode);
-    uint32_t h = 2166136261u;
-    for (int y = 225; y < 256; y++)
-        for (int x = 0; x < SCR_W; x++) {
-            h ^= (buf[y * SCR_W + x] != 0) ? 1u : 0u;
-            h *= 16777619u;
-        }
-    return h;
-}
-
+/* The segmented bar: 44 gapped segments across the track; LEFT fills
+ * from the left, CENTRE from the middle outwards by sign; past full scale
+ * the lit segments turn the warning colour. */
 static void test_bar_centre_draws_as_before(void)
 {
+    const int x = 12, y = 232, w = 364, h = 10;
+    const int sw = 6, n = 44, half = n / 2;   /* (364 - 43*2)/44 = 6 */
     static const float fr[] = { 0.0f, 0.5f, -0.5f, 0.2f, -0.2f, 1.0f, -1.0f, 1.1f, -1.1f, 0.03f };
-    static const uint32_t gold[2][10] = {
-        { 0x8a7f2691u, 0x4ff76c5du, 0x4ff76c5du, 0x11d44911u, 0x11d44911u,
-          0x63e20a89u, 0x63e20a89u, 0x63e20a89u, 0x63e20a89u, 0xfab79c11u },   /* from the left */
-        { 0xdcf8d691u, 0x37159011u, 0x93b1df11u, 0xc16d62f9u, 0x31535579u,
-          0xf0e374bdu, 0xa2711c5du, 0xf0e374bdu, 0xa2711c5du, 0x870e2f11u },   /* zero in the middle */
-    };
     static const ui_bar_mode_t mode[2] = { UI_BAR_LEFT, UI_BAR_CENTRE };
     for (int m = 0; m < 2; m++)
-        for (unsigned i = 0; i < sizeof fr / sizeof fr[0]; i++)
-            TEST_ASSERT_EQUAL_HEX32_MESSAGE(gold[m][i], bar_hash(fr[i], mode[m]), "drawn differently");
+        for (unsigned i = 0; i < sizeof fr / sizeof fr[0]; i++) {
+            float a = fr[i] < 0 ? -fr[i] : fr[i];
+            rgb565_t c = a > 1.0f ? theme_dark.warn : theme_dark.accent;
+            if (a > 1.0f) a = 1.0f;
+            int lit = (int)(a * (mode[m] == UI_BAR_CENTRE ? half : n) + 0.5f);
+            fb_clear(&f, 0);
+            ui_bar(&f, &theme_dark, x, y, w, h, fr[i], mode[m], "5 V");
+            TEST_ASSERT_EQUAL_INT_MESSAGE(lit * sw, count_colour(c, y + 5), "lit segments");
+        }
+    /* Negative centre fills left of zero, positive fills right. */
+    const int sx = x + (w - (n * sw + (n - 1) * 2)) / 2;
+    fb_clear(&f, 0);
+    ui_bar(&f, &theme_dark, x, y, w, h, -0.5f, UI_BAR_CENTRE, "5 V");
+    TEST_ASSERT_EQUAL_HEX16(theme_dark.accent, buf[(y + 5) * SCR_W + sx + (half - 1) * 8]);
+    TEST_ASSERT_TRUE(buf[(y + 5) * SCR_W + sx + half * 8] != theme_dark.accent);
 }
 
 /* Issue #38 (EEVblog #390): BAR GRAPH ON, the bar's length is |reading| /
@@ -188,32 +194,33 @@ static int count_in(rgb565_t c, int y, int x0, int x1)
 
 static void test_bar_on_full_width_either_sign(void)
 {
-    const int x = 12, y = 232, w = 364, h = 10, tx = x + UI_BAR_SIGN_W, tw = w - UI_BAR_SIGN_W;
+    const int x = 12, y = 232, w = 364, h = 10;
+    const int sw = 6, n = 44, sx = x + (w - (n * sw + (n - 1) * 2)) / 2;
     for (int sign = -1; sign <= 1; sign += 2) {
         fb_clear(&f, 0);
-        ui_bar(&f, &theme_dark, x, y, w, h, sign * 0.5f, UI_BAR_SIGNED);
-        TEST_ASSERT_INT_WITHIN(1, tw / 2, count_colour(theme_dark.accent, y + 5));   /* half the track */
-        TEST_ASSERT_EQUAL_HEX16(theme_dark.accent, buf[(y + 5) * SCR_W + tx]);      /* from its left */
-        TEST_ASSERT_EQUAL_HEX16(0, buf[(y + 5) * SCR_W + tx + tw / 2 + 2]);
-        int minus = count_in(theme_dark.fg, y + h / 2, x, tx);                      /* the polarity marker */
-        if (sign < 0) TEST_ASSERT_TRUE(minus >= 8);
-        else TEST_ASSERT_EQUAL_INT(0, minus);
-        TEST_ASSERT_EQUAL_INT(0, count_in(theme_dark.fg, y, x, tx));               /* a minus, not a block */
+        ui_bar(&f, &theme_dark, x, y, w, h, sign * 0.5f, UI_BAR_SIGNED, "5 V");
+        TEST_ASSERT_INT_WITHIN(1, (n / 2) * sw, count_colour(theme_dark.accent, y + 5));  /* half the track */
+        TEST_ASSERT_EQUAL_HEX16(theme_dark.accent, buf[(y + 5) * SCR_W + sx]);      /* from its left */
+        TEST_ASSERT_TRUE(buf[(y + 5) * SCR_W + sx + (n / 2) * (sw + 2)] != theme_dark.accent);
+        /* the sign is in the scale label, never a separate marker */
+        TEST_ASSERT_EQUAL_INT(0, count_in(theme_dark.fg, y + h / 2, x, x + w));
+        TEST_ASSERT_TRUE(count_colour(theme_dark.dim, y + h + 10) > 0);             /* scale labels */
     }
     /* full scale either way: the whole track; past it, the warning colour */
     fb_clear(&f, 0);
-    ui_bar(&f, &theme_dark, x, y, w, h, -1.0f, UI_BAR_SIGNED);
-    TEST_ASSERT_INT_WITHIN(1, tw, count_colour(theme_dark.accent, y + 5));
+    ui_bar(&f, &theme_dark, x, y, w, h, -1.0f, UI_BAR_SIGNED, "5 V");
+    TEST_ASSERT_INT_WITHIN(1, n * sw, count_colour(theme_dark.accent, y + 5));
     fb_clear(&f, 0);
-    ui_bar(&f, &theme_dark, x, y, w, h, -1.05f, UI_BAR_SIGNED);
-    TEST_ASSERT_INT_WITHIN(1, tw, count_colour(theme_dark.warn, y + 5));
-    TEST_ASSERT_TRUE(count_in(theme_dark.fg, y + h / 2, x, tx) >= 8);
+    ui_bar(&f, &theme_dark, x, y, w, h, -1.05f, UI_BAR_SIGNED, "5 V");
+    TEST_ASSERT_INT_WITHIN(1, n * sw, count_colour(theme_dark.warn, y + 5));
+    TEST_ASSERT_TRUE(count_in(theme_dark.fg, y + h / 2, x, x + w) == 0);
     fb_clear(&f, 0);
-    ui_bar(&f, &theme_dark, x, y, w, h, 1.05f, UI_BAR_SIGNED);
-    TEST_ASSERT_INT_WITHIN(1, tw, count_colour(theme_dark.warn, y + 5));
-    /* ticks every 10% of the track, from its left */
-    TEST_ASSERT_EQUAL_INT(11, count_colour(theme_dark.grid, y + h + 2));
-    TEST_ASSERT_EQUAL_HEX16(theme_dark.grid, buf[(y + h + 2) * SCR_W + tx]);
+    ui_bar(&f, &theme_dark, x, y, w, h, 1.05f, UI_BAR_SIGNED, "5 V");
+    TEST_ASSERT_INT_WITHIN(1, n * sw, count_colour(theme_dark.warn, y + 5));
+    /* ruler: 20 divisions under the whole track; major 2 rows, minor 1 */
+    TEST_ASSERT_EQUAL_INT(16, count_colour(theme_dark.grid, y + h + 1));
+    TEST_ASSERT_EQUAL_INT(5, count_colour(theme_dark.dim, y + h + 2));
+    TEST_ASSERT_EQUAL_HEX16(theme_dark.dim, buf[(y + h + 1) * SCR_W + x]);      /* major at the left end */
     /* nothing outside the rectangle the app redraws on its own */
     for (int yy = 0; yy < SCR_H; yy++)
         for (int xx = 0; xx < SCR_W; xx++)
@@ -588,7 +595,7 @@ static void test_ui_qr_finder_patterns_dark(void)
 
 static const theme_t *const all_themes[] = {
     &theme_stock, &theme_dark, &theme_amber, &theme_paper,
-    &theme_synthwave, &theme_bench, &theme_studio, &theme_phosphor
+    &theme_synthwave, &theme_bench, &theme_studio, &theme_phosphor, &theme_sage
 };
 
 /* The gap between two colours: the sum of the channel differences, on the
@@ -669,13 +676,15 @@ static void test_the_current_item_is_drawn_in_the_accent(void)
     }
 }
 
-/* The top bar's alarm marker: a green A just left of the battery gauge, or
- * at the right edge when the gauge is off; nothing outside the bar moves. */
+/* The top bar's alarm marker: the ringing bell just left of the battery
+ * gauge, or at the right edge when the gauge is off; nothing outside the
+ * bar moves. */
 static void test_the_top_bar_shows_the_alarm_marker(void)
 {
     static rgb565_t off[SCR_W * SCR_H];
+    const char *bell = "\xF0\x9F\x95\xAD";
     const int ar = SCR_W - RAIL_W - 10;                   /* gauge off: right edge */
-    const int aw = fb_text_w("A", 2);
+    const int aw = fb_text_w(bell, 2);
     int n = 0, minx = SCR_W, maxx = -1, ok = 0;
 
     ui_set_alarm(false);
@@ -695,15 +704,15 @@ static void test_the_top_bar_shows_the_alarm_marker(void)
             if (x > maxx) maxx = x;
             if (p == theme_dark.ok) ok++;
         }
-    TEST_ASSERT_TRUE_MESSAGE(n > 0, "the A was not drawn");
-    TEST_ASSERT_TRUE_MESSAGE(ok > 0, "the A is not in the status green");
+    TEST_ASSERT_TRUE_MESSAGE(n > 0, "the bell was not drawn");
+    TEST_ASSERT_TRUE_MESSAGE(ok > 0, "the bell is not in the status green");
     TEST_ASSERT_TRUE(minx >= ar - aw - 2);
     TEST_ASSERT_TRUE(maxx <= ar + 1);
     for (int y = BAR_H; y < SCR_H; y++)
         for (int x = 0; x < SCR_W; x++)
             TEST_ASSERT_EQUAL_HEX16(off[y * SCR_W + x], buf[y * SCR_W + x]);
 
-    /* With the battery gauge on, the A moves left of it with a gap. */
+    /* With the battery gauge on, the bell moves left of it with a gap. */
     const int bx = SCR_W - RAIL_W - 10 - 3 - 28;          /* battery body's left */
     ui_set_battery(50);
     ui_set_alarm(false);

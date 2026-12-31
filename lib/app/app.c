@@ -31,7 +31,7 @@
 
 const theme_t *const app_themes[APP_NTHEMES] = { &theme_stock, &theme_dark, &theme_amber, &theme_paper,
                                                    &theme_synthwave, &theme_bench, &theme_studio,
-                                                   &theme_phosphor };   /* append only: stored by index */
+                                                   &theme_phosphor, &theme_sage };   /* append only: stored by index */
 const char *const app_serial_show[APP_NSERIAL] = { "FULL", "LAST 4", "HIDDEN" };   /* issue #19 */
 const char *const app_bar_name[APP_NBAR] = { "OFF", "ON", "CENTRE" };               /* issue #38 */
 const uint8_t app_span_decim[APP_NSPAN] = { 1, 5, 30 };
@@ -1864,6 +1864,9 @@ void app_build_view(app_t *a)
     }
     v->overload = over;
 
+    char rl[20];
+    readout_range_label(rl, sizeof rl, a->fn, r);
+
     /* B37: the bar, for functions with a full scale (not frequency or
      * temperature), on the range shown. Issue #38: from the last
      * conversion on that range (the digits may be a window's mean); in
@@ -1883,6 +1886,7 @@ void app_build_view(app_t *a)
         }
         /* past full scale: the whole bar in the warning colour (ON: with the sign) */
         v->bar_frac = !bo ? (float)(bv / fs) : v->bar_mode == UI_BAR_SIGNED && bv < 0 ? -1.1f : 1.1f;
+        snprintf(v->bar_scale, sizeof v->bar_scale, "%s", rl);
     }
 
     static const char *const tunits[] = { "\xC2\xB0" "C", "\xC2\xB0" "F", "K" };   /* shown, not SCPI */
@@ -1913,8 +1917,6 @@ void app_build_view(app_t *a)
         v->hires = false;
         v->bar = false;                                          /* a bar of volts under dB: no */
     }
-    char rl[20];
-    readout_range_label(rl, sizeof rl, a->fn, r);
     bool ranged = readout_autoranges(a->fn);
     snprintf(v->range, sizeof v->range, "%s%s", ranged && a->autorange ? "AUTO " : "", rl);
     snprintf(v->status, sizeof v->status, "%s%s%s%s%s%s%s%s%s",
@@ -2147,7 +2149,7 @@ static bool graph_scale(const app_t *a, float out[2])
 
 /* The bar under the reading (B37); it draws in BARG_H + UI_BAR_BELOW rows. */
 #define BARG_X 12
-#define BARG_Y (SCR_H - FOOT_H - 24)
+#define BARG_Y (SCR_H - FOOT_H - 28)
 #define BARG_W (SCR_W - RAIL_W - 24)
 #define BARG_H 10
 
@@ -2264,7 +2266,7 @@ static void draw_screen(const app_t *a, fb_t *f)
         fb_stock_text(f, SCR_W - RAIL_W - 12 - fb_stock_w(d, 6, 1, a->fixed_digits), UI_READ_Y,
                       d, 6, 1, a->fixed_digits, th->dim);
     }
-    if (v->bar) ui_bar(f, th, BARG_X, BARG_Y, BARG_W, BARG_H, v->bar_frac, (ui_bar_mode_t)v->bar_mode);
+    if (v->bar) ui_bar(f, th, BARG_X, BARG_Y, BARG_W, BARG_H, v->bar_frac, (ui_bar_mode_t)v->bar_mode, v->bar_scale);
     if (v->sub[0]) {                      /* small when it would run under the rail */
         int ss = fb_text_w(v->sub, 2) <= SCR_W - RAIL_W - 24 ? 2 : 1;
         fb_text(f, 12, BAR_H + 172 + (fb_text_h(2) - fb_text_h(ss)) / 2, v->sub, ss, th->dim);

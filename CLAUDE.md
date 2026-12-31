@@ -392,8 +392,8 @@ UTILITY-MATH/DUAL-UP-RANGE-DOWN menus (`community-research.md`). The read-only d
   `.gitignore`), `backups/`, `docs/manual/`, `docs/datasheets/`,
   `lib/ui/stock_fonts.h` (generated), `footage/`, `screenlog.0`,
   `__pycache__`. OWON/HYCON material is the rule; openly licensed
-  material (the Liberation-derived label font) is committed with its
-  licence.
+  material (the Fira Mono and Noto Sans Symbols 2 derived label font) is
+  committed with its licences.
 
 ## New machine
 

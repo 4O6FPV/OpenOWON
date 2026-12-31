@@ -190,15 +190,16 @@ Tools: [Ghidra](https://ghidra-sre.org),
 [Unicorn](https://www.unicorn-engine.org) (stock's front-end table was
 recovered by running v2.1.2 in it), [PlatformIO](https://platformio.org),
 [Unity](https://www.throwtheswitch.org/unity). Labels are set in
-[Liberation Sans](https://github.com/liberationfonts/liberation-fonts)
-(SIL Open Font License, `lib/ui/LICENSE-Liberation`).
+[Fira Mono](https://github.com/mozilla/Fira), with the alarm bell from
+[Noto Sans Symbols 2](https://fonts.google.com/noto/specimen/Noto+Sans+Symbols+2)
+(SIL Open Font License, `lib/ui/LICENSE-Fira` and `lib/ui/LICENSE-NotoSansSymbols2`).
 
 ## Licence
 
 OpenOWON is free software under the [GNU General Public License v3.0](LICENSE):
 use it, change it and share it; if you distribute it, changed or not,
 share the source under the same licence. The label font keeps its own
-licence (SIL OFL 1.1, `lib/ui/LICENSE-Liberation`).
+licence (SIL OFL 1.1, `lib/ui/LICENSE-Fira` and `lib/ui/LICENSE-NotoSansSymbols2`).
 
 ## Not affiliated with OWON
 

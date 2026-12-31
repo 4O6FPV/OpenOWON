@@ -72,9 +72,10 @@ Two kinds:
   glyphs only (`-.0123456789overladOpn `), so the stock fonts cannot do labels.
   Stored run-length coded (3 KB instead of 15 KB) and drawn straight from
   the runs, a vertical line at a time.
-- **Everything else** is Liberation Sans (Arial's metrics, so it matches the
-  manual's screens), anti-aliased, **2 bits per pixel** (`lib/ui/label_font.h`,
-  committed with its licence `lib/ui/LICENSE-Liberation`, SIL OFL 1.1): four
+- **Everything else** is Fira Mono (monospaced, Regular and Bold), with
+  the ringing-bell glyph U+1F56D from Noto Sans Symbols 2, anti-aliased,
+  **2 bits per pixel** (`lib/ui/label_font.h`, committed with its licences
+  `lib/ui/LICENSE-Fira` and `lib/ui/LICENSE-NotoSansSymbols2`, SIL OFL 1.1): four
   pixels to a byte, the first pixel in the high bits, and the four levels
   are 0, 5, 10 and 15 of the 0..15 the blender mixes with. It was 4 bits
   per pixel (16 levels) until the 2-bit change; the pixels differ by at
@@ -101,11 +102,12 @@ sentence case at source ("Over 7 A for 31 s: remove the load"). Width and
 drawing go through the same transform (`test_title_case_labels`).
 
 To change sizes or characters, edit `SIZES` in `scripts/make-label-font.py`
-and run it on the Liberation 2.1.5 release
-(github.com/liberationfonts/liberation-fonts):
-`scripts/make-label-font.py LiberationSans-Regular.ttf --bold LiberationSans-Bold.ttf`.
-Flash: about 35 KB for the four sizes. The look was chosen from rendered
-variants against the manual (2026-11-12; variants A-E2).
+and run it on Fira Mono (github.com/mozilla/Fira) with
+`--extra-glyph NotoSansSymbols2-Regular.ttf:U+1F56D` for the bell; the
+header comment records the exact inputs. Flash: the four sizes are about
+35 KB. The look was chosen from rendered variants against the manual
+(2026-11-12; variants A-E2), then moved to Fira Mono for the modern
+visuals (2026-12-31).
 
 ## What is still missing, in priority order
 
