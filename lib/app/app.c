@@ -193,7 +193,7 @@ void app_apply_prefs(app_t *a)
     }
     if (p->backlight) p->backlight(a->dimmed && a->backlight_pct > APP_DIM_PCT ? APP_DIM_PCT
                                                                              : a->backlight_pct);
-    if (p->afe_rate && a->rate_set != a->rate + 1) {   /* B11: only on change */
+    if (p->afe_rate && !a->rec_fast && a->rate_set != a->rate + 1) {   /* B11: only on change, B24: not while recording at 15 ms */
         a->rate_set = (uint8_t)(a->rate + 1);
         p->afe_rate(app_ad1_rate(a));                     /* VLO, ULO: LOW's rate (issue #70) */
         app_restart(a);                               /* reconfigure at the new speed */

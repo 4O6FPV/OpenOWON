@@ -410,6 +410,8 @@ RECORD opens the record screen.
   at the next power-on.
 - **One quantity per recording.** Changing function or unit ends the
   recording, so it stays in one unit.
+- **At 15 ms SPEED waits:** one chosen while the recording runs applies
+  when it ends.
 - **Overloads are logged** as overloads.
 - **Timestamps:** with the meter's clock set, each recording keeps its
   start time; `LOG:TIME?` returns it (`2026-11-15T14:05:20`), and every
