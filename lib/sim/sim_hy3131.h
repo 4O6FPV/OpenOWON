@@ -35,6 +35,7 @@ typedef struct {
     double ohm;             /* ohm (also continuity) */
     double diode;           /* V forward drop */
     double cap;             /* F */
+    double cap_leak_ohm;    /* ... with this across it, on 5 / 50 mF; 0: none */
     double freq, duty;      /* Hz, % */
     double sysclk_hz;       /* the chip's clock (SYSCLK, what the counter counts and
                              * the 5 / 50 mF charge converts on): 0 is 4 MHz. Meters differ:
@@ -96,5 +97,8 @@ extern const hy3131_io_t sim_hy3131_io;
 /* Inspection for tests. */
 uint8_t sim_hy3131_reg(uint8_t reg);
 uint32_t sim_hy3131_transactions(void);
+/* Another part on the leads, with its own charge (meas_cap_volts() units): world.cap alone
+ * hands the new part the old one's voltage, which no exchange does. */
+void sim_hy3131_cap_part(double farad, double volts);
 
 #endif

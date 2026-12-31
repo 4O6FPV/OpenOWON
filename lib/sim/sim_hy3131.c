@@ -75,6 +75,7 @@ static uint32_t    ntrans;
 static bool        ct_running;      /* counters counting (ENCTR on, gate not over) */
 static uint32_t    ct_start;        /* t_ms when ENCTR went on */
 static uint32_t    ct_reads;        /* transfers on the bus since then */
+static double      cap_sum; static unsigned cap_n;   /* ... and what AD1 has seen of it since its last result */
 static double      cap_v = 0.097;   /* charge-slope ranges: the capacitor, in meas_cap_volts() units */
 static uint32_t    ac_ms;           /* since the AC path last changed (the step, #61) */
 static unsigned    rate_shift;      /* SPEED: 0 LOW, 1 MID, 2 HIGH: the period halves each step */
@@ -283,7 +284,8 @@ static void produce_ad1(void)
     case MEAS_CONT: c = ad1_for(world.ohm, meas_continuity(&unity, FULL)); break;
     case MEAS_DIODE: c = ad1_for(world.diode, meas_diode(&unity, FULL)); break;
     case MEAS_CAP: {                                     /* 5 / 50 mF: the voltage, clipped at full scale */
-        double v = cap_v > MEAS_CAP_V_FULL ? 0.6667 : cap_v;
+        double v = cap_n ? cap_sum / cap_n : cap_v > MEAS_CAP_V_FULL ? 0.6667 : cap_v;   /* a conversion is the mean over its time */
+        cap_sum = 0.0; cap_n = 0;
         c = clamp24(v / meas_cap_volts(1) + (world.noise_counts > 0 ? gauss() * world.noise_counts : 0.0));
         if (c > FULL) c = FULL;
         break;
@@ -383,11 +385,13 @@ static void cap_step_ms(void)
     if (cfg_aux == AFE_AUX_CAP_CHARGE) {
         double k = cfg_range == 5 ? 277.0 / 200.0 : 1.0;
         cap_v += 0.36e-3 * k / c / 1000.0;
+        if (world.cap_leak_ohm > 0.0) cap_v -= cap_v / (world.cap_leak_ohm * c) / 1000.0;
         if (cap_v > 3.0) cap_v = 3.0;                    /* the source's compliance */
     } else {
         double tau_ms = 250.0 * c * 1000.0;
         cap_v += (MEAS_CAP_V_REST - cap_v) * (tau_ms < 1.0 ? 1.0 : 1.0 / tau_ms);
     }
+    cap_sum += cap_v > MEAS_CAP_V_FULL ? 0.6667 : cap_v; cap_n++;
 }
 
 static void tick_chip(void)
@@ -485,6 +489,7 @@ uint32_t sim_hy3131_wiped(void) { return nwiped; }
 #endif
 
 sim_world_t *sim_hy3131_world(void) { return &world; }
+void sim_hy3131_cap_part(double farad, double volts) { world.cap = farad; cap_v = volts; }
 void sim_hy3131_set_cj_gain(double g) { cj_g = g; }
 uint8_t sim_hy3131_reg(uint8_t r) { return r < NREG ? regs[r] : 0; }
 uint32_t sim_hy3131_transactions(void) { return ntrans; }
