@@ -14,9 +14,9 @@
 #include <stdint.h>
 
 #define SETTINGS_SHARED_BASE 56u
-#define SETTINGS_EXTRA_BYTES 0u
+#define SETTINGS_EXTRA_BYTES 20u
 #define SETTINGS_FULL_LEN (SETTINGS_SHARED_BASE + SETTINGS_EXTRA_BYTES)
-#define SETTINGS_NFIELDS 0u
+#define SETTINGS_NFIELDS 4u
 
 /* Field descriptor flags. */
 #define SETTINGS_FIELD_SIGNED 0x01u
@@ -35,9 +35,46 @@ typedef struct {
 /* Shared fields, generated from the map.  Empty map: one dummy entry,
  * SETTINGS_NFIELDS == 0. */
 extern const settings_field_t settings_fields[];
-#define SETTINGS_FIELDS_INIT { { .bit = 0u, .bits = 0u, .stride = 0u, .count = 0u, .flags = 0u } }
+#define SETTINGS_FIELDS_INIT { \
+    [0] = { .bit = 0u, .bits = 16u, .stride = 16u, .count = 9u, .flags = 0x04u }, /* alarm_th */ \
+    [1] = { .bit = 144u, .bits = 1u, .stride = 1u, .count = 9u, .flags = 0x04u }, /* alarm_armed */ \
+    [2] = { .bit = 153u, .bits = 1u, .stride = 1u, .count = 3u, .flags = 0x00u }, /* alarm_sign */ \
+    [3] = { .bit = 156u, .bits = 1u, .stride = 1u, .count = 1u, .flags = 0x00u }, /* alarm_powerup */ \
+}
 
-#define SETTINGS_EXTRA_DEFAULTS_INIT { 0u }
+#define SETTINGS_EXTRA_DEFAULTS_INIT { 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 16u }
+
+#define REC_FIELD_ALARM_TH 0u
+#define REC_ALARM_TH_BIT 0u
+#define REC_ALARM_TH_BITS 16u
+#define REC_ALARM_TH_STRIDE 16u
+#define REC_ALARM_TH_COUNT 9u
+#define REC_ALARM_TH_FLAGS 0x04u
+#define REC_ALARM_TH_DEFAULT 0
+
+#define REC_FIELD_ALARM_ARMED 1u
+#define REC_ALARM_ARMED_BIT 144u
+#define REC_ALARM_ARMED_BITS 1u
+#define REC_ALARM_ARMED_STRIDE 1u
+#define REC_ALARM_ARMED_COUNT 9u
+#define REC_ALARM_ARMED_FLAGS 0x04u
+#define REC_ALARM_ARMED_DEFAULT 0
+
+#define REC_FIELD_ALARM_SIGN 2u
+#define REC_ALARM_SIGN_BIT 153u
+#define REC_ALARM_SIGN_BITS 1u
+#define REC_ALARM_SIGN_STRIDE 1u
+#define REC_ALARM_SIGN_COUNT 3u
+#define REC_ALARM_SIGN_FLAGS 0x00u
+#define REC_ALARM_SIGN_DEFAULT 0
+
+#define REC_FIELD_ALARM_POWERUP 3u
+#define REC_ALARM_POWERUP_BIT 156u
+#define REC_ALARM_POWERUP_BITS 1u
+#define REC_ALARM_POWERUP_STRIDE 1u
+#define REC_ALARM_POWERUP_COUNT 1u
+#define REC_ALARM_POWERUP_FLAGS 0x00u
+#define REC_ALARM_POWERUP_DEFAULT 1
 
 /* Type bits, LSB first; n is 1..32.  With constant arguments these
  * fold into a load, shift and mask. */

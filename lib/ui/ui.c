@@ -384,11 +384,32 @@ static void snprint_f(char *out, size_t cap, float v, float span)
 static int bat_pct = -1;
 void ui_set_battery(int pct) { bat_pct = pct > 100 ? 100 : pct; }
 
+/* The alarm marker (an armed threshold alarm): a green A at the right of the
+ * bar, just left of the battery gauge, or at the edge when the gauge is off.
+ * Temporary until the ringing-bell glyph (U+1F56D) and the font question
+ * are settled (docs/decisions.md). */
+static bool alarm_on;
+void ui_set_alarm(bool on) { alarm_on = on; }
+
 #define BAT_BODY_W 28
 #define BAT_SPACE  (BAT_BODY_W + 3 + 14)        /* body, nub, gap before the unit */
 
-/* Where text at the right of the bar must end. */
-static int bar_right(void) { return SCR_W - RAIL_W - 10 - (bat_pct >= 0 ? BAT_SPACE : 0); }
+/* The right edge of the alarm's A. */
+static int alarm_right(void)
+{
+    return SCR_W - RAIL_W - 10 - (bat_pct >= 0 ? 3 + BAT_BODY_W + 8 : 0);
+}
+
+/* Where text at the right of the bar must end (left of the A and gauge). */
+static int bar_right(void)
+{
+    int r = SCR_W - RAIL_W - 10 - (bat_pct >= 0 ? BAT_SPACE : 0);
+    if (alarm_on) {
+        int ar = alarm_right() - fb_text_w("A", 2) - 6;
+        if (ar < r) r = ar;
+    }
+    return r;
+}
 
 static void battery_icon(fb_t *f, const theme_t *th)
 {
@@ -412,6 +433,10 @@ static void chrome(fb_t *f, const theme_t *th, const char *status, bool hold)
         fb_text(f, 24, BAR_H / 2 - 6, status, 2, c);
     }
     if (bat_pct >= 0) battery_icon(f, th);
+    if (alarm_on) {
+        const int aw = fb_text_w("A", 2);
+        fb_text(f, alarm_right() - aw, BAR_H / 2 - 6, "A", 2, th->ok);
+    }
 }
 
 /* The soft-key column: one framed panel per physical key (F1-F5, top to

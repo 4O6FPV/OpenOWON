@@ -99,7 +99,11 @@ void fb_word_right(fb_t *f, int xr, int y, const char *s, int scale, rgb565_t c)
 /* Draw all-capital words in Title Case (set from theme_t.title_case by every
  * screen; exposed for tests and tools). */
 void ui_set_title_case(bool on);
-void ui_set_battery(int pct);      /* B47: 0-100 draws a gauge in the top bar, -1 none */   /* characters the size lacks (drawn as spaces) */
+void ui_set_battery(int pct);      /* B47: 0-100 draws a gauge in the top bar, -1 none */
+/* The top bar's alarm marker: the green A left of the battery (or at the
+ * right edge when the gauge is off). Temporary until the bell glyph / font
+ * switch (docs/decisions.md, docs/backlog.md). */
+void ui_set_alarm(bool on);        /* true draws the A in the top bar */
 
 /* rolling trace for the plot screen */
 #define TRACE_MAX 256

@@ -5,6 +5,7 @@
 #include <stdio.h>
 #include <string.h>
 
+#include "alarm.h"
 #include "app.h"
 #include "clock.h"
 #include "power.h"
@@ -25,15 +26,22 @@ static const char *const uv_gauge[] = { "AUTO", "ON", "OFF" };
 static const char *const uv_tunit[] = { "\xC2\xB0" "C", "\xC2\xB0" "F", "K" };
 static const char *const uv_digits[] = { "STOCK", "FIXED" };
 static const char *const uv_hires[] = { "OFF", "DC V" };
+static const char *const uv_sign[] = { "+", "\xC2\xB1" };
 
 /* ---- the rows that need real behaviour ------------------------------------- */
 
 /* The rows whose text comes from the board, or is computed. Each is one
  * case here, not a case in three places. */
-static void uv_hook_text(const app_t *a, uint8_t hook, char *out, size_t cap)
+static void uv_hook_text(const app_t *a, uint8_t hook, int value, char *out, size_t cap)
 {
     const platform_t *p = a->p;
     switch (hook) {
+    case UVH_ALARM_TH:
+        alarm_count_text(a, value, out, cap);
+        break;
+    case UVH_ALARM_STEP:
+        alarm_step_text(a, value, out, cap);
+        break;
     case UVH_MODEL:
         snprintf(out, cap, "%s", p->model && p->model[0] ? p->model : "UNKNOWN");
         break;
@@ -145,8 +153,79 @@ static int uv_hook_adjust(app_t *a, uint8_t hook, int dir, uint8_t aux)
     case UVH_CAL:                          /* B32: open the page */
         if (dir > 0) { a->cal_page = true; a->cal_sel = 0; a->hash_valid = false; }
         return 1;
+    case UVH_ALARM_ARMED:
+        alarm_set_armed(a, dir > 0);
+        return 1;
+    case UVH_ALARM_TH: {
+        int32_t v = alarm_threshold(a) + dir * alarm_step_value(a);
+        int32_t top = alarm_ceiling(a);
+        if (v < 0) v = 0;
+        if (v > top) v = top;
+        alarm_set_threshold(a, v);
+        return 1;
+    }
+    case UVH_ALARM_STEP:
+        alarm_set_step_index(a, alarm_step_index(a) + dir);
+        return 1;
+    case UVH_ALARM_SIGN:
+        alarm_set_either_sign(a, dir > 0);
+        return 1;
+    case UVH_ALARM_PWR:
+        alarm_powerup_set(a, dir > 0);
+        return 1;
     default:
         return 0;
+    }
+}
+
+/* The alarm's rows live in the app's own state per screen, not at a fixed
+ * offset: their value is the screen's. */
+static int uv_alarm_get(const app_t *a, uint8_t hook)
+{
+    switch (hook) {
+    case UVH_ALARM_ARMED: return alarm_armed(a) ? 1 : 0;
+    case UVH_ALARM_TH:    return (int)alarm_threshold(a);
+    case UVH_ALARM_STEP:  return alarm_step_index(a);
+    case UVH_ALARM_SIGN:  return alarm_either_sign(a) ? 1 : 0;
+    case UVH_ALARM_PWR:   return alarm_powerup_get(a) ? 1 : 0;
+    default:              return -1;
+    }
+}
+
+static bool uv_is_alarm(uv_hook_t hook)
+{
+    return hook >= UVH_ALARM_ARMED && hook <= UVH_ALARM_PWR;
+}
+
+/* Set an alarm row from a number (SCPI): 0, or the SCPI error. */
+static int uv_alarm_set(app_t *a, uint8_t hook, int v)
+{
+    /* the per-screen rows need a screen with an alarm; power-up is overall */
+    if (hook != UVH_ALARM_PWR && !alarm_has(a)) return SCPI_E_SETTINGS;
+    switch (hook) {
+    case UVH_ALARM_ARMED:
+        if (v < 0 || v > 1) return SCPI_E_RANGE;
+        if (v && !alarm_threshold(a)) return SCPI_E_SETTINGS;
+        alarm_set_armed(a, v != 0);
+        return 0;
+    case UVH_ALARM_TH:
+        if (v < 0 || v > alarm_ceiling(a)) return SCPI_E_RANGE;
+        alarm_set_threshold(a, (int32_t)v);
+        return 0;
+    case UVH_ALARM_STEP:
+        if (v < 0 || v >= alarm_nsteps(a)) return SCPI_E_RANGE;
+        alarm_set_step_index(a, v);
+        return 0;
+    case UVH_ALARM_SIGN:
+        if (!alarm_bipolar(a) || v < 0 || v > 1) return SCPI_E_RANGE;
+        alarm_set_either_sign(a, v != 0);
+        return 0;
+    case UVH_ALARM_PWR:
+        if (v < 0 || v > 1) return SCPI_E_RANGE;
+        alarm_powerup_set(a, v != 0);
+        return 0;
+    default:
+        return SCPI_E_SETTINGS;
     }
 }
 
@@ -297,6 +376,26 @@ const uivalue_t uivalues[MI_COUNT] = {
     [MI_BATTERY] = { .name = "battery", .min = 0, .max = 0,
                      .type = UV_TEXT, .fmt = UVF_SPECIAL, .mode = UVM_NONE, .hook = UVH_BATTERY,
                      .item = MI_BATTERY },
+    [MI_ALARM_ARMED] = { .name = "alarm_armed", .tab = uv_onoff, .press = 1,
+                         .min = 0, .max = 1, .type = UV_BOOL, .fmt = UVF_NAMES,
+                         .mode = UVM_SPECIAL, .hook = UVH_ALARM_ARMED, .width = 1, .ntab = 2,
+                         .item = MI_ALARM_ARMED },
+    [MI_ALARM_THRESH] = { .name = "alarm_threshold", .press = 1, .min = 0, .max = 0,
+                          .type = UV_INT, .fmt = UVF_SPECIAL, .mode = UVM_SPECIAL,
+                          .hook = UVH_ALARM_TH, .width = 4, .sgn = 1,
+                          .item = MI_ALARM_THRESH },
+    [MI_ALARM_STEP] = { .name = "alarm_step", .press = 1, .min = 0, .max = ALARM_DECADES - 1,
+                        .type = UV_ENUM, .fmt = UVF_SPECIAL, .mode = UVM_SPECIAL,
+                        .hook = UVH_ALARM_STEP, .width = 1, .ntab = ALARM_DECADES,
+                        .item = MI_ALARM_STEP },
+    [MI_ALARM_SIGN] = { .name = "alarm_sign", .tab = uv_sign, .press = 1,
+                        .min = 0, .max = 1, .type = UV_ENUM, .fmt = UVF_NAMES,
+                        .mode = UVM_SPECIAL, .hook = UVH_ALARM_SIGN, .width = 1, .ntab = 2,
+                        .item = MI_ALARM_SIGN },
+    [MI_ALARM_PWR] = { .name = "alarm_powerup", .tab = uv_onoff, .press = 1,
+                       .min = 0, .max = 1, .type = UV_BOOL, .fmt = UVF_NAMES,
+                       .mode = UVM_SPECIAL, .hook = UVH_ALARM_PWR, .width = 1, .ntab = 2,
+                       .item = MI_ALARM_PWR },
 };
 
 /* ---- the value -------------------------------------------------------------- */
@@ -325,6 +424,7 @@ static void uv_write(app_t *a, const uivalue_t *u, int v)
 int uivalue_get(const app_t *a, int item)
 {
     const uivalue_t *u = &uivalues[item];
+    if (uv_is_alarm((uv_hook_t)u->hook)) return uv_alarm_get(a, u->hook);
     if (u->type == UV_TEXT || u->type == UV_ACTION) return 0;
     return uv_raw(a, u);
 }
@@ -410,7 +510,7 @@ void uivalue_text_of(const app_t *a, int item, int value, char *out, size_t cap)
         break;
     }
     case UVF_CONST: snprintf(out, cap, "%s", (const char *)u->tab); break;
-    default: uv_hook_text(a, u->hook, out, cap); break;
+    default: uv_hook_text(a, u->hook, value, out, cap); break;
     }
 }
 
@@ -462,6 +562,11 @@ int uivalue_set(app_t *a, int item, int v)
 {
     const uivalue_t *u = &uivalues[item];
     if (u->type == UV_TEXT) return SCPI_E_SETTINGS;
+    if (uv_is_alarm((uv_hook_t)u->hook)) {
+        int r = uv_alarm_set(a, u->hook, v);
+        if (!r) app_apply_prefs(a);
+        return r;
+    }
     if (u->type == UV_ACTION) {
         if (item == MI_POWER_OFF) {                    /* B48 */
             if (!a->p->power_off) return SCPI_E_SETTINGS;
@@ -490,6 +595,24 @@ size_t uivalue_options(const app_t *a, int item, char *out, size_t cap)
     size_t n = 0;
     if (!cap) return 0;
     out[0] = 0;
+    if (item == MI_ALARM_THRESH) {              /* 0..the screen's ceiling */
+        int32_t top = alarm_ceiling(a);
+        if (!top) return 0;
+        int k = snprintf(out, cap, "0/%ld/%ld", (long)top, (long)alarm_step_value(a));
+        return k > 0 ? (size_t)k : 0;
+    }
+    if (item == MI_ALARM_SIGN && !alarm_bipolar(a)) return 0;   /* none on these */
+    if (item == MI_ALARM_STEP) {                /* the screen's own ladder */
+        int cnt = alarm_nsteps(a);
+        for (int i = 0; i < cnt; i++) {
+            char t[24];
+            uivalue_text_of(a, item, i, t, sizeof t);
+            int k = snprintf(out + n, cap - n, "%s%s", i ? "/" : "", t);
+            if (k < 0 || (size_t)k >= cap - n) break;
+            n += (size_t)k;
+        }
+        return n;
+    }
     if (u->type == UV_INT) {
         int step = (u->flags & UVF_STEP1) ? 1 : (u->press ? u->press : 1);
         int k = snprintf(out, cap, "%d/%d/%d", u->min, u->max, step);
@@ -520,9 +643,12 @@ static const uint8_t speed_shown[APP_NSPEED] = {
 /* A row with a list of choices: an enum, the theme, or a list of impedances.
  * A row with a number or a text has none, and the picker does not open for
  * it. */
-int uivalue_choices(int item)
+int uivalue_choices(const app_t *a, int item)
 {
     const uivalue_t *u = &uivalues[item];
+    if (item == MI_ALARM_THRESH) return alarm_threshold_count(a);
+    if (item == MI_ALARM_STEP) return alarm_nsteps(a);
+    if (item == MI_ALARM_SIGN) return alarm_bipolar(a) ? u->ntab : 0;
     if (u->fmt == UVF_NAMES) return u->ntab;
     if (u->fmt == UVF_THEME) return APP_NTHEMES;
     if (u->fmt == UVF_OHM16) return u->ntab;         /* the dBm reference */
@@ -530,14 +656,16 @@ int uivalue_choices(int item)
 }
 
 /* The value a choice stands for, and the choice a value is. */
-int uivalue_choice_value(int item, int i)
+int uivalue_choice_value(const app_t *a, int item, int i)
 {
+    if (item == MI_ALARM_THRESH) return (int)alarm_threshold_value_at(a, i);
     if (item == MI_SPEED) return (i >= 0 && i < APP_NSPEED) ? speed_shown[i] : 0;
     return i;
 }
 
-int uivalue_choice_index(int item, int value)
+int uivalue_choice_index(const app_t *a, int item, int value)
 {
+    if (item == MI_ALARM_THRESH) return alarm_threshold_index_of(a, (int32_t)value);
     if (item == MI_SPEED) {
         for (int i = 0; i < APP_NSPEED; i++) if (speed_shown[i] == value) return i;
         return 0;

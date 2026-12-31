@@ -50,7 +50,7 @@ shot build/sim-34-beep-settings.bmp
 key UTILITY
 run 300
 
-# F5 is always "More": the speed is a row on that page (the first key), and
+# F5 is "Options": the speed is a row on that page (the first key), and
 # its own key opens the modal, which lists the speeds from HIGH down and
 # cycles through them, round the ends.
 run 300
@@ -80,7 +80,7 @@ run 300
 key F5
 run 300
 # VLO: the mean of each second, at LOW's conversion rate (the speed over
-# SCPI: the More page's row steps the menu's order, and stops at HIGH)
+# SCPI: the Options page's row steps the menu's order, and stops at HIGH)
 menu SPEED
 key LEFT
 run 300
@@ -323,9 +323,16 @@ expect reading 0.00
 expect unit dBm
 expect sub 0.7746 V AC   REF 600 Ω
 shot build/sim-46-dbm.bmp
-key F5                    # More: the dBm reference is on its fourth key
+key F5                    # Options: the common rail
 run 300
-expect key4 600 Ω
+expect label4 MORE
+expect key4 1/2
+expect key2 ON
+key F4                    # MORE: the second level
+run 300
+expect key1 600 Ω
+key F5
+run 300
 key F5
 run 300
 key MATH                   # dB

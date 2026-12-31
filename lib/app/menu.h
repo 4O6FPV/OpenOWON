@@ -66,6 +66,14 @@ typedef enum {
     MI_SERIAL_SHOW,     /* issue #19: FULL, LAST 4, HIDDEN (EEVblog #342) */
     MI_CAL,
     MI_BATTERY,
+    /* the threshold alarm's own settings: the panel's alarm page, not the
+     * Utility menu (menu_item_visible hides them there) ... */
+    MI_ALARM_ARMED,     /* armed, per screen */
+    MI_ALARM_THRESH,    /* the threshold, in the screen's base unit */
+    MI_ALARM_STEP,      /* the increment the threshold moves by */
+    MI_ALARM_SIGN,      /* the positive side only, or either side */
+    /* ... except the power-up preference, which is overall: Utility keeps it */
+    MI_ALARM_PWR,       /* the armed state survives a power cycle */
     MI_COUNT
 } menu_item_t;
 

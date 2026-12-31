@@ -1,9 +1,9 @@
 # The settings record without shelves: an explicit, tool-managed map
 
-*Status: implemented on branch `feature/settings-record-map`; it replaces
-draft PR #87 (issue #74). Tracking issue: #97. The map is empty on this
-branch (the record is 56 bytes until the first feature allocates a field);
-draft alarm PR #90 will be rebased onto it as the first consumer.*
+*Status: implemented; it replaces draft PR #87 (issue #74). Tracking
+issue: #97. The map is merged into `feature/alarm` alongside the
+threshold alarm, its first consumer: four fields allocated at bytes
+56..75, a 76-byte record, 155 bytes free.*
 
 This document records why the per-function "shelves" were dropped from the
 settings record and replaced with **explicit bits and fields in shared
@@ -48,12 +48,12 @@ the 240-byte payload cannot be used without breaking that downgrade.
 ## 2. Record layout
 
 Preferences stay byte-for-byte unchanged at 0..55. The shelves are gone:
-`app_t.pset` and `PANEL_NSLOT` no longer exist. On this branch the map
-is empty, so `settings_pack` writes **56 bytes** and leaves **175 bytes**
-of the new-format space free (of the 240-byte slot payload, 231 bytes are
-the new-format ceiling; the top 9 bytes are deliberately unused so 0.2.6-rc1
-never reads the record as shelves). The alarm is the planned first consumer
-of the explicit map, using the compact encoding below.
+`app_t.pset` and `PANEL_NSLOT` no longer exist. The threshold alarm is
+the first consumer of the explicit map, using the compact encoding below;
+`settings_pack` writes **76 bytes** and leaves **155 bytes** of the
+new-format space free (of the 240-byte slot payload, 231 bytes are the
+new-format ceiling; the top 9 bytes are deliberately unused so 0.2.6-rc1
+never reads the record as shelves).
 
 | Bytes | Size | Element |
 |---|---:|---|
@@ -62,11 +62,11 @@ of the explicit map, using the compact encoding below.
 | 74–75 | 2 | Alarm state bits: armed (9) + sign (3) + power-up (1) + 3 spare |
 | 76–230 | **155** | Free for future features, allocated explicitly through the map |
 
-With the alarm allocated as above the written record would be **76 bytes**
-(was 194 on the alarm branch), still in a 256-byte store slot. Free
-new-format payload: **155 bytes** (the alarm branch had 37 below the
-231-byte ceiling). On this branch, before any map row exists, the record is
-56 bytes with 175 bytes free.
+With the alarm allocated as above the written record is **76 bytes**
+(was 194 on the old alarm branch), still in a 256-byte store slot. Free
+new-format payload: **155 bytes** (the old alarm branch had 37 below the
+231-byte ceiling). The map base on `main` before the alarm was 56 bytes
+with 175 bytes free; the alarm takes 20 of those.
 
 ### 2.1 Thresholds: 16-bit decimal float
 
@@ -89,7 +89,14 @@ Example: 49,000,123 counts stores as 490 × 10⁵ = 49,000,000 counts — a
 0.00025% difference. That precision is well beyond what an alarm threshold
 needs and beyond meter accuracy at the top of a range. If 4 significant
 digits is ever wanted, 18 bits per screen fits 9 × 18 = 162 bits = 21
-bytes (still saving 15 bytes over today's 36).
+bytes (still saving 15 bytes over the old 36-byte layout).
+
+The allocated `alarm_th` field is 16 bits wide; the top two bits are
+spare and must be zero. A stored value with either spare bit set, a
+mantissa above 999 or an exponent above 9 is malformed; `alarm_validate()`
+restores that screen's default threshold and disarms it at boot. Thresholds
+are rounded to three significant digits when stored (1234 counts stores as
+1230).
 
 ### 2.2 Steps and state bits
 
@@ -108,7 +115,11 @@ bytes (still saving 15 bytes over today's 36).
   let all alarm state live inside shelves if shelves were ever kept; once
   shelves are dropped everything lives in the shared map at 56..75.
 
-Alarm record cost goes from **50 bytes to 20 bytes** (a 60% cut).
+Alarm record cost goes from **50 bytes to 20 bytes** (a 60% cut). As
+allocated in the map: `alarm_th` is 9 × u16 at 56..73, `alarm_armed` is
+9 bits at 74.0, `alarm_sign` 3 bits at 75.1, and `alarm_powerup` 1 bit
+at 75.4 (default 1, so the alarm stays armed across power cycles unless
+switched off).
 
 ## 3. The record map and helper tooling
 
@@ -144,7 +155,10 @@ table, the generated header and the map agree):
 | Field | Type | Bits | Count | Align | At | Default | Scope | Description |
 | --- | --- | ---: | ---: | --- | ---: | ---: | --- | --- |
 | *preferences* (legacy) | raw | 448 | 1 | byte | 0.0 | - | meter | bytes 0..55: unchanged legacy preferences (settings.c) |
-| *no shared fields yet* | | | | | | | | |
+| alarm_th | u16 | 16 | 9 | byte | 56.0 | 0 | screen | alarm threshold per screen: 3-digit mantissa and exponent in counts |
+| alarm_armed | bool | 1 | 9 | bit | 74.0 | 0 | screen | threshold alarm armed, one bit per alarm screen |
+| alarm_sign | bool | 1 | 3 | bit | 75.1 | 0 | meter | either-sign alarm on DCV, DCI and temperature (3 bipolar screens) |
+| alarm_powerup | bool | 1 | 1 | bit | 75.4 | 1 | meter | alarm stays armed across power cycles |
 <!-- record-map:end -->
 
 Bytes 0..55 are the legacy preferences and never move; allocation starts at
@@ -243,11 +257,11 @@ still there. The calibration is never touched.
   Older pre-shelf 128-byte cards are handled by the existing boot path (old
   layout read first).
 - **Downgrade to a pre-shelf 128-byte firmware, if the card is still
-  there:** while the record is the current 56 bytes it still fits the old
-  128-byte slot (256-byte boundaries are 128-byte boundaries, and 56 bytes
-  is within its 112-byte payload), so the old scan finds it and can read
-  the preferences. Once the map grows the record past 112 bytes the old
-  scan rejects the payload and the old firmware starts from defaults.
+  there:** the current 76-byte record still fits the old 128-byte slot
+  (256-byte boundaries are 128-byte boundaries, and 76 bytes is within its
+  112-byte payload), so the old scan finds it and can read the preferences.
+  Once the map grows the record past 112 bytes the old scan rejects the
+  payload and the old firmware starts from defaults.
 - **New fields append by length:** each generation sets
   `SETTINGS_FULL_LEN`; `settings_apply` copies only the shared bytes a
   shorter record contains and leaves newer fields at their defaults. The
@@ -256,12 +270,15 @@ still there. The calibration is never touched.
 - **The 512-byte store slot remains the ceiling** (496-byte payload) if
   the record ever outgrows 240; that migration is unchanged and avoided
   for now because a 512-byte scan cannot see 256-byte records.
-- **Current alarm branch (194-byte layout, PR #90):** never shipped; it
-  will be rebased and repacked into the new map rather than migrated.
+- **Old alarm branch (194-byte layout, PR #90):** never shipped; it was
+  rebased and its fields repacked into the new map rather than migrated.
 
 ## 5. Savings and future room
 
-| Item | Current (alarm branch) | With the map |
+The old alarm branch layout is shown for comparison; it was never shipped,
+and `feature/alarm` now writes the 76-byte map record.
+
+| Item | Old alarm branch | With the map |
 |---|---:|---:|
 | Preferences | 56 B | 56 B |
 | Per-function shelves | 88 B reserved, 0 used | **0 B — removed** |
@@ -292,18 +309,20 @@ open decision; the map makes the choice visible in one place.
    removed; the map, allocator/checker, generated header, accessors and
    descriptor path for panel rows are in place; tests and docs updated.
 2. **PR #87** stays draft until this lands, then is closed as superseded.
-3. **PR #90 (alarm)** stays draft, is rebased onto the new record, and its
-   record fields are added through `scripts/record-map.py --add` with the
-   compact layout (thresholds u16, steps RAM, state bits 2 bytes).
+3. ~~**PR #90 (alarm)** stays draft, is rebased onto the new record, and
+   its record fields are added through `scripts/record-map.py --add` with
+   the compact layout (thresholds u16, steps RAM, state bits 2 bytes).~~
+   **Done on `feature/alarm`:** the four alarm fields are allocated in
+   `settings_record.map`.
 4. **Issue #74** ("Settings record storage approaching capacity") is the
    parent problem; this work closes the record-space concern and leaves
-   175 free shared bytes on this branch (155 once the alarm allocates its
-   20; the 231-byte ceiling reserves 9 bytes of the slot for 0.2.6-rc1
-   compatibility).
+   155 free shared bytes on `feature/alarm` (175 on `main` before the
+   alarm's 20; the 231-byte ceiling reserves 9 bytes of the slot for
+   0.2.6-rc1 compatibility).
 
 ## 7. Decisions and remaining open questions
 
-Settled in this branch:
+Settled:
 
 - **Map format:** a pipe-separated, commented table with explicit
   `byte.bit` positions; the allocator owns positions, the header and this
@@ -313,11 +332,16 @@ Settled in this branch:
 - **Defaults:** the map's `default` column is initialised into
   `app_t.extra` by `settings_defaults`; a missing/short record leaves
   those defaults alone.
+- **Alarm layout:** thresholds are 16-bit decimal floats (3 significant
+  digits plus exponent), steps are RAM only, and the state bits pack into
+  2 bytes; all four fields are allocated through the map.
+- **Validation:** the shared bytes load raw and each feature validates its
+  own values - `alarm_validate()` at boot restores the default and disarms
+  an invalid or over-ceiling threshold, and the panel's `PANEL_NUM` rows
+  clamp to `min`..`max`.
 
 Still open for future features:
 
 - Scope granularity for each feature (meter / function / screen).
-- 3 vs 4 significant digits for alarm thresholds.
-- How much validation each feature does when a corrupt record value is
-  used (the shared bytes load raw; the panel numeric rows clamp to
-  min..max).
+- Whether 4 significant digits is ever wanted for thresholds (3 is used
+  now; 18 bits per screen would be 21 bytes).

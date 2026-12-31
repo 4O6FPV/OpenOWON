@@ -87,14 +87,19 @@ typedef enum {
     UVH_PITCH,        /* the beeper's pitch */
     UVH_THRESHOLD,    /* the continuity threshold's steps */
     UVH_SPEED,        /* the speed's own order */
-    UVH_STYLE         /* the beeper's style, CUSTOM last */
+    UVH_STYLE,        /* the beeper's style, CUSTOM last */
+    UVH_ALARM_ARMED,  /* the threshold alarm: armed, per screen */
+    UVH_ALARM_TH,     /* its threshold, in the screen's base unit */
+    UVH_ALARM_STEP,   /* its increment index */
+    UVH_ALARM_SIGN,   /* its sign, either side or positive only */
+    UVH_ALARM_PWR     /* the armed state survives a power cycle */
 } uv_hook_t;
 
 /* One setting. Kept small: 42 rows of this are in the image, so every byte
  * here is 42 bytes there. */
 typedef struct {
     const char *name;           /* the SCPI name, or NULL if it is not in the registry */
-    const void *tab;            /* the names, the values or the ladder */
+    const void *tab;            /* the names, the values or the suffix */
     uint16_t off;               /* where the value lives: an offset into app_t */
     uint16_t press;             /* the step a press takes (and the step SCPI reports) */
     int16_t min, max;           /* the range */
@@ -131,13 +136,14 @@ size_t uivalue_options(const struct app *a, int item, char *out, size_t cap);
 /* The choices of a row that has a list, for the modal picker: how many.
  * 0 when the row has no list (a number, a text). The name of a choice is
  * the text the row's own value would show (uivalue_text_of). */
-int uivalue_choices(int item);
+int uivalue_choices(const struct app *a, int item);
 /* The value a choice stands for, and the choice a value is. Most rows show
  * their values in order, so the two are the same number; a row may show
- * them in another order - the speed is shown from HIGH down - and then they
- * are not, and the picker needs the map. */
-int uivalue_choice_value(int item, int i);
-int uivalue_choice_index(int item, int value);
+ * them in another order - the speed is shown from HIGH down - or have a
+ * list that depends on the screen (the alarm's threshold grid) - and then
+ * they are not, and the picker needs the map. */
+int uivalue_choice_value(const struct app *a, int item, int i);
+int uivalue_choice_index(const struct app *a, int item, int value);
 /* The row's label, as the Utility menu shows it. */
 const char *uivalue_label(int item);
 

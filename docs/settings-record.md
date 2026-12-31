@@ -16,7 +16,7 @@ places in the chip's flash:
 
 | What it remembers | Where | Size |
 | --- | --- | --- |
-| Your settings: the function you were on, the backlight, the theme, the beep | the **settings record** | one blob, 56 bytes today (plus any shared fields a feature allocates) |
+| Your settings: the function you were on, the backlight, the theme, the beep, the threshold alarm | the **settings record** | one blob, 76 bytes today (56 preference bytes plus 20 shared alarm bytes; future features allocate more from the map) |
 | Your recorded readings (the data log) | its own pages | 10,668 points |
 | The factory calibration (the accuracy) | a page we never touch | 1,392 bytes |
 
@@ -116,16 +116,18 @@ of planned features is too wasteful. The shelves are therefore **gone**
 
 The card still starts with the **same 56 preference bytes at 0..55** - byte
 for byte unchanged, never renumbered. After them is **shared storage** that
-features allocate from one table, `lib/app/settings_record.map`. Today that
-table is empty, so the record written is **56 bytes** and **175 bytes** are
-free for future features. The new format stops at 231 bytes: 0.2.6-rc1
-reads any record of 232 bytes or more as its old shelf layout, so 9 of the
-240 slot bytes stay unused on purpose.
+features allocate from one table, `lib/app/settings_record.map`. The
+threshold alarm is the first consumer: it allocates **20 bytes**, so the
+record written is **76 bytes** and **155 bytes** remain free for future
+features. The new format stops at 231 bytes: 0.2.6-rc1 reads any record of
+232 bytes or more as its old shelf layout, so 9 of the 240 slot bytes stay
+unused on purpose.
 
 | Part | Bytes | What |
 | --- | --- | --- |
 | The old preferences | 0-55 | **byte for byte unchanged** - the same 56 values in the same places |
-| Shared fields | 56-230 | allocated explicitly in `settings_record.map`; none today, 175 bytes free |
+| Shared fields: threshold alarm | 56-75 | 9 thresholds x 2 bytes (56-73) and 2 bytes of state bits (74-75: armed bits, sign bits, power-up bit) |
+| Shared fields: free | 76-230 | allocated explicitly in `settings_record.map`; 155 bytes free today |
 
 The map is the note card's table of contents. A feature that needs to
 remember something asks the map tool (`scripts/record-map.py --add`) for
@@ -135,38 +137,49 @@ nothing overlaps or reaches byte 231, and updates the generated C header
 bytes of per-function shelves; a per-function option costs only the
 functions it exists for; a number costs its width, only where needed.
 
-The alarm is the first planned consumer: 9 thresholds x 16 bits (3
-significant digits + decimal exponent, 18 bytes), 2 bytes of state bits,
-and its steps kept in RAM only (0 bytes) - **20 bytes** instead of 176
-bytes of shelves plus 50 bytes of alarm fields. That leaves 155 of the
-231-byte new-format space free. (It is not on this branch yet; the alarm
-PR adds those rows with the same tool.)
+The alarm's 20 bytes are: 9 thresholds x 16 bits (3 significant digits +
+decimal exponent, 18 bytes), 2 bytes of state bits, and its steps kept in
+**RAM only** (0 bytes, so a screen's step resets to its default on power
+cycle) - **20 bytes** instead of 176 bytes of shelves plus 50 bytes of
+alarm fields. That leaves 155 of the 231-byte new-format space free.
 
 ### What a shared field looks like
 
 A row in the map is one line: name, type (`bool`, `u8`, `i8`, `u16`,
 `i16`, `u32`, `i32`), width in bits, element count, alignment, position,
-default, scope (`meter`, `function` or `screen`), and a description. For
-example, if the alarm were allocated on this branch:
+default, scope (`meter`, `function` or `screen`), and a description. The
+alarm's rows:
 
 ```
-alarm_th       | u16  | 16 |  9 | byte | 56.0    |     0 | screen   | nine thresholds, 16-bit decimal float
-alarm_armed    | bool |  1 |  9 | bit  | 74.0    |     0 | screen   | one armed bit per screen
-alarm_sign     | bool |  1 |  3 | bit  | 75.1    |     0 | meter    | negative allowed: DCV, DCI, TEMP
-alarm_powerup  | bool |  1 |  1 | bit  | 75.4    |     0 | meter    | armed at power-up
+alarm_th       | u16  | 16 |  9 | byte | 56.0    |     0 | screen   | alarm threshold per screen: 3-digit mantissa and exponent in counts
+alarm_armed    | bool |  1 |  9 | bit  | 74.0    |     0 | screen   | threshold alarm armed, one bit per alarm screen
+alarm_sign     | bool |  1 |  3 | bit  | 75.1    |     0 | meter    | either-sign alarm on DCV, DCI and temperature (3 bipolar screens)
+alarm_powerup  | bool |  1 |  1 | bit  | 75.4    |     1 | meter    | alarm stays armed across power cycles
 ```
+
+The threshold's 16-bit field holds a 10-bit mantissa (0-999; 0 = no
+threshold) and a 4-bit decimal exponent (0-9) in counts; the top 2 bits are
+spare and must be zero. The alarm validates its fields at boot
+(`alarm_validate()`): a malformed or over-ceiling threshold restores that
+screen's default and disarms it, zero disarms, and with power-up off every
+screen disarms for the boot.
 
 The firmware reads and writes these through small inline accessors
-(`settings_bits_get/set`, `settings_bit_get/set`, `settings_field_get/set`)
-against `app_t.extra`, the RAM copy of the shared bytes. The record's own
-layout is still the 56 bytes in `settings.c` plus `app_t.extra` after them,
-so `settings_pack` / `settings_apply` copy it without any per-field code.
+(`settings_bits_get/set`, `settings_bit_get/set`,
+`settings_field_get/set`) against `app_t.extra`, the RAM copy of the
+shared bytes. The record's own layout is still the 56 bytes in
+`settings.c` plus `app_t.extra` after them, so `settings_pack` /
+`settings_apply` copy it without any per-field code. The shared bytes are
+copied raw; each feature validates its values when it uses them (the alarm
+at boot, the panel's numeric rows clamped to `min`..`max`).
 
 The new menu system still draws a menu as a **list of rows**. A row that
 is not a Utility setting names one of these map fields (a descriptor), and
-the same engine reads, writes, displays and steps it. Adding a new
-per-function or per-meter setting is a map row plus a menu row - data, not
-a switch in four places - and it costs only the record bits it uses.
+the same engine reads, writes, displays and steps it. The alarm's own
+per-screen settings are the settings-table rows with `UVH_ALARM_*` hooks
+in `uivalue.c`, because their value depends on the screen on show. Adding
+a new per-function or per-meter setting is a map row plus a menu row - data,
+not a switch in four places - and it costs only the record bits it uses.
 
 ## 3. What it costs
 
@@ -188,9 +201,11 @@ a later move to smaller slots would need a compatibility path.
 
 **Less RAM, not more.** The old shelf array was 176 bytes; it is gone. The
 RAM working copy of the card is still 240 bytes (`SETTINGS_MAX_LEN`), and
-the shared fields live in `app_t.extra`, sized by the map (a 4-byte
-minimum always; it grows only as fields are allocated).
-So this work returns the shelf RAM rather than spending more.
+the shared fields live in `app_t.extra`, sized by the map (20 bytes today,
+with a 4-byte minimum always so it grows only as fields are allocated).
+The alarm keeps only its 9-byte step array and a few flags in RAM beyond
+the map fields. So this work returns the shelf RAM rather than spending
+more.
 
 ## 4. Getting the settings across
 
@@ -206,20 +221,21 @@ reads the old layout first, then the new one, and applies each field it
 finds. The 56 preference bytes are in the same places in both, so your
 backlight, theme, beep and the rest are read straight across. The shared
 fields are new, so they start at their defaults - a feature that uses them
-will fill them in as you use it.
+will fill them in as you use it. A card shorter than 76 bytes leaves the
+missing alarm fields at their defaults; the map defaults and
+`alarm_validate()` take it from there.
 
 **This card, read by an older firmware:** the 0.2.6-rc1 firmware with the
 eight-shelf card can read the 56 preferences: it uses the same 256-byte
 slots and reads the same 56 preference bytes, and only the shelves (empty)
 differ; bytes 56..230 are ignored because the record is shorter than its
 shelf gate. A pre-shelf firmware (0.2.5 and earlier) looks for a note card
-in 128-byte slots: while the record is the current 56 bytes, the old scan
-still finds it (256-byte boundaries are also 128-byte boundaries and 56
-bytes fits the old slot's 112-byte payload), so it can read the preferences
-too; once the shared map grows the record past 112 bytes its 128-byte scan
-rejects it and that firmware starts from defaults. (Both cases are tested:
-the current 56-byte card is found by the old layout, and a longer card is
-not.)
+in 128-byte slots: while the record fits its 112-byte payload (the current
+76-byte record does; 256-byte boundaries are also 128-byte boundaries), the
+old scan still finds it, so it can read the preferences too; once the
+shared map grows the record past 112 bytes its 128-byte scan rejects it and
+that firmware starts from defaults. (Both cases are tested: a record that
+fits the old layout is found, and a longer one is not.)
 
 **The card can grow again.** The version number stayed at 1; what tells the
 layouts apart is the card's *length*, and every field is checked for length
@@ -233,10 +249,10 @@ needs a new preference or field does not need a migration.
 
 The store's biggest slot is 512 bytes, which holds a 496-byte payload. The
 new format is capped at 231 bytes inside its 256-byte slot (the top 9 bytes
-of the 240-byte payload stay unused); the map has 175 bytes free today (155
-after the planned alarm), and the checker stops an allocation past byte
-230. If it ever needs more, moving to a 512-byte slot is the same known
-change as before: a bigger slot does not see a smaller card's records
+of the 240-byte payload stay unused); the map has 155 bytes free today
+(the alarm has taken 20 of the 175), and the checker stops an allocation
+past byte 230. If it ever needs more, moving to a 512-byte slot is the same
+known change as before: a bigger slot does not see a smaller card's records
 except by luck, so the boot reads the old layouts first. That is avoided
 for now.
 
@@ -250,9 +266,10 @@ for now.
 - New settings are **shared fields** allocated explicitly in
   `lib/app/settings_record.map` and managed by `scripts/record-map.py`: a
   yes/no option costs a bit, a number costs its width, only where needed.
-- The record written today is **56 bytes**, leaving **175 bytes** free
-  (the new format stops at 231 bytes so 0.2.6-rc1 never reads it as
-  shelves); the planned alarm takes 20 of them, leaving 155.
+- The record written today is **76 bytes**: 56 preferences plus 20 bytes for
+  the threshold alarm (9 compact thresholds, 2 bytes of state bits, steps
+  RAM only). **155 bytes** are free of the 231-byte ceiling (0.2.6-rc1
+  never reads that as shelves).
 - It costs no firmware flash, keeps the 256-byte slot and its 8 saves per
   erase for now, and returns the 176 bytes of shelf RAM.
 - Every install clears your settings and recordings, so download any
@@ -265,9 +282,10 @@ for now.
 | `lib/app/settings_record.map` | the shared field map: one row per field, explicit positions |
 | `lib/app/settings_record_map.h` | generated constants, descriptors and accessors (do not edit by hand) |
 | `scripts/record-map.py` | allocate (--add), check (--check), emit the header (--emit), render the doc table (--render) |
-| `lib/app/settings.h` | the sizes: 56 legacy bytes, 256-byte slot, 240-byte payload, 231-byte new-format ceiling |
+| `lib/app/settings.h` | the sizes: 56 legacy bytes + 20 alarm bytes = 76, 256-byte slot, 240-byte payload, 231-byte new-format ceiling, 155 free |
 | `lib/app/settings.c` | the legacy layout 0..55, the pack/unpack, skipping the old 232-byte card |
-| `lib/app/app.c` | the boot: the old layout first, then the new one; `app_t.extra` defaults |
+| `lib/app/alarm.[ch]` | the threshold alarm: its screen table, compact encodings, validation and the alarm state |
+| `lib/app/app.c` | the boot: the old layout first, then the new one; `app_t.extra` defaults; `alarm_validate()` |
 | `lib/app/panel.c` | panel rows backed by map field descriptors |
 | `lib/store/store.c` | how a card is written, checksummed and found |
 | `docs/settings-record-map.md` | the design, tooling and the rendered map table |

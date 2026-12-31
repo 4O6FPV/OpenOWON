@@ -12,6 +12,7 @@
 #include <string.h>
 
 #include "app.h"
+#include "menu.h"
 #include "panel.h"
 #include "clock.h"
 #include "hy3131.h"
@@ -51,11 +52,11 @@ void tearDown(void)
 #define READS(s)  TEST_ASSERT_EQUAL_STRING((s), app.view.reading)
 
 /* The current functions have a panel of their own (docs/ui-panel-framework.md):
- * F5 opens it ("MORE"), F3 switches the INPUT row between the mA jack and the
- * A jack, F5 goes back. */
+ * F5 opens it ("OPTIONS"), F3 switches the INPUT row between the mA jack and
+ * the A jack, F5 goes back. */
 static void pick_jack(app_t *a, int want)  /* 0: the mA jack, 1: the A jack */
 {
-    app_key(a, KEY_F5);                     /* MORE: the rail opens */
+    app_key(a, KEY_F5);                     /* Options: the rail opens */
     app_key(a, KEY_F1);                     /* INPUT: the modal with the jacks */
     int cur = a->range[MEAS_DCI] >= READOUT_CURRENT_A_FIRST ? 1 : 0;
     if (cur != want) {
@@ -1220,6 +1221,7 @@ static void test_panel_descriptor_row_change_redraws(void)
     panel_npages = 2;
     panel_fields = fields;
     panel_nfields = 1;
+    memset(app.extra, 0, sizeof app.extra);    /* the test field owns byte 0 */
 
     w->dcv = 1.0;
     sim_board_run(&app, 1000);
@@ -1839,6 +1841,8 @@ static void test_menu_information_rows(void)
     menu_goto(MI_BATTERY);
     app_key(&app, KEY_RIGHT);                                     /* read-only: harmless */
     TEST_ASSERT_TRUE(app.menu_open);
+    app_key(&app, KEY_DOWN);
+    TEST_ASSERT_EQUAL_INT(MI_ALARM_PWR, app.menu_sel);            /* the overall alarm row */
     app_key(&app, KEY_DOWN);
     TEST_ASSERT_EQUAL_INT(0, app.menu_sel);                       /* wraps to the top */
 }
@@ -2698,7 +2702,7 @@ static void test_board_aci_low_ranges(void)
     app_key(&app, KEY_F5);                                     /* A jack: not offered */
     TEST_ASSERT_EQUAL_INT(2, app.range[MEAS_ACI]);
     app_build_view(&app);
-    /* F5 is always "More": the function's own page is not offered here, so
+    /* F5 is "Options": the function's own page is not offered here, so
      * the common page is, and the key is there. */
     TEST_ASSERT_FALSE(app.view.key_off & (1u << 4));
     app_key(&app, KEY_I);                                      /* DC current: both jacks */
@@ -3883,7 +3887,7 @@ static void test_f5_keeps_its_own_jobs(void)
     app_select(&app, MEAS_DCI);
     int ri = app.range[MEAS_DCI];
     app_build_view(&app);
-    TEST_ASSERT_EQUAL_STRING("MORE", app.view.key_label[4]);   /* the function's own menu */
+    TEST_ASSERT_EQUAL_STRING("OPTIONS", app.view.key_label[4]);   /* the function's own menu */
     app_key(&app, KEY_F5);
     TEST_ASSERT_EQUAL_UINT8(1, app.panel_level);               /* the panel is open */
     app_build_view(&app);
@@ -3900,11 +3904,13 @@ static void test_f5_keeps_its_own_jobs(void)
     TEST_ASSERT_EQUAL_INT(MATH_DBM, app.math);
     int ref = app.rref_idx;
     app_key(&app, KEY_F5);                                            /* MORE */
-    app_key(&app, KEY_F4);                                            /* the dBm reference row: the modal */
-    TEST_ASSERT_EQUAL_UINT8(4, app.panel_pick);                       /* the dBm REF row, + 1 */
-    app_key(&app, KEY_F4);                                            /* the same key: it cycles */
+    app_key(&app, KEY_F4);                                            /* MORE: the second level */
+    app_key(&app, KEY_F1);                                            /* the dBm reference row: the modal */
+    TEST_ASSERT_EQUAL_UINT8(1, app.panel_pick);                       /* the dBm REF row, + 1 */
+    app_key(&app, KEY_F1);                                            /* the same key: it cycles */
     TEST_ASSERT_EQUAL_INT(ref + 1, app.rref_idx);
     app_key(&app, KEY_F5);                                            /* close the modal */
+    app_key(&app, KEY_F5);                                            /* back to the first level */
     app_key(&app, KEY_F5);                                            /* back out */
     app.math = MATH_OFF;
     app_select(&app, MEAS_DCV);
@@ -4005,7 +4011,7 @@ static void test_saved_mixed_units_in_one_list(void)
     w->dci = 0.0123;
     sim_board_run(&app, 1500);
     app_build_view(&app);
-    TEST_ASSERT_EQUAL_STRING("MORE", app.view.key_label[4]);
+    TEST_ASSERT_EQUAL_STRING("OPTIONS", app.view.key_label[4]);
     int r = app.range[MEAS_DCI];
     save_now();                                              /* the current */
     TEST_ASSERT_EQUAL_INT(r, app.range[MEAS_DCI]);            /* the jack stays */
@@ -4109,9 +4115,9 @@ static void test_f5_off_does_nothing(void)
 {
     app_select(&app, MEAS_DCV);
     app_build_view(&app);
-    TEST_ASSERT_EQUAL_STRING("MORE", app.view.key_label[4]);
+    TEST_ASSERT_EQUAL_STRING("OPTIONS", app.view.key_label[4]);
     app_key(&app, KEY_F5);
-    TEST_ASSERT_EQUAL_UINT8(1, app.panel_level);      /* MORE, on every screen */
+    TEST_ASSERT_EQUAL_UINT8(1, app.panel_level);      /* Options, on every screen */
     app_build_view(&app);
     TEST_ASSERT_EQUAL_STRING("BACK", app.view.key_label[4]);
     app_key(&app, KEY_F5);
@@ -4134,7 +4140,7 @@ static void test_settings_f5_round_trip_and_old_record(void)
 
 static void test_menu_and_setreg_f5_key(void)
 {
-    /* F5 is always "More" now, so the shortcut setting is gone: from the
+    /* F5 is "Options" now, so the shortcut setting is gone: from the
      * Utility menu and from the SCPI registry alike. */
     TEST_ASSERT_NULL(setreg_find("f5_key"));
     for (int i = 0; i < MI_COUNT; i++) TEST_ASSERT_NOT_NULL_MESSAGE(menu_labels[i], menu_labels[i]);
@@ -4884,18 +4890,20 @@ static void test_dbm_and_db_in_the_big_digits(void)
     TEST_ASSERT_FALSE(app.view.bar);
     TEST_ASSERT_FALSE(app.view.hires);
     app_build_view(&app);
-    TEST_ASSERT_EQUAL_STRING("MORE", app.view.key_label[4]);      /* F5 is always More */
+    TEST_ASSERT_EQUAL_STRING("OPTIONS", app.view.key_label[4]);     /* F5 is always Options */
 
     app_key(&app, KEY_MATH);                                      /* dB, against 9.92 dBm */
     sim_board_run(&app, 1000);
     READS("-9.92");
     TEST_ASSERT_EQUAL_STRING("dB", app.view.unit);
     TEST_ASSERT_EQUAL_STRING("0.7746 V AC   REF 9.92 dBm", app.view.sub);
-    TEST_ASSERT_EQUAL_STRING("MORE", app.view.key_label[4]);
-    app_key(&app, KEY_F5);                                        /* MORE */
-    app_key(&app, KEY_F4);                                        /* the dBm reference row: the modal */
-    app_key(&app, KEY_F4);                                        /* the same key: it cycles, 600 -> 800 ohm */
+    TEST_ASSERT_EQUAL_STRING("OPTIONS", app.view.key_label[4]);
+    app_key(&app, KEY_F5);                                        /* Options */
+    app_key(&app, KEY_F4);                                        /* MORE: the second level */
+    app_key(&app, KEY_F1);                                        /* the dBm reference row: the modal */
+    app_key(&app, KEY_F1);                                        /* the same key: it cycles, 600 -> 800 ohm */
     app_key(&app, KEY_F5);                                        /* close the modal */
+    app_key(&app, KEY_F5);                                        /* back to the first level */
     app_key(&app, KEY_F5);                                        /* back out */
     sim_board_run(&app, 1000);
     READS("-11.17");
@@ -5098,9 +5106,11 @@ static void test_rel_in_dbm_reads_0db_then_6db(void)
     READS("6.02");
     TEST_ASSERT_EQUAL_STRING("1.0000 V AC   REL -3.80 dBm", app.view.sub);   /* volts un-REL'd */
     app_key(&app, KEY_F5);                                        /* MORE */
-    app_key(&app, KEY_F4);                                        /* the dBm reference row: the modal */
-    app_key(&app, KEY_F4);                                        /* the same key: it cycles */
+    app_key(&app, KEY_F4);                                        /* MORE: the second level */
+    app_key(&app, KEY_F1);                                        /* the dBm reference row: the modal */
+    app_key(&app, KEY_F1);                                        /* the same key: it cycles */
     app_key(&app, KEY_F5);                                        /* close the modal */
+    app_key(&app, KEY_F5);                                        /* back to the first level */
     app_key(&app, KEY_F5);                                        /* back out */
     sim_board_run(&app, 1000);
     READS("6.02");
@@ -6835,6 +6845,834 @@ static void test_bar_setting_persists_and_scpi(void)
     TEST_ASSERT_EQUAL_UINT8(APP_BAR_CENTRE, app.bargraph);
 }
 
+/* ---- the threshold alarm ---------------------------------------------------- */
+
+/* The threshold reads in the screen's own unit, from the defaults in
+ * alarm_screens[]. */
+static void test_the_alarm_threshold_reads_in_the_screens_own_unit(void)
+{
+    char t[16];
+    app_select(&app, MEAS_DCV);
+    alarm_threshold_text(&app, t, sizeof t);
+    TEST_ASSERT_EQUAL_STRING("5.0V", t);
+    app_select(&app, MEAS_ACV);
+    alarm_threshold_text(&app, t, sizeof t);
+    TEST_ASSERT_EQUAL_STRING("5.0V", t);
+    app_select(&app, MEAS_DCI);
+    alarm_threshold_text(&app, t, sizeof t);
+    TEST_ASSERT_EQUAL_STRING("5.0mA", t);
+    app_select(&app, MEAS_ACI);
+    alarm_threshold_text(&app, t, sizeof t);
+    TEST_ASSERT_EQUAL_STRING("5.0mA", t);
+    app_select(&app, MEAS_OHM2);
+    alarm_threshold_text(&app, t, sizeof t);
+    TEST_ASSERT_EQUAL_STRING("500Ohm", t);
+    app.fn = MEAS_OHM4;                          /* the four-wire screen shares it */
+    alarm_threshold_text(&app, t, sizeof t);
+    TEST_ASSERT_EQUAL_STRING("500Ohm", t);
+    app_select(&app, MEAS_CAP);
+    alarm_threshold_text(&app, t, sizeof t);
+    TEST_ASSERT_EQUAL_STRING("5.0uF", t);
+    app_select(&app, MEAS_FREQ);
+    alarm_threshold_text(&app, t, sizeof t);
+    TEST_ASSERT_EQUAL_STRING("1.0kHz", t);
+    app.period = true;                           /* the period screen: its own */
+    alarm_threshold_text(&app, t, sizeof t);
+    TEST_ASSERT_EQUAL_STRING("100.0ms", t);
+    app.period = false;
+    app_select(&app, MEAS_TEMP);
+    alarm_threshold_text(&app, t, sizeof t);
+    TEST_ASSERT_EQUAL_STRING("100.0\xC2\xB0" "C", t);
+
+    /* Continuity and diode have no alarm screen (decision: a separate
+     * effort, with a direction that can trip below the threshold). */
+    app_select(&app, MEAS_CONT);
+    TEST_ASSERT_FALSE(alarm_has(&app));
+    TEST_ASSERT_EQUAL_INT(-1, alarm_index(&app));
+    TEST_ASSERT_EQUAL_INT32(0, alarm_ceiling(&app));
+    TEST_ASSERT_EQUAL_INT(0, alarm_nsteps(&app));
+    TEST_ASSERT_FALSE(alarm_bipolar(&app));
+    app_select(&app, MEAS_DIODE);
+    TEST_ASSERT_FALSE(alarm_has(&app));
+}
+
+/* The alarm sounds over the threshold, and the band below it keeps it from
+ * stuttering on the boundary. */
+static void test_the_alarm_sounds_over_the_threshold(void)
+{
+    app_select(&app, MEAS_DCV);
+    alarm_set_threshold(&app, 5000);             /* 5.0 V */
+    alarm_set_armed(&app, true);
+    w->dcv = 5.5;
+    sim_board_run(&app, 1000);
+    TEST_ASSERT_TRUE(alarm_over(&app));
+    TEST_ASSERT_TRUE(app.beeping);
+    TEST_ASSERT_TRUE(sim_board_beeping());
+    w->dcv = 4.98;                               /* still in the band (1%, min 2) */
+    sim_board_run(&app, 1000);
+    TEST_ASSERT_TRUE(alarm_over(&app));
+    TEST_ASSERT_TRUE(app.beeping);
+    w->dcv = 4.0;                                /* below the band */
+    sim_board_run(&app, 1000);
+    TEST_ASSERT_FALSE(alarm_over(&app));
+    TEST_ASSERT_FALSE(app.beeping);
+    TEST_ASSERT_FALSE(sim_board_beeping());
+
+    /* The alarm is independent of the BEEPER setting: with the key beeps
+     * off, a reading over the threshold still sounds the alarm tone. */
+    app.beeper = false;
+    w->dcv = 5.5;
+    sim_board_run(&app, 1000);
+    TEST_ASSERT_TRUE(alarm_over(&app));
+    TEST_ASSERT_TRUE(app.beeping);
+    TEST_ASSERT_TRUE(sim_board_beeping());
+
+    /* An overloaded screen shows OVERLOAD, not a reading: no alarm. */
+    app.overload = true;
+    TEST_ASSERT_FALSE(alarm_over(&app));
+    app.overload = false;
+}
+
+/* AC below 1 % of the range shows LOW (0 to the alarm's reading, as it is
+ * to the display): it does not trip a threshold above zero. */
+static void test_the_alarm_ignores_low_ac_below_the_floor(void)
+{
+    app_select(&app, MEAS_ACV);
+    alarm_set_threshold(&app, 1);                /* 1 mV */
+    alarm_set_armed(&app, true);
+    w->acv = 0.002;                              /* 2 mV on 500 mV: below the floor */
+    sim_board_run(&app, 3000);
+    TEST_ASSERT_FALSE(alarm_over(&app));
+    w->acv = 0.010;                              /* 10 mV: above the floor and threshold */
+    sim_board_run(&app, 3000);
+    TEST_ASSERT_TRUE(alarm_over(&app));
+}
+
+/* A threshold of zero is no threshold: it disarms the screen, and arming
+ * cannot bring it back until a threshold is set. */
+static void test_no_threshold_means_no_alarm(void)
+{
+    app_select(&app, MEAS_DCV);
+    alarm_set_threshold(&app, 5000);
+    alarm_set_armed(&app, true);
+    TEST_ASSERT_TRUE(alarm_armed(&app));
+    alarm_set_threshold(&app, 0);
+    TEST_ASSERT_FALSE(alarm_armed(&app));
+    alarm_set_armed(&app, true);                  /* refuses: nothing to compare */
+    TEST_ASSERT_FALSE(alarm_armed(&app));
+    w->dcv = 5.5;
+    sim_board_run(&app, 1000);
+    TEST_ASSERT_FALSE(alarm_over(&app));
+    TEST_ASSERT_FALSE(app.beeping);
+}
+
+/* The alarm follows the digits: REL subtracts before the comparison, and the
+ * sign row trips on the positive side only unless either side is asked for. */
+static void test_the_alarm_follows_rel_and_the_sign(void)
+{
+    app_select(&app, MEAS_DCV);
+    alarm_set_threshold(&app, 1000);             /* 1.0 V */
+    alarm_set_armed(&app, true);
+
+    w->dcv = 1.0;
+    sim_board_run(&app, 1000);
+    app_key(&app, KEY_F1);                       /* REL: zero at 1.0 V */
+    TEST_ASSERT_TRUE(app.rel);
+    w->dcv = 1.5;                                /* the digits show 0.5 V */
+    sim_board_run(&app, 1000);
+    TEST_ASSERT_FALSE(alarm_over(&app));
+    w->dcv = 2.5;                                /* the digits show 1.5 V */
+    sim_board_run(&app, 1000);
+    TEST_ASSERT_TRUE(alarm_over(&app));
+    app_key(&app, KEY_F1);                       /* REL off */
+    TEST_ASSERT_FALSE(app.rel);
+
+    alarm_set_either_sign(&app, false);           /* positive side only */
+    w->dcv = -2.0;
+    sim_board_run(&app, 1000);
+    TEST_ASSERT_FALSE(alarm_over(&app));
+    alarm_set_either_sign(&app, true);            /* either side */
+    sim_board_run(&app, 1000);
+    TEST_ASSERT_TRUE(alarm_over(&app));
+    w->dcv = 0.5;
+    sim_board_run(&app, 1000);
+    TEST_ASSERT_FALSE(alarm_over(&app));
+}
+
+/* The period screen compares the period, not the frequency, and keeps its
+ * own threshold and step from the rate screen. */
+static void test_the_alarm_follows_the_period_screen(void)
+{
+    app_key(&app, KEY_FREQ);                     /* frequency */
+    app_key(&app, KEY_FREQ);                     /* again: period */
+    TEST_ASSERT_TRUE(app.period);
+    TEST_ASSERT_EQUAL_INT(ALARM_FREQ_PERIOD, alarm_index(&app));
+    w->freq = 5.0;                               /* a 200 ms period */
+    sim_board_run(&app, 3000);
+    TEST_ASSERT_TRUE(app.have);
+    alarm_set_threshold(&app, 100000);           /* 100.0 ms */
+    alarm_set_armed(&app, true);
+    sim_board_run(&app, 500);
+    TEST_ASSERT_TRUE(alarm_over(&app));
+    w->freq = 20.0;                              /* a 50 ms period */
+    sim_board_run(&app, 3000);
+    TEST_ASSERT_FALSE(alarm_over(&app));
+
+    /* The rate screen keeps the default threshold. */
+    alarm_set_step_index(&app, 4);
+    app_key(&app, KEY_FREQ);                     /* back to frequency */
+    TEST_ASSERT_FALSE(app.period);
+    TEST_ASSERT_EQUAL_INT(ALARM_FREQ, alarm_index(&app));
+    TEST_ASSERT_EQUAL_INT32(1000, alarm_threshold(&app));
+    TEST_ASSERT_EQUAL_INT(3, alarm_step_index(&app));
+    app_key(&app, KEY_FREQ);                     /* period again: its own */
+    TEST_ASSERT_EQUAL_INT32(100000, alarm_threshold(&app));
+    TEST_ASSERT_EQUAL_INT(4, alarm_step_index(&app));
+
+    /* REL subtracts from the frequency the digits take the reciprocal of:
+     * 4 Hz REL at 10 Hz shows 1/(10-4) = 166.7 ms and compares 166.7 ms,
+     * not 1/10 = 100 ms. */
+    app_key(&app, KEY_FREQ);                     /* back to the rate */
+    w->freq = 4.0;
+    sim_board_run(&app, 3000);
+    app_key(&app, KEY_F1);                       /* REL at 4 Hz */
+    TEST_ASSERT_TRUE(app.rel);
+    app_key(&app, KEY_FREQ);                     /* period */
+    alarm_set_threshold(&app, 120000);           /* 120.0 ms */
+    alarm_set_armed(&app, true);
+    w->freq = 10.0;                              /* 1/(10-4) = 166.7 ms */
+    sim_board_run(&app, 3000);
+    TEST_ASSERT_TRUE(alarm_over(&app));
+    w->freq = 20.0;                              /* 1/(20-4) = 62.5 ms */
+    sim_board_run(&app, 3000);
+    TEST_ASSERT_FALSE(alarm_over(&app));
+    app_key(&app, KEY_F1);                       /* REL off */
+}
+
+/* The temperature alarm is always in degrees Celsius (the screen's base
+ * unit), whatever unit the digits show, and its sign bit is the ninth one. */
+static void test_the_alarm_temperature_unit_and_sign(void)
+{
+    char t[16];
+    app_select(&app, MEAS_TEMP);
+    w->temp_c = 100.0;
+    sim_board_run(&app, 3000);
+    alarm_set_threshold(&app, 1000);             /* 100.0 C */
+    alarm_set_armed(&app, true);
+    alarm_threshold_text(&app, t, sizeof t);
+    TEST_ASSERT_EQUAL_STRING("100.0\xC2\xB0" "C", t);
+
+    /* The display in Fahrenheit, the alarm still in Celsius. */
+    app.temp_unit = MEAS_DEG_F;
+    w->temp_c = 120.0;                           /* 248.0 F, 120 C */
+    sim_board_run(&app, 3000);
+    TEST_ASSERT_TRUE(alarm_over(&app));
+    w->temp_c = 50.0;                            /* 122.0 F, 50 C */
+    sim_board_run(&app, 4000);
+    TEST_ASSERT_FALSE(alarm_over(&app));
+    app.temp_unit = MEAS_KELVIN;
+    w->temp_c = 120.0;
+    sim_board_run(&app, 3000);
+    TEST_ASSERT_TRUE(alarm_over(&app));
+    alarm_threshold_text(&app, t, sizeof t);
+    TEST_ASSERT_EQUAL_STRING("100.0\xC2\xB0" "C", t);
+
+    /* A negative temperature: positive side only by default, either sign
+     * with the sign row's bit 8. */
+    app.temp_unit = MEAS_DEG_C;
+    alarm_set_threshold(&app, 5);                /* 0.5 C */
+    alarm_set_either_sign(&app, false);
+    w->temp_c = -1.0;
+    sim_board_run(&app, 3000);
+    TEST_ASSERT_FALSE(alarm_over(&app));
+    alarm_set_either_sign(&app, true);
+    TEST_ASSERT_TRUE(alarm_either_sign_at(&app, ALARM_TEMP));
+    sim_board_run(&app, 500);
+    TEST_ASSERT_TRUE(alarm_over(&app));
+}
+
+/* The screens keep their own thresholds and state bits in the map's shared
+ * record. The step is RAM only (a fresh boot starts at each screen's default).
+ * Older records leave the alarm at its defaults; the 232-byte eight-shelf
+ * card is skipped entirely and never read as alarm fields. */
+static void test_the_alarm_comes_back_in_the_record(void)
+{
+    uint8_t rec[SETTINGS_MAX_LEN];
+    app_select(&app, MEAS_DCV);
+    alarm_set_threshold(&app, 1230);             /* 123 x 10 counts, exact */
+    alarm_set_step_index(&app, 4);
+    alarm_set_either_sign(&app, true);
+    alarm_set_armed(&app, true);
+    app_select(&app, MEAS_OHM2);
+    alarm_set_threshold(&app, 7000);
+    alarm_set_step_index(&app, 5);
+    app_select(&app, MEAS_TEMP);
+    alarm_set_either_sign(&app, true);
+    size_t n = settings_pack(&app, rec, sizeof rec);
+    TEST_ASSERT_EQUAL_UINT32(SETTINGS_FULL_LEN, n);
+    TEST_ASSERT_TRUE(n < SETTINGS_OLD_SHELF_LEN);
+
+    app_t fresh;
+    app_init(&fresh, sim_board_platform());
+    settings_apply(&fresh, rec, n, SETTINGS_VERSION);
+    alarm_validate(&fresh);
+    TEST_ASSERT_EQUAL_INT32(1230, alarm_threshold_at(&fresh, ALARM_DCV));
+    TEST_ASSERT_EQUAL_INT(3, alarm_step_at(&fresh, ALARM_DCV));   /* RAM only: default */
+    TEST_ASSERT_TRUE(alarm_either_sign_at(&fresh, ALARM_DCV));
+    TEST_ASSERT_TRUE(alarm_armed_at(&fresh, ALARM_DCV));
+    TEST_ASSERT_EQUAL_INT32(7000, alarm_threshold_at(&fresh, ALARM_OHM));
+    TEST_ASSERT_EQUAL_INT(2, alarm_step_at(&fresh, ALARM_OHM));   /* RAM only: default */
+    TEST_ASSERT_FALSE(alarm_either_sign_at(&fresh, ALARM_OHM));
+    TEST_ASSERT_FALSE(alarm_armed_at(&fresh, ALARM_OHM));   /* it was not armed */
+    TEST_ASSERT_TRUE(alarm_either_sign_at(&fresh, ALARM_TEMP));
+    TEST_ASSERT_TRUE(alarm_powerup_get(&fresh));
+
+    /* A record shorter than the alarm fields (preferences only): preferences
+     * load, the alarm stays at the defaults. */
+    app_init(&fresh, sim_board_platform());
+    settings_apply(&fresh, rec, SETTINGS_PREFS_LEN, SETTINGS_VERSION);
+    alarm_validate(&fresh);
+    TEST_ASSERT_EQUAL_INT32(5000, alarm_threshold_at(&fresh, ALARM_DCV));
+    TEST_ASSERT_EQUAL_INT(3, alarm_step_at(&fresh, ALARM_DCV));
+    TEST_ASSERT_FALSE(alarm_armed_at(&fresh, ALARM_DCV));
+    TEST_ASSERT_FALSE(alarm_either_sign_at(&fresh, ALARM_DCV));
+
+    /* The 232-byte eight-shelf card: bytes 56..231 are skipped entirely, so
+     * its old shelf bytes never become alarm fields. */
+    uint8_t old232[SETTINGS_MAX_LEN];
+    memset(old232, 0xAA, sizeof old232);
+    memcpy(old232, rec, SETTINGS_PREFS_LEN);
+    app_init(&fresh, sim_board_platform());
+    settings_apply(&fresh, old232, SETTINGS_OLD_SHELF_LEN, SETTINGS_VERSION);
+    alarm_validate(&fresh);
+    TEST_ASSERT_EQUAL_INT32(5000, alarm_threshold_at(&fresh, ALARM_DCV));
+    TEST_ASSERT_EQUAL_INT(3, alarm_step_at(&fresh, ALARM_DCV));
+    TEST_ASSERT_FALSE(alarm_armed_at(&fresh, ALARM_DCV));
+    TEST_ASSERT_FALSE(alarm_either_sign_at(&fresh, ALARM_DCV));
+    TEST_ASSERT_TRUE(alarm_powerup_get(&fresh));
+
+    /* A longer record (a later append) still reads the alarm fields. */
+    uint8_t big[SETTINGS_MAX_LEN];
+    memset(big, 0, sizeof big);
+    memcpy(big, rec, n);
+    for (size_t i = n; i < sizeof big; i++) big[i] = 0x55;
+    app_init(&fresh, sim_board_platform());
+    settings_apply(&fresh, big, sizeof big, SETTINGS_VERSION);
+    alarm_validate(&fresh);
+    TEST_ASSERT_EQUAL_INT32(1230, alarm_threshold_at(&fresh, ALARM_DCV));
+    TEST_ASSERT_TRUE(alarm_armed_at(&fresh, ALARM_DCV));
+}
+
+/* What alarm_validate refuses: malformed or over-ceiling thresholds,
+ * armed bits with no threshold, sign bits on screens that cannot read
+ * negative, and a cleared power-up preference.  The record is raw map bytes,
+ * so the alarm validates its own fields after settings_apply. */
+static void test_the_alarm_record_validates_its_block(void)
+{
+    uint8_t rec[SETTINGS_MAX_LEN];
+    app_t fresh;
+    app_init(&fresh, sim_board_platform());
+    uint8_t *shared = rec + SETTINGS_PREFS_LEN;
+    const settings_field_t *th = &settings_fields[REC_FIELD_ALARM_TH];
+
+    /* DCV: 999 * 10^4 (9,990,000 > 1,000,000 ceiling); ACV: 750 * 10^3
+     * (the ceiling itself, 750000); OHM: 0 (armed, but no threshold). */
+    memset(rec, 0, sizeof rec);
+    settings_field_set(shared, th, ALARM_DCV, (uint32_t)(999u | (4u << 10)));
+    settings_field_set(shared, th, ALARM_ACV, (uint32_t)(750u | (3u << 10)));
+    settings_bits_set(shared, REC_ALARM_ARMED_BIT, 9,
+                      (1u << ALARM_DCV) | (1u << ALARM_ACV) | (1u << ALARM_OHM));
+    /* sign slots: 0 DCV, 1 DCI, 2 TEMP -- set DCV and TEMP only */
+    settings_bits_set(shared, REC_ALARM_SIGN_BIT, 3, 0x5u);
+    settings_bit_set(shared, REC_ALARM_POWERUP_BIT, true);
+    settings_apply(&fresh, rec, SETTINGS_FULL_LEN, SETTINGS_VERSION);
+    alarm_validate(&fresh);
+    TEST_ASSERT_EQUAL_INT32(5000, alarm_threshold_at(&fresh, ALARM_DCV));  /* default restored */
+    TEST_ASSERT_EQUAL_INT32(750000, alarm_threshold_at(&fresh, ALARM_ACV));
+    TEST_ASSERT_EQUAL_INT32(0, alarm_threshold_at(&fresh, ALARM_OHM));
+    TEST_ASSERT_EQUAL_INT(3, alarm_step_at(&fresh, ALARM_DCV));   /* RAM only */
+    TEST_ASSERT_FALSE(alarm_armed_at(&fresh, ALARM_DCV));   /* corrupt threshold disarms */
+    TEST_ASSERT_TRUE(alarm_armed_at(&fresh, ALARM_ACV));
+    TEST_ASSERT_FALSE(alarm_armed_at(&fresh, ALARM_OHM));   /* zero threshold disarms */
+    TEST_ASSERT_TRUE(alarm_either_sign_at(&fresh, ALARM_DCV));
+    TEST_ASSERT_TRUE(alarm_either_sign_at(&fresh, ALARM_TEMP));
+    TEST_ASSERT_FALSE(alarm_either_sign_at(&fresh, ALARM_DCI));
+    TEST_ASSERT_FALSE(alarm_either_sign_at(&fresh, ALARM_ACV));
+    TEST_ASSERT_FALSE(alarm_either_sign_at(&fresh, ALARM_OHM));
+    TEST_ASSERT_TRUE(alarm_powerup_get(&fresh));
+
+    /* A malformed encoding (spare bits set, or exponent over 9) is reset to
+     * that screen's default and disarmed. */
+    memset(rec, 0, sizeof rec);
+    settings_field_set(shared, th, ALARM_DCV, 0xFFFFu);
+    settings_field_set(shared, th, ALARM_ACV, (uint32_t)(100u | (10u << 10)));
+    settings_bits_set(shared, REC_ALARM_ARMED_BIT, 9,
+                      (1u << ALARM_DCV) | (1u << ALARM_ACV));
+    settings_bit_set(shared, REC_ALARM_POWERUP_BIT, true);
+    settings_apply(&fresh, rec, SETTINGS_FULL_LEN, SETTINGS_VERSION);
+    alarm_validate(&fresh);
+    TEST_ASSERT_EQUAL_INT32(5000, alarm_threshold_at(&fresh, ALARM_DCV));
+    TEST_ASSERT_EQUAL_INT32(5000, alarm_threshold_at(&fresh, ALARM_ACV));
+    TEST_ASSERT_FALSE(alarm_armed_at(&fresh, ALARM_DCV));
+    TEST_ASSERT_FALSE(alarm_armed_at(&fresh, ALARM_ACV));
+
+    /* Power-up off disarms every screen but keeps the thresholds. */
+    memset(rec, 0, sizeof rec);
+    settings_field_set(shared, th, ALARM_ACV, (uint32_t)(750u | (3u << 10)));
+    settings_bits_set(shared, REC_ALARM_ARMED_BIT, 9, 0x1FFu);
+    settings_bit_set(shared, REC_ALARM_POWERUP_BIT, false);
+    settings_apply(&fresh, rec, SETTINGS_FULL_LEN, SETTINGS_VERSION);
+    alarm_validate(&fresh);
+    TEST_ASSERT_EQUAL_INT32(750000, alarm_threshold_at(&fresh, ALARM_ACV));
+    TEST_ASSERT_FALSE(alarm_powerup_get(&fresh));
+    for (int i = 0; i < ALARM_NSCREEN; i++)
+        TEST_ASSERT_FALSE(alarm_armed_at(&fresh, i));
+}
+
+/* The setters clamp (the SCPI paths reject instead); zero disarms; the
+ * per-screen getters guard their screen number. */
+static void test_the_alarm_setters_clamp_and_guard(void)
+{
+    app_select(&app, MEAS_DCV);
+    alarm_set_threshold_at(&app, ALARM_DCV, -5);
+    TEST_ASSERT_EQUAL_INT32(0, alarm_threshold_at(&app, ALARM_DCV));
+    alarm_set_threshold_at(&app, ALARM_DCV, 2000000);
+    TEST_ASSERT_EQUAL_INT32(1000000, alarm_threshold_at(&app, ALARM_DCV));
+    /* the stored compact decimal float keeps 3 significant digits */
+    alarm_set_threshold_at(&app, ALARM_DCV, 1234);
+    TEST_ASSERT_EQUAL_INT32(1230, alarm_threshold_at(&app, ALARM_DCV));
+    alarm_set_threshold_at(&app, ALARM_DCV, 999);
+    TEST_ASSERT_EQUAL_INT32(999, alarm_threshold_at(&app, ALARM_DCV));
+    alarm_set_threshold_at(&app, ALARM_DCV, 13700);
+    TEST_ASSERT_EQUAL_INT32(13700, alarm_threshold_at(&app, ALARM_DCV));
+    alarm_set_step_at(&app, ALARM_TEMP, 99);
+    TEST_ASSERT_EQUAL_INT(4, alarm_step_at(&app, ALARM_TEMP));
+    alarm_set_step_at(&app, ALARM_TEMP, -3);
+    TEST_ASSERT_EQUAL_INT(0, alarm_step_at(&app, ALARM_TEMP));
+    alarm_set_threshold_at(&app, ALARM_DCV, 0);
+    alarm_set_armed_at(&app, ALARM_DCV, true);
+    TEST_ASSERT_FALSE(alarm_armed_at(&app, ALARM_DCV));
+    alarm_set_armed_at(&app, -1, true);
+    TEST_ASSERT_FALSE(alarm_armed_at(&app, -1));
+    TEST_ASSERT_EQUAL_INT32(0, alarm_threshold_at(&app, 99));
+    alarm_set_threshold_at(&app, 99, 100);
+    TEST_ASSERT_EQUAL_INT32(0, alarm_threshold_at(&app, 99));
+    alarm_set_step_at(&app, 99, 2);
+    TEST_ASSERT_EQUAL_INT(0, alarm_step_at(&app, 99));
+    alarm_set_either_sign_at(&app, 99, true);
+    TEST_ASSERT_FALSE(alarm_either_sign_at(&app, 99));
+}
+
+/* The settings by name: one set of names, about the screen on show, with
+ * the screen's own ceiling, ladder and sign. */
+static void test_the_alarm_settings_by_name(void)
+{
+    char opt[128], text[24];
+    const sr_def_t *d = setreg_find("alarm_threshold");
+    const sr_def_t *a = setreg_find("alarm_armed");
+    const sr_def_t *st = setreg_find("alarm_step");
+    const sr_def_t *sg = setreg_find("alarm_sign");
+    const sr_def_t *pw = setreg_find("alarm_powerup");
+    TEST_ASSERT_NOT_NULL(d);
+    TEST_ASSERT_NOT_NULL(a);
+    TEST_ASSERT_NOT_NULL(st);
+    TEST_ASSERT_NOT_NULL(sg);
+    TEST_ASSERT_NOT_NULL(pw);
+
+    app_select(&app, MEAS_DCV);
+    TEST_ASSERT_EQUAL_INT(5000, setreg_get(&app, d));
+    TEST_ASSERT_EQUAL_INT(0, setreg_set(&app, d, 6000));
+    TEST_ASSERT_EQUAL_INT32(6000, alarm_threshold_at(&app, ALARM_DCV));
+    setreg_text(&app, d, text, sizeof text);
+    TEST_ASSERT_EQUAL_STRING("6.0V", text);
+    TEST_ASSERT_EQUAL_INT(SCPI_E_RANGE, setreg_set(&app, d, 1000001));
+    TEST_ASSERT_EQUAL_INT32(6000, alarm_threshold_at(&app, ALARM_DCV));
+    setreg_options(&app, d, opt, sizeof opt);
+    TEST_ASSERT_EQUAL_STRING("0/1000000/1000", opt);
+
+    TEST_ASSERT_EQUAL_INT(0, setreg_set(&app, a, 1));
+    TEST_ASSERT_TRUE(alarm_armed_at(&app, ALARM_DCV));
+    TEST_ASSERT_EQUAL_INT(SCPI_E_RANGE, setreg_set(&app, a, 2));
+    TEST_ASSERT_EQUAL_INT(0, setreg_set(&app, st, 4));
+    TEST_ASSERT_EQUAL_INT(4, alarm_step_at(&app, ALARM_DCV));
+    TEST_ASSERT_EQUAL_INT(SCPI_E_RANGE, setreg_set(&app, st, 6));      /* steps 0..5 */
+    setreg_options(&app, st, opt, sizeof opt);
+    TEST_ASSERT_EQUAL_STRING("1mV/10mV/100mV/1.0V/10.0V/100.0V", opt);
+    TEST_ASSERT_EQUAL_INT(0, setreg_set(&app, sg, 1));
+    TEST_ASSERT_TRUE(alarm_either_sign_at(&app, ALARM_DCV));
+    TEST_ASSERT_EQUAL_INT(SCPI_E_RANGE, setreg_set(&app, sg, 2));
+    TEST_ASSERT_EQUAL_INT(0, setreg_set(&app, pw, 0));
+    TEST_ASSERT_FALSE(alarm_powerup_get(&app));
+    TEST_ASSERT_EQUAL_INT(SCPI_E_RANGE, setreg_set(&app, pw, 2));
+
+    /* Zero threshold disarms; arming with no threshold is a settings conflict. */
+    TEST_ASSERT_EQUAL_INT(0, setreg_set(&app, d, 0));
+    TEST_ASSERT_FALSE(alarm_armed_at(&app, ALARM_DCV));
+    TEST_ASSERT_EQUAL_INT(SCPI_E_SETTINGS, setreg_set(&app, a, 1));
+    TEST_ASSERT_FALSE(alarm_armed_at(&app, ALARM_DCV));
+
+    /* The same names follow the screen: ACV has no negative side and six steps. */
+    app_select(&app, MEAS_ACV);
+    TEST_ASSERT_EQUAL_INT(5000, setreg_get(&app, d));
+    TEST_ASSERT_EQUAL_INT(SCPI_E_RANGE, setreg_set(&app, sg, 1));
+    TEST_ASSERT_EQUAL_INT(SCPI_E_RANGE, setreg_set(&app, st, 6));
+    setreg_options(&app, sg, opt, sizeof opt);
+    TEST_ASSERT_EQUAL_STRING("", opt);
+    TEST_ASSERT_EQUAL_INT(0, setreg_set(&app, d, 750000));
+    TEST_ASSERT_EQUAL_INT(SCPI_E_RANGE, setreg_set(&app, d, 750001));
+
+    /* Continuity has no alarm: the four per-screen names refuse to set
+     * and to answer; alarm_powerup is a whole-meter setting and still
+     * reads and writes. */
+    app_select(&app, MEAS_CONT);
+    TEST_ASSERT_EQUAL_INT(SCPI_E_SETTINGS, setreg_set(&app, d, 1000));
+    TEST_ASSERT_EQUAL_INT(SCPI_E_SETTINGS, setreg_set(&app, a, 1));
+    TEST_ASSERT_FALSE(setreg_available(&app, d));
+    TEST_ASSERT_TRUE(setreg_available(&app, pw));
+    setreg_options(&app, d, opt, sizeof opt);
+    TEST_ASSERT_EQUAL_STRING("", opt);
+    setreg_options(&app, st, opt, sizeof opt);
+    TEST_ASSERT_EQUAL_STRING("", opt);
+    ask("SYST:SETT? alarm_threshold", 5);
+    TEST_ASSERT_EQUAL_STRING("-221,\"Settings conflict\"", ask("SYST:ERR?", 5));
+    ask("SYST:SETT? alarm_armed", 5);
+    TEST_ASSERT_EQUAL_STRING("-221,\"Settings conflict\"", ask("SYST:ERR?", 5));
+    ask("SYST:SETT? alarm_step", 5);
+    TEST_ASSERT_EQUAL_STRING("-221,\"Settings conflict\"", ask("SYST:ERR?", 5));
+    ask("SYST:SETT? alarm_sign", 5);
+    TEST_ASSERT_EQUAL_STRING("-221,\"Settings conflict\"", ask("SYST:ERR?", 5));
+    TEST_ASSERT_EQUAL_STRING("0,OFF", ask("SYST:SETT? alarm_powerup", 5));
+    ask("SYST:SETT alarm_powerup,1", 5);
+    TEST_ASSERT_EQUAL_STRING("1,ON", ask("SYST:SETT? alarm_powerup", 5));
+
+    /* Diode too. */
+    app_select(&app, MEAS_DIODE);
+    TEST_ASSERT_FALSE(setreg_available(&app, d));
+    ask("SYST:SETT? alarm_threshold", 5);
+    TEST_ASSERT_EQUAL_STRING("-221,\"Settings conflict\"", ask("SYST:ERR?", 5));
+
+    /* Through SCPI. */
+    app_select(&app, MEAS_DCV);
+    TEST_ASSERT_EQUAL_INT(0, setreg_set(&app, d, 0));
+    ask("SYST:SETT alarm_threshold,6000", 5);
+    TEST_ASSERT_EQUAL_STRING("6000,6.0V", ask("SYST:SETT? alarm_threshold", 5));
+    ask("SYST:SETT alarm_armed,1", 5);
+    TEST_ASSERT_EQUAL_STRING("1,ON", ask("SYST:SETT? alarm_armed", 5));
+    ask("SYST:SETT alarm_threshold,1000001", 5);
+    TEST_ASSERT_EQUAL_STRING("-222,\"Data out of range\"", ask("SYST:ERR?", 5));
+    TEST_ASSERT_EQUAL_INT32(6000, alarm_threshold_at(&app, ALARM_DCV));
+}
+
+/* ALARM ARMED AT POWER UP (Utility's overall preference): on by default,
+ * the armed bits come back after a reboot; off, the threshold still comes
+ * back but the alarm is not armed. The per-screen alarm rows stay out of
+ * Utility. */
+static void test_the_alarm_powerup_setting(void)
+{
+    TEST_ASSERT_TRUE(menu_item_visible(&app, MI_ALARM_PWR));
+    TEST_ASSERT_EQUAL_STRING("ALARM ARMED AT POWER UP", menu_labels[MI_ALARM_PWR]);
+    TEST_ASSERT_FALSE(menu_item_visible(&app, MI_ALARM_ARMED));
+    TEST_ASSERT_FALSE(menu_item_visible(&app, MI_ALARM_THRESH));
+    TEST_ASSERT_FALSE(menu_item_visible(&app, MI_ALARM_STEP));
+    TEST_ASSERT_FALSE(menu_item_visible(&app, MI_ALARM_SIGN));
+    app_select(&app, MEAS_DCV);
+    alarm_set_threshold(&app, 6000);
+    alarm_set_armed(&app, true);
+    sim_board_run(&app, 4000);                    /* the debounced save */
+    TEST_ASSERT_TRUE(app.saves >= 1);
+    reboot();
+    TEST_ASSERT_EQUAL_INT32(6000, alarm_threshold_at(&app, ALARM_DCV));
+    TEST_ASSERT_TRUE(alarm_armed_at(&app, ALARM_DCV));
+
+    TEST_ASSERT_EQUAL_INT(0, setreg_set(&app, setreg_find("alarm_powerup"), 0));
+    sim_board_run(&app, 4000);
+    reboot();
+    TEST_ASSERT_EQUAL_INT32(6000, alarm_threshold_at(&app, ALARM_DCV));
+    TEST_ASSERT_FALSE(alarm_armed_at(&app, ALARM_DCV));
+
+    /* With power-up on again, arming survives the next reboot. */
+    alarm_set_armed(&app, true);
+    TEST_ASSERT_EQUAL_INT(0, setreg_set(&app, setreg_find("alarm_powerup"), 1));
+    sim_board_run(&app, 4000);
+    reboot();
+    TEST_ASSERT_EQUAL_INT32(6000, alarm_threshold_at(&app, ALARM_DCV));
+    TEST_ASSERT_TRUE(alarm_armed_at(&app, ALARM_DCV));
+}
+
+/* The alarm page from the keys: Options -> More -> Alarm -> armed; the tone
+ * follows the reading. */
+static void test_the_alarm_page_from_the_keys_sounds_the_tone(void)
+{
+    app_select(&app, MEAS_DCV);
+    app_key(&app, KEY_F5);                        /* Options */
+    app_key(&app, KEY_F4);                        /* MORE: the second level */
+    app_key(&app, KEY_F2);                        /* ALARM: its own rail */
+    app_build_view(&app);
+    TEST_ASSERT_EQUAL_STRING("ALARM", app.view.key_label[0]);
+    TEST_ASSERT_EQUAL_STRING("OFF", app.view.key_value[0]);
+    app_key(&app, KEY_F1);                        /* the armed row's modal */
+    app_key(&app, KEY_F1);                        /* the owner key cycles it on */
+    app_key(&app, KEY_LEFT);                      /* take it and close */
+    TEST_ASSERT_TRUE(alarm_armed(&app));
+    TEST_ASSERT_EQUAL_UINT8(0, app.panel_pick);
+    app_key(&app, KEY_F5);                        /* back to the second level */
+    app_key(&app, KEY_F5);                        /* back to Options */
+    app_key(&app, KEY_F5);                        /* close */
+    TEST_ASSERT_EQUAL_UINT8(0, app.panel_level);
+
+    w->dcv = 6.0;
+    sim_board_run(&app, 1000);
+    TEST_ASSERT_TRUE(alarm_over(&app));
+    TEST_ASSERT_TRUE(app.beeping);
+    TEST_ASSERT_TRUE(sim_board_beeping());
+    w->dcv = 1.0;
+    sim_board_run(&app, 1000);
+    TEST_ASSERT_FALSE(alarm_over(&app));
+    TEST_ASSERT_FALSE(app.beeping);
+    TEST_ASSERT_FALSE(sim_board_beeping());
+}
+
+/* Continuity keeps the beeper's gate: its tone follows its own threshold,
+ * the alarm has no row there, and leaving a sounding alarm does not leave
+ * the tone on. */
+static void test_the_continuity_beeper_keeps_its_gate(void)
+{
+    /* Leaving a sounding alarm for continuity must not leave the tone on. */
+    app_select(&app, MEAS_DCV);
+    alarm_set_threshold(&app, 1000);
+    alarm_set_armed(&app, true);
+    w->dcv = 2.0;
+    sim_board_run(&app, 1000);
+    TEST_ASSERT_TRUE(app.beeping);
+    app_key(&app, KEY_OHM);                       /* ohms */
+    app_key(&app, KEY_OHM);                       /* continuity */
+    TEST_ASSERT_EQUAL_INT(MEAS_CONT, app.fn);
+    TEST_ASSERT_FALSE(alarm_has(&app));
+    w->ohm = 1e9;
+    sim_board_run(&app, 500);
+    TEST_ASSERT_FALSE(app.beeping);
+    TEST_ASSERT_FALSE(sim_board_beeping());
+    w->ohm = 10.0;
+    sim_board_run(&app, 500);
+    TEST_ASSERT_TRUE(app.beeping);
+    TEST_ASSERT_TRUE(sim_board_beeping());
+    w->ohm = 1e9;
+    sim_board_run(&app, 500);
+    TEST_ASSERT_FALSE(app.beeping);
+    TEST_ASSERT_FALSE(sim_board_beeping());
+}
+
+/* Dual display and power have no alarm: the tone stays quiet even when the
+ * armed threshold is passed. */
+static void test_the_alarm_is_quiet_in_dual_and_power(void)
+{
+    app_select(&app, MEAS_ACV);
+    alarm_set_threshold(&app, 1000);              /* 1.0 V */
+    alarm_set_armed(&app, true);
+    w->acv = 2.0; w->freq = 50.0; w->duty = 50.0;
+    sim_board_run(&app, 2000);
+    TEST_ASSERT_TRUE(alarm_over(&app));
+    TEST_ASSERT_TRUE(app.beeping);
+    app_key(&app, KEY_DUAL);
+    sim_board_run(&app, 10);
+    app_key(&app, KEY_F1);                        /* pick FREQ as the secondary */
+    sim_board_run(&app, 3000);
+    TEST_ASSERT_TRUE(app.dual);
+    TEST_ASSERT_FALSE(app.beeping);
+    TEST_ASSERT_FALSE(sim_board_beeping());
+    app_key(&app, KEY_F5);                        /* EXIT dual */
+    TEST_ASSERT_FALSE(app.dual);
+
+    app_key(&app, KEY_I);                         /* DC current */
+    w->dci = 0.5; w->dcv = 12.0;
+    sim_board_run(&app, 3000);
+    app_key(&app, KEY_DUAL);
+    sim_board_run(&app, 50);
+    app_key(&app, KEY_F3);                        /* POWER */
+    TEST_ASSERT_TRUE(app.power);
+    alarm_set_threshold(&app, 1000);              /* 1.0 mA */
+    alarm_set_armed(&app, true);
+    sim_board_run(&app, 1000);
+    TEST_ASSERT_FALSE(app.beeping);
+    TEST_ASSERT_FALSE(sim_board_beeping());
+}
+
+/* The modal picker's list and the SCPI options come from the screen's own
+ * table: DCV's ladder, ceiling and current value; OHM's ten slots; the
+ * continuity screen's none. */
+static void test_the_alarm_choices_and_options(void)
+{
+    char opt[128];
+    /* Every screen's default step divides its default threshold: the box
+     * opens on the value the rail shows. */
+    for (int i = 0; i < ALARM_NSCREEN; i++) {
+        const alarm_screen_t *s = &alarm_screens[i];
+        int32_t step = 1;
+        for (int k = 0; k < s->def_step; k++) step *= 10;
+        TEST_ASSERT_TRUE(s->def_step < s->steps);
+        TEST_ASSERT_EQUAL_INT32(0, s->def_thresh % step);
+        TEST_ASSERT_EQUAL_INT((int)s->def_step, alarm_step_at(&app, i));
+    }
+
+    /* DCV: 0 to 1000 V in 1.0 V steps, 5.0 V highlighted at index 5. */
+    app_select(&app, MEAS_DCV);
+    TEST_ASSERT_EQUAL_INT(1001, uivalue_choices(&app, MI_ALARM_THRESH));
+    TEST_ASSERT_EQUAL_INT(0, uivalue_choice_value(&app, MI_ALARM_THRESH, 0));
+    TEST_ASSERT_EQUAL_INT(5000, uivalue_choice_value(&app, MI_ALARM_THRESH, 5));
+    TEST_ASSERT_EQUAL_INT(1000000, uivalue_choice_value(&app, MI_ALARM_THRESH, 1000));
+    TEST_ASSERT_EQUAL_INT(5, uivalue_choice_index(&app, MI_ALARM_THRESH, 5000));
+    TEST_ASSERT_EQUAL_INT(6, uivalue_choices(&app, MI_ALARM_STEP));
+    uivalue_options(&app, MI_ALARM_THRESH, opt, sizeof opt);
+    TEST_ASSERT_EQUAL_STRING("0/1000000/1000", opt);
+    uivalue_options(&app, MI_ALARM_STEP, opt, sizeof opt);
+    TEST_ASSERT_EQUAL_STRING("1mV/10mV/100mV/1.0V/10.0V/100.0V", opt);
+    TEST_ASSERT_EQUAL_INT(2, uivalue_choices(&app, MI_ALARM_SIGN));
+
+    /* STEP 10 V widens the grid; the off-grid 5.0 V is still in the box. */
+    TEST_ASSERT_EQUAL_INT(0, uivalue_set(&app, MI_ALARM_STEP, 4));
+    TEST_ASSERT_EQUAL_INT(102, uivalue_choices(&app, MI_ALARM_THRESH));
+    TEST_ASSERT_EQUAL_INT(0, uivalue_choice_value(&app, MI_ALARM_THRESH, 0));
+    TEST_ASSERT_EQUAL_INT(5000, uivalue_choice_value(&app, MI_ALARM_THRESH, 1));
+    TEST_ASSERT_EQUAL_INT(10000, uivalue_choice_value(&app, MI_ALARM_THRESH, 2));
+    TEST_ASSERT_EQUAL_INT(1000000, uivalue_choice_value(&app, MI_ALARM_THRESH, 101));
+    TEST_ASSERT_EQUAL_INT(1, uivalue_choice_index(&app, MI_ALARM_THRESH, 5000));
+    TEST_ASSERT_EQUAL_INT(2, uivalue_choice_index(&app, MI_ALARM_THRESH, 10000));
+    TEST_ASSERT_EQUAL_INT(101, uivalue_choice_index(&app, MI_ALARM_THRESH, 1000000));
+
+    /* Zero is the first choice in the box, and setting it disarms. */
+    alarm_set_armed(&app, true);
+    TEST_ASSERT_TRUE(alarm_armed(&app));
+    TEST_ASSERT_EQUAL_INT(0, uivalue_set(&app, MI_ALARM_THRESH,
+                                         uivalue_choice_value(&app, MI_ALARM_THRESH, 0)));
+    TEST_ASSERT_EQUAL_INT32(0, alarm_threshold(&app));
+    TEST_ASSERT_FALSE(alarm_armed(&app));
+
+    /* ACV's ceiling (750 V) is not a multiple of 100 V: the ceiling is
+     * still the last choice, after 700 V. */
+    app_select(&app, MEAS_ACV);
+    TEST_ASSERT_EQUAL_INT(0, uivalue_set(&app, MI_ALARM_THRESH, 0));
+    TEST_ASSERT_EQUAL_INT(0, uivalue_set(&app, MI_ALARM_STEP, 5));   /* 100 V */
+    TEST_ASSERT_EQUAL_INT(9, uivalue_choices(&app, MI_ALARM_THRESH));
+    TEST_ASSERT_EQUAL_INT(700000, uivalue_choice_value(&app, MI_ALARM_THRESH, 7));
+    TEST_ASSERT_EQUAL_INT(750000, uivalue_choice_value(&app, MI_ALARM_THRESH, 8));
+    TEST_ASSERT_EQUAL_INT(8, uivalue_choice_index(&app, MI_ALARM_THRESH, 750000));
+
+    /* Ohms: 500 Ohm in 100 Ohm steps, the four-wire screen too. */
+    app_select(&app, MEAS_OHM2);
+    TEST_ASSERT_EQUAL_INT(500001, uivalue_choices(&app, MI_ALARM_THRESH));
+    TEST_ASSERT_EQUAL_INT(500, uivalue_choice_value(&app, MI_ALARM_THRESH, 5));
+    TEST_ASSERT_EQUAL_INT(5, uivalue_choice_index(&app, MI_ALARM_THRESH, 500));
+    TEST_ASSERT_EQUAL_INT(8, uivalue_choices(&app, MI_ALARM_STEP));
+    TEST_ASSERT_EQUAL_INT(0, uivalue_choices(&app, MI_ALARM_SIGN));
+    uivalue_options(&app, MI_ALARM_SIGN, opt, sizeof opt);
+    TEST_ASSERT_EQUAL_STRING("", opt);
+
+    /* Temperature starts on a 1 C step, its own ladder. */
+    app_select(&app, MEAS_TEMP);
+    TEST_ASSERT_EQUAL_INT(1, alarm_step_index(&app));
+    TEST_ASSERT_EQUAL_INT(5, uivalue_choices(&app, MI_ALARM_STEP));
+    uivalue_options(&app, MI_ALARM_STEP, opt, sizeof opt);
+    TEST_ASSERT_EQUAL_STRING("0.1\xC2\xB0" "C/1.0\xC2\xB0" "C/10.0\xC2\xB0" "C/100.0\xC2\xB0" "C/1000.0\xC2\xB0" "C", opt);
+
+    app_select(&app, MEAS_CONT);
+    TEST_ASSERT_EQUAL_INT(0, uivalue_choices(&app, MI_ALARM_THRESH));
+    TEST_ASSERT_EQUAL_INT(0, uivalue_choices(&app, MI_ALARM_STEP));
+    uivalue_options(&app, MI_ALARM_THRESH, opt, sizeof opt);
+    TEST_ASSERT_EQUAL_STRING("", opt);
+    uivalue_options(&app, MI_ALARM_STEP, opt, sizeof opt);
+    TEST_ASSERT_EQUAL_STRING("", opt);
+}
+
+
+/* The soft key says what it is set to, not just ON: REL reads OFF, then
+ * the offset itself with its prefix and unit ("50uV"). */
+static void test_the_rel_button_shows_off_or_the_offset(void)
+{
+    app_select(&app, MEAS_DCV);
+    w->dcv = 1.0;
+    sim_board_run(&app, 1000);
+    app_build_view(&app);
+    TEST_ASSERT_EQUAL_STRING("REL", app.view.key_label[0]);
+    TEST_ASSERT_EQUAL_STRING("OFF", app.view.key_value[0]);
+    app_key(&app, KEY_F1);                       /* REL at 1.0 V */
+    app_build_view(&app);
+    TEST_ASSERT_EQUAL_STRING("1V", app.view.key_value[0]);
+    app.rel_value = 50e-6;
+    app_build_view(&app);
+    TEST_ASSERT_EQUAL_STRING("50uV", app.view.key_value[0]);
+    app.rel_value = 1.5e3;
+    app_build_view(&app);
+    TEST_ASSERT_EQUAL_STRING("1.5kV", app.view.key_value[0]);
+    app_key(&app, KEY_F1);                       /* off again */
+    app_build_view(&app);
+    TEST_ASSERT_EQUAL_STRING("OFF", app.view.key_value[0]);
+
+    app_select(&app, MEAS_OHM2);
+    w->ohm = 1230.0;
+    sim_board_run(&app, 1000);
+    app_key(&app, KEY_F1);
+    app_build_view(&app);
+    TEST_ASSERT_EQUAL_STRING("1.23kOhm", app.view.key_value[0]);
+
+    app_select(&app, MEAS_TEMP);
+    w->temp_c = 25.0; w->cj_c = 25.0;
+    sim_board_run(&app, 5000);
+    app_key(&app, KEY_F1);
+    app_build_view(&app);
+    TEST_ASSERT_EQUAL_STRING("25\xC2\xB0" "C", app.view.key_value[0]);
+
+    /* The period screen still subtracts the frequency from the frequency
+     * (test_the_alarm_follows_the_period_screen), so the offset is in Hz. */
+    app_select(&app, MEAS_FREQ);
+    w->freq = 1000.0;
+    sim_board_run(&app, 3000);
+    app_key(&app, KEY_F1);                       /* REL at 1 kHz */
+    app_key(&app, KEY_FREQ);                     /* period screen */
+    TEST_ASSERT_TRUE(app.period);
+    app_build_view(&app);
+    TEST_ASSERT_EQUAL_STRING("1kHz", app.view.key_value[0]);
+    app_key(&app, KEY_F1);                       /* off */
+    app_key(&app, KEY_FREQ);                     /* back to frequency */
+
+    /* Diode reads volts; the offset is shown in them. */
+    app_select(&app, MEAS_DIODE);
+    w->diode = 0.65;
+    sim_board_run(&app, 1000);
+    app_key(&app, KEY_F1);
+    app_build_view(&app);
+    TEST_ASSERT_EQUAL_STRING("650mV", app.view.key_value[0]);
+    app_key(&app, KEY_F1);                       /* off */
+}
+
+/* An armed alarm keeps working in the Graph and Histogram views: the sound
+ * follows the reading there as it does in the number view. */
+static void test_the_alarm_continues_in_graph_and_histogram(void)
+{
+    app_select(&app, MEAS_DCV);
+    alarm_set_threshold(&app, 1000);              /* 1.0 V */
+    alarm_set_armed(&app, true);
+    w->dcv = 2.0;
+    app_key(&app, KEY_F3);                        /* NUM+G */
+    app_key(&app, KEY_F3);                        /* NUM+H */
+    app_key(&app, KEY_F3);                        /* GRAPH */
+    TEST_ASSERT_EQUAL_INT(SCREEN_GRAPH, app.screen);
+    sim_board_run(&app, 1000);
+    TEST_ASSERT_TRUE(alarm_over(&app));
+    TEST_ASSERT_TRUE(app.beeping);
+    TEST_ASSERT_TRUE(sim_board_beeping());
+    app_key(&app, KEY_F3);                        /* HISTOGRAM */
+    TEST_ASSERT_TRUE(app.graph_hist);
+    sim_board_run(&app, 1000);
+    TEST_ASSERT_TRUE(alarm_over(&app));
+    TEST_ASSERT_TRUE(app.beeping);
+    TEST_ASSERT_TRUE(sim_board_beeping());
+    w->dcv = 0.5;
+    sim_board_run(&app, 1000);
+    TEST_ASSERT_FALSE(alarm_over(&app));
+    TEST_ASSERT_FALSE(app.beeping);
+    TEST_ASSERT_FALSE(sim_board_beeping());
+}
+
 int main(void)
 {
     UNITY_BEGIN();
@@ -7095,5 +7933,23 @@ int main(void)
     RUN_TEST(test_an_old_record_is_carried_over_at_boot);
     RUN_TEST(test_settings_record_is_prefs_plus_map);
     RUN_TEST(test_panel_descriptor_row_change_redraws);
+    RUN_TEST(test_the_alarm_threshold_reads_in_the_screens_own_unit);
+    RUN_TEST(test_the_alarm_sounds_over_the_threshold);
+    RUN_TEST(test_the_alarm_ignores_low_ac_below_the_floor);
+    RUN_TEST(test_no_threshold_means_no_alarm);
+    RUN_TEST(test_the_alarm_follows_rel_and_the_sign);
+    RUN_TEST(test_the_alarm_follows_the_period_screen);
+    RUN_TEST(test_the_alarm_temperature_unit_and_sign);
+    RUN_TEST(test_the_alarm_comes_back_in_the_record);
+    RUN_TEST(test_the_alarm_record_validates_its_block);
+    RUN_TEST(test_the_alarm_setters_clamp_and_guard);
+    RUN_TEST(test_the_alarm_settings_by_name);
+    RUN_TEST(test_the_alarm_powerup_setting);
+    RUN_TEST(test_the_alarm_page_from_the_keys_sounds_the_tone);
+    RUN_TEST(test_the_continuity_beeper_keeps_its_gate);
+    RUN_TEST(test_the_alarm_is_quiet_in_dual_and_power);
+    RUN_TEST(test_the_alarm_choices_and_options);
+    RUN_TEST(test_the_rel_button_shows_off_or_the_offset);
+    RUN_TEST(test_the_alarm_continues_in_graph_and_histogram);
     return UNITY_END();
 }

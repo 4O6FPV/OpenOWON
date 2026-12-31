@@ -35,11 +35,13 @@ calibration is used as is and never modified.
 - **Power and energy:** watts, Wh and Ah from current and voltage on one
   connection.
 - **More measurement tools:** auto-hold, a bar graph, AC + DC on one
-  input, PT1000 sensors, an extra DC volts digit (HI-RES), and a
-  duty-cycle warning for the 10 A input.
+  input, PT1000 sensors, an extra DC volts digit (HI-RES), a threshold
+  alarm with its own threshold and unit on every measuring screen (its armed
+  state shows as a green **A** in the top bar), and a duty-cycle warning for
+  the 10 A input.
 - **A nicer meter to use:** eight colour themes, steady digits that don't
   shift as the reading changes, an adjustable beeper with its own key-click
-  volume, a More menu on F5, and a backlight that dims without whining.
+  volume, an **Options** menu on F5, and a backlight that dims without whining.
   It switches itself off after an idle time or on an empty battery.
   Every setting is remembered.
 - **Standard SCPI remote control** over USB, compatible with stock's reply

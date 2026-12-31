@@ -211,20 +211,22 @@ settings are allocated explicitly in the map, not hand-written offsets.
    `settings_apply` copy `a->extra` to and from byte 56 raw (the helpers
    `settings_extra_pack/apply` do the copy and skip the old 232-byte
    shelf). No generic validation runs on load, so validate loaded values
-   where the feature uses them, as before. The map's `--default`
-   initialises `a->extra` through `settings_defaults`; an absent or
-   shorter record leaves those defaults alone.
+   where the feature uses them, as before (the alarm validates its fields in
+   `alarm_validate()` at boot). The map's `--default` initialises
+   `a->extra` through `settings_defaults`; an absent or shorter record
+   leaves those defaults alone.
 
 An older, shorter record still loads, and the new field keeps its default.
 Saving is debounced and power-safe; you don't call anything.
 
 The record lives in a **256 byte** store record (`SETTINGS_RECORD_SIZE`):
-56 legacy preference bytes plus the map's shared bytes (0 today, 175 bytes
-of new-format space free; the new format stops at 231 bytes so 0.2.6-rc1
-never reads 232 bytes or more as its old shelves). Its version stays 1
-because the length tells older layouts apart. The store's records come in
-128, 256 or 512 bytes (`lib/store`); the settings pages are 2 KB each and
-hold eight records.
+56 legacy preference bytes plus the map's shared bytes (20 today: the
+threshold alarm's nine u16 thresholds, nine armed bits, three sign bits and
+power-up bit; the written record is 76 bytes with 155 bytes of new-format
+space free). The new format stops at 231 bytes so 0.2.6-rc1 never reads 232
+bytes or more as its old shelves. Its version stays 1 because the length
+tells older layouts apart. The store's records come in 128, 256 or 512 bytes
+(`lib/store`); the settings pages are 2 KB each and hold eight records.
 
 **A record written by an older pre-shelf firmware is a 128 byte slot.**
 `app_init` reads the old layout first and carries it over; only the new
@@ -236,10 +238,10 @@ never read as map fields.
 Going the other way, if the card is still there: a 0.2.6-rc1 firmware reads
 a 256-byte slot and loads the 56 preference bytes (its shelf read does not
 trigger because the new record is at most 231 bytes). A pre-shelf 128-byte
-firmware keeps the preferences while the record is 56 bytes (a 256-byte
-slot starts on a 128-byte boundary and 56 fits its 112-byte payload); once
-the map grows the record past 112 bytes the old scan rejects it and that
-firmware starts from defaults.
+firmware keeps the preferences while the record fits its 112-byte payload
+(the current 76-byte record still fits; a 256-byte slot starts on a
+128-byte boundary); once the map grows the record past 112 bytes the old
+scan rejects it and that firmware starts from defaults.
 
 **All of this only matters if the record is still there.** Every install
 clears the settings, the log and the saved readings
@@ -280,18 +282,22 @@ A setting that belongs to one function only - a per-function threshold, say
 row on the function's own page (`lib/app/panel.c`), pointing at that
 field's descriptor.
 
-Putting it on the **menu** - the F5 **More** page, a row that is not a
+Putting it on the **menu** - the F5 **Options** page, a row that is not a
 setting, a function's own page, and the keys the engine already owns - is
 step 5b just below.
 
 ### 5b. Put it on the menu (the panel framework)
 
-F5 is **More** on every screen: it opens a *page* of rows drawn by one engine
-(`lib/app/panel.c`). A row on the common page names a *setting* from the
-settings table (`lib/app/uivalue.c`), so the usual feature needs no menu code
-at all: the table row from step 5 **is** its menu entry. The design is
+F5 is **Options** on every screen: it opens a *page* of rows drawn by one
+engine (`lib/app/panel.c`). A row on the common page names a *setting* from
+the settings table (`lib/app/uivalue.c`), so the usual feature needs no menu
+code at all: the table row from step 5 **is** its menu entry. The design is
 [ui-panel-framework.md](ui-panel-framework.md); the rules a row must keep are
-[decisions.md](decisions.md).
+[decisions.md](decisions.md). In short: **Options** is the F5 page and
+**More** is only a row inside Options that opens another page; buttons show
+their value (REL's offset, ALARM's threshold), never a ">" arrow; a MORE row
+shows its place among the Options rails (`1/2`) and the last rail has none; absent rows
+compact to F1 and a MORE whose target has no content is hidden.
 
 **a. A setting on the common page.** Add a `panel_row_t` to `common_rows[]`
 in `lib/app/panel.c`:
@@ -303,11 +309,24 @@ in `lib/app/panel.c`:
 - `label` NULL takes the Utility menu's label (`menu_labels[]`, `menu.c`);
   a label of its own replaces it on the page.
 - `need` is what the row needs of the board to mean anything:
-  `PANEL_NEED_VOLTS` for the dBm reference (not drawn elsewhere, and the
-  cursor steps over it), `PANEL_NEED_NONE` otherwise. `PANEL_NEED_AJACK` is
-  the same idea at the page level (the current functions' own page).
-- The rail holds five keys and **BACK** takes the last, so there are four
-  rows and BACK. A long list of settings belongs on a full page
+  `PANEL_NEED_VOLTS` for the dBm reference, `PANEL_NEED_ALARM` for the alarm
+  rows (a screen without a threshold alarm hides them) and
+  `PANEL_NEED_BIPOLAR` for the alarm's sign row (only screens that read
+  negative); a row that does not apply is not drawn and the cursor steps
+  over it. `PANEL_NEED_AJACK` is the same idea at the page level (the current
+  functions' own page).
+- The rail holds five keys and **BACK** takes the last, so four rows fit
+  beside it. When a rail has more than four shared items, the first three
+  stay on the rail and **MORE** on the fourth key opens the rest on a second
+  level (up to four rows and BACK): `more_rows[]` and `current_more_rows[]`
+  in `panel.c`, reached by `PANEL_PAGE` rows (`PAGE_MORE2`,
+  `PAGE_CURRENT2`). Give an opening `PANEL_PAGE` row its text in `slot`
+  (`PANEL_PAGE_VALUE_MORE` for the rail count, `PANEL_PAGE_VALUE_ALARM` for the
+  alarm state, `NONE` for blank) - never a ">" glyph. The MORE count follows
+  only `PANEL_PAGE_VALUE_MORE` rows (`page_more_walk`, `page_more_text` in
+  `panel.c`), so a page reached by its own row (the alarm rail) is not counted. Available rows compact
+  to F1 (`rail_row_index`), and a row whose target page has no content is
+  hidden (`page_has_content`). A long list of settings belongs on a full page
   (`default_pages[]`, `PANEL_VIEW_FULL`, up to `PANEL_MAXROWS` = 12 rows).
 
 **b. A row that is not a setting.** `panel_row_t.kind`:
@@ -318,7 +337,8 @@ in `lib/app/panel.c`:
 | `PANEL_CHOICE` | one of the row's `choices[]` (name + value) | the choice table and a record-map field descriptor |
 | `PANEL_NUM` | min..max, a step per press | a record-map field descriptor |
 | `PANEL_HOOK` | the meter's own state (the input jack) | three cases: `panel_hook_choices/value/set` |
-| `PANEL_PAGE`, `PANEL_BACK`, `PANEL_EXIT`, `PANEL_INFO` | navigation, read-only | nothing |
+| `PANEL_PAGE` | opens another page; `slot` is a `panel_page_value_t` for its text (`NONE` blank, `MORE` the rail count, `ALARM` OFF/threshold with ± when both signs) | nothing |
+| `PANEL_BACK`, `PANEL_EXIT`, `PANEL_INFO` | navigation, read-only | nothing |
 
 `PANEL_CHOICE` and `PANEL_NUM` name a field descriptor from the record map
 in their `field` member (the generated `REC_FIELD_<NAME>` index into
@@ -332,7 +352,19 @@ by `a->fn`; `PANEL_NUM` clamps loaded values to `min`..`max`:
 
 The record bits are only what the map allocates for that field; there is
 no per-function shelf array. A `PANEL_HOOK` costs code, so prefer a
-setting or a map field.
+setting or a map field. A setting that is only on a panel page (not the
+Utility menu) is hidden there with `menu_item_visible()` returning false -
+the alarm's four per-screen rows do that; an overall preference such as
+`MI_ALARM_PWR` stays visible in Utility with a descriptive label - and
+still gets its SCPI name by being in the table and in `setreg.c`'s
+`order[]`. The alarm's per-screen values (thresholds, armed bits, sign
+bits, steps in RAM, power-up) are not fixed struct offsets either: its rows
+use `UVH_ALARM_*` hooks in `uivalue_get()`, `uivalue_adjust()`,
+`uivalue_set()` and the `app_t *`-taking `uivalue_choices()` /
+`uivalue_options()`. The hooks are the pattern for a setting that is per
+screen or otherwise not one field. A feature with a state to show in the
+top bar adds a `ui_set_*` call in `lib/ui/ui.c` (see `ui_set_battery`
+and `ui_set_alarm`), set from `app_build_view()`.
 
 **c. A list of choices.** A setting that prints a list (`UVF_NAMES`,
 `UVF_THEME`, `UVF_OHM16`) gets its box from `uivalue_choices()`, which knows
@@ -341,7 +373,17 @@ choices and no box until it is added there. The name of a choice is the
 text the row's own value would show (`uivalue_text_of`), so there is no
 second table of names. If the display order is not the value order (the
 speed is shown HIGH..ULO), the row supplies `uivalue_choice_value()` /
-`uivalue_choice_index()`; the stored value does not change.
+`uivalue_choice_index()`; the stored value does not change. The alarm's
+threshold, step and sign go one further: their choices depend on the screen
+on show, so `uivalue_choices()`, `uivalue_choice_value()`,
+`uivalue_choice_index()` and `uivalue_options()` all take the `app_t *` and
+ask `alarm.c` (its screen table gives the ceiling and the step ladder; the
+threshold's choices are 0 and every step up to the ceiling, with the current
+value inserted when it is off that grid).
+Its values live in `app_t`'s alarm fields, not at a fixed struct offset, so
+its rows also have `UVH_ALARM_*` hooks in `uivalue_get()`,
+`uivalue_adjust()` and `uivalue_set()`; the hooks are the pattern for a
+setting that is per screen or otherwise not one field.
 
 **d. The keys are the engine's** - do not add a key handler for a row:
 

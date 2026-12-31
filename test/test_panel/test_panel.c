@@ -44,8 +44,9 @@ static const panel_choice_t onoff[] = { { "OFF", 0 }, { "ON", 1 }, { NULL, 0 } }
 static const panel_choice_t sizes[] = { { "SMALL", 0 }, { "MEDIUM", 1 }, { "LARGE", 2 }, { NULL, 0 } };
 static const panel_choice_t levels[] = { { "1 mV", 1 }, { "10 mV", 10 }, { "100 mV", 100 }, { NULL, 0 } };
 
-/* The test field descriptors: the map has no fields yet, so these stand in.
- * They fit the 4-byte minimum app_t.extra. */
+/* The test field descriptors: these stand in for the map's fields in
+ * app_t.extra (use_test_pages clears the array so the alarm's defaults do
+ * not collide with the low bits). */
 enum { TF_ALARM, TF_SIZE, TF_LEVEL, TF_PICK, TF_PRESET, TF_NFIELDS };
 static const settings_field_t test_fields[TF_NFIELDS] = {
     /* bit 0..10: OFF/ON, one per function */
@@ -110,6 +111,7 @@ static void use_test_pages(void)
     panel_npages = (uint8_t)(sizeof(test_pages) / sizeof(test_pages[0]));
     panel_fields = test_fields;
     panel_nfields = (uint8_t)TF_NFIELDS;
+    memset(app.extra, 0, sizeof app.extra);   /* the test fields own the array */
 }
 
 /* ---- the engine ------------------------------------------------------------ */
@@ -283,7 +285,7 @@ static void test_f5_opens_the_panel_and_the_input_row_picks_the_jack(void)
 {
     app_select(&app, MEAS_DCI);
     int ri = app.range[MEAS_DCI];
-    app_key(&app, KEY_F5);                         /* MORE */
+    app_key(&app, KEY_F5);                         /* Options */
     TEST_ASSERT_EQUAL_UINT8(1, app.panel_level);
     app_key(&app, KEY_F1);                         /* INPUT: the modal opens */
     TEST_ASSERT_EQUAL_UINT8(1, app.panel_pick);
@@ -298,35 +300,40 @@ static void test_f5_opens_the_panel_and_the_input_row_picks_the_jack(void)
  * highlight never sits on a softkey that is not drawn. */
 static void test_the_cursor_steps_over_an_empty_row(void)
 {
-    app_select(&app, MEAS_DCI);
-    app_key(&app, KEY_F5);                         /* the current page */
-    TEST_ASSERT_EQUAL_INT(0, panel_rail_cursor(&app));   /* INPUT */
+    app_select(&app, MEAS_DCV);
+    app_key(&app, KEY_F5);                         /* Options: the common page */
+    app_key(&app, KEY_F4);                         /* More: the second level */
+    TEST_ASSERT_EQUAL_INT(0, panel_rail_cursor(&app));   /* dBm REF */
     app_key(&app, KEY_DOWN);
-    /* the three empty rows are no keys at all, so the cursor goes to BACK */
-    TEST_ASSERT_EQUAL_INT(4, panel_rail_cursor(&app));
+    TEST_ASSERT_EQUAL_INT(1, panel_rail_cursor(&app));   /* ALARM */
+    app_key(&app, KEY_DOWN);                       /* the blank row is no key */
+    TEST_ASSERT_EQUAL_INT(4, panel_rail_cursor(&app));   /* BACK */
     app_key(&app, KEY_UP);
-    TEST_ASSERT_EQUAL_INT(0, panel_rail_cursor(&app));
+    TEST_ASSERT_EQUAL_INT(1, panel_rail_cursor(&app));
 }
 
 /* The rail: the rows are the softkeys, and the measurement stays on screen. */
 static void test_the_rail_puts_the_rows_in_the_softkeys(void)
 {
     app_select(&app, MEAS_DCI);
-    app_key(&app, KEY_F5);                         /* MORE */
+    app_key(&app, KEY_F5);                         /* Options */
     app_build_view(&app);
     TEST_ASSERT_EQUAL_STRING("INPUT", app.view.key_label[0]);
+    TEST_ASSERT_EQUAL_STRING("SPEED", app.view.key_label[1]);
+    TEST_ASSERT_EQUAL_STRING("THEME", app.view.key_label[2]);
+    TEST_ASSERT_EQUAL_STRING("MORE", app.view.key_label[3]);
     TEST_ASSERT_EQUAL_STRING("BACK", app.view.key_label[4]);
-    TEST_ASSERT_EQUAL_STRING("", app.view.key_label[1]);   /* not yet: SPEED */
-    TEST_ASSERT_EQUAL_STRING("", app.view.key_label[2]);   /* not yet: BEEPER */
-    TEST_ASSERT_EQUAL_STRING("", app.view.key_label[3]);   /* not yet: THEME */
     TEST_ASSERT_EQUAL_STRING("mA", app.view.key_value[0]);
+    TEST_ASSERT_EQUAL_STRING("LOW", app.view.key_value[1]);
+    TEST_ASSERT_EQUAL_STRING("stock", app.view.key_value[2]);
+    TEST_ASSERT_EQUAL_STRING("1/2", app.view.key_value[3]);   /* the two Options rails */
     TEST_ASSERT_TRUE(app.view.key_sel & 1u);              /* the cursor is on it */
 }
 
 static void test_the_rail_keeps_the_measurement_on_screen(void)
 {
     app_select(&app, MEAS_DCI);
-    app_key(&app, KEY_F5);                         /* MORE: a rail page */
+    app_key(&app, KEY_F5);                         /* Options: a rail page */
     TEST_ASSERT_EQUAL_UINT8(PANEL_VIEW_RAIL, panel_view(&app));
     app_build_view(&app);
     TEST_ASSERT_TRUE(app.view.reading[0] != 0);           /* the reading is still there */
@@ -341,10 +348,11 @@ static void test_the_arrows_move_the_cursor_in_a_rail(void)
     app_key(&app, KEY_F5);
     TEST_ASSERT_EQUAL_INT(0, panel_rail_cursor(&app));
     app_key(&app, KEY_DOWN);
-    /* the rows that are not keys are stepped over (see the test above) */
-    TEST_ASSERT_EQUAL_INT(4, panel_rail_cursor(&app));
+    TEST_ASSERT_EQUAL_INT(1, panel_rail_cursor(&app));   /* SPEED */
     app_key(&app, KEY_UP);
     TEST_ASSERT_EQUAL_INT(0, panel_rail_cursor(&app));
+    app_key(&app, KEY_UP);                         /* round to the last key */
+    TEST_ASSERT_EQUAL_INT(4, panel_rail_cursor(&app));   /* BACK */
     TEST_ASSERT_EQUAL_UINT8(1, app.panel_level);   /* and the rail is still open */
 }
 
@@ -430,7 +438,7 @@ static void test_a_setting_row_opens_the_modal(void)
 static void test_another_soft_key_closes_the_modal(void)
 {
     app_select(&app, MEAS_DCV);
-    app_key(&app, KEY_F5);                         /* MORE: the common page */
+    app_key(&app, KEY_F5);                         /* Options: the common page */
     app_key(&app, KEY_F2);                         /* BEEPER: the modal opens */
     TEST_ASSERT_EQUAL_UINT8(2, app.panel_pick);   /* the BEEPER row, + 1 */
     app_key(&app, KEY_F1);                         /* another key: it closes */
@@ -455,7 +463,7 @@ static void test_the_owner_key_still_cycles_the_modal(void)
 static void test_the_range_key_opens_the_modal_for_the_highlighted_row(void)
 {
     app_select(&app, MEAS_DCV);
-    app_key(&app, KEY_F5);                         /* MORE: the common page */
+    app_key(&app, KEY_F5);                         /* Options: the common page */
     TEST_ASSERT_EQUAL_INT(0, panel_rail_cursor(&app));   /* SPEED */
     app_key(&app, KEY_LEFT);                      /* the Range key */
     TEST_ASSERT_EQUAL_UINT8(1, app.panel_pick);   /* the modal is open */
@@ -466,7 +474,7 @@ static void test_the_range_key_opens_the_modal_for_the_highlighted_row(void)
 static void test_the_range_key_carries_out_back(void)
 {
     app_select(&app, MEAS_DCV);
-    app_key(&app, KEY_F5);                         /* MORE: the common page */
+    app_key(&app, KEY_F5);                         /* Options: the common page */
     for (int i = 0; i < 4; i++) app_key(&app, KEY_DOWN);   /* the cursor to BACK */
     TEST_ASSERT_EQUAL_INT(4, panel_rail_cursor(&app));
     app_key(&app, KEY_LEFT);                      /* the Range key: back */
@@ -507,9 +515,10 @@ static void test_the_speed_modal_cycles_in_that_order(void)
 static void test_the_dbm_ref_row_opens_a_modal(void)
 {
     app_select(&app, MEAS_DCV);
-    app_key(&app, KEY_F5);
-    app_key(&app, KEY_F4);                         /* dBm REF: the modal opens */
-    TEST_ASSERT_EQUAL_UINT8(4, app.panel_pick);   /* the dBm REF row, + 1 */
+    app_key(&app, KEY_F5);                         /* Options */
+    app_key(&app, KEY_F4);                         /* MORE: the second level */
+    app_key(&app, KEY_F1);                         /* dBm REF: the modal opens */
+    TEST_ASSERT_EQUAL_UINT8(1, app.panel_pick);   /* the dBm REF row, + 1 */
     TEST_ASSERT_EQUAL_INT(MEAS_NRREF, panel_pick_count(&app));
     char name[24];
     panel_pick_name(&app, 11, name, sizeof name);
@@ -531,10 +540,11 @@ static void test_the_dbm_ref_modal_shows_every_choice(void)
     fb_t fg, fw;
 
     app_select(&app, MEAS_DCV);
-    app_key(&app, KEY_F5);
-    app_key(&app, KEY_F4);                         /* dBm REF: the modal opens */
+    app_key(&app, KEY_F5);                         /* Options */
+    app_key(&app, KEY_F4);                         /* MORE: the second level */
+    app_key(&app, KEY_F1);                         /* dBm REF: the modal opens */
     TEST_ASSERT_EQUAL_INT(MEAS_NRREF, panel_pick_count(&app));
-    TEST_ASSERT_TRUE(panel_rail_row(&app, 3, &label, value, sizeof value));
+    TEST_ASSERT_TRUE(panel_rail_row(&app, 0, &label, value, sizeof value));
     for (int i = 0; i < MEAS_NRREF; i++) {
         panel_pick_name(&app, i, namebuf[i], sizeof namebuf[i]);
         names[i] = namebuf[i];
@@ -555,21 +565,319 @@ static void test_the_dbm_ref_modal_shows_every_choice(void)
 }
 
 /* The dBm reference is the volts' business: the row is not offered on the
- * other screens, and BACK keeps its own key. */
+ * other screens, and BACK keeps its own key. The rows that remain compact
+ * to the left, so ALARM takes F1 where dBm REF is not offered. */
 static void test_the_dbm_ref_row_is_only_on_the_volts_screens(void)
 {
     const char *label = NULL;
     char value[16];
     app_select(&app, MEAS_DCV);
-    app_key(&app, KEY_F5);
-    TEST_ASSERT_TRUE(panel_rail_row(&app, 3, &label, value, sizeof value));
+    app_key(&app, KEY_F5);                         /* Options */
+    app_key(&app, KEY_F4);                         /* More: the second level */
+    TEST_ASSERT_TRUE(panel_rail_row(&app, 0, &label, value, sizeof value));
     TEST_ASSERT_EQUAL_STRING("dBm REF", label);
+    app_key(&app, KEY_F5);                         /* back to the first level */
+    TEST_ASSERT_EQUAL_UINT8(1, app.panel_level);
     app_key(&app, KEY_F5);                         /* back out of the page */
     app_select(&app, MEAS_CAP);
+    app_key(&app, KEY_F5);                         /* Options */
+    app_key(&app, KEY_F4);                         /* More: the second level */
+    TEST_ASSERT_TRUE(panel_rail_row(&app, 0, &label, value, sizeof value));
+    TEST_ASSERT_EQUAL_STRING("ALARM", label);      /* dBm REF is absent, no gap */
+    TEST_ASSERT_FALSE(panel_rail_row(&app, 1, &label, value, sizeof value));
+    TEST_ASSERT_TRUE(panel_rail_row(&app, 4, &label, value, sizeof value));
+    TEST_ASSERT_EQUAL_STRING("BACK", label);
+}
+
+
+/* ---- the alarm's own rail -------------------------------------------------- */
+
+/* The common rail's second level overflows from the first: three shared
+ * rows, MORE and BACK; the dBm reference and the alarm are on the second
+ * level (the alarm's power-up preference lives in Utility, not here). */
+static void test_the_more_rail_overflows_to_a_second_level(void)
+{
+    const char *label = NULL;
+    char value[24];
+    app_select(&app, MEAS_DCV);
     app_key(&app, KEY_F5);
+    app_build_view(&app);
+    TEST_ASSERT_EQUAL_STRING("SPEED", app.view.key_label[0]);
+    TEST_ASSERT_EQUAL_STRING("BEEPER", app.view.key_label[1]);
+    TEST_ASSERT_EQUAL_STRING("THEME", app.view.key_label[2]);
+    TEST_ASSERT_EQUAL_STRING("MORE", app.view.key_label[3]);
+    TEST_ASSERT_EQUAL_STRING("1/2", app.view.key_value[3]);
+    TEST_ASSERT_EQUAL_STRING("BACK", app.view.key_label[4]);
+    app_key(&app, KEY_F4);                         /* More: the second level */
+    TEST_ASSERT_TRUE(panel_rail_row(&app, 0, &label, value, sizeof value));
+    TEST_ASSERT_EQUAL_STRING("dBm REF", label);
+    TEST_ASSERT_TRUE(panel_rail_row(&app, 1, &label, value, sizeof value));
+    TEST_ASSERT_EQUAL_STRING("ALARM", label);
+    TEST_ASSERT_EQUAL_STRING("OFF", value);
+    TEST_ASSERT_FALSE(panel_rail_row(&app, 2, &label, value, sizeof value)); /* no AT PWR, no gap */
+    TEST_ASSERT_FALSE(panel_rail_row(&app, 3, &label, value, sizeof value)); /* blank */
+    TEST_ASSERT_TRUE(panel_rail_row(&app, 4, &label, value, sizeof value));
+    TEST_ASSERT_EQUAL_STRING("BACK", label);
+    app_key(&app, KEY_F5);                         /* BACK to the first level */
+    TEST_ASSERT_EQUAL_UINT8(1, app.panel_level);
+    app_key(&app, KEY_F5);                         /* BACK out */
+    TEST_ASSERT_EQUAL_UINT8(0, app.panel_level);
+}
+
+/* The current functions' rail keeps the jack on F1 and moves the beeper to
+ * its own second level. */
+static void test_the_current_rail_overflows_to_its_second_level(void)
+{
+    const char *label = NULL;
+    char value[24];
+    app_select(&app, MEAS_DCI);
+    app_key(&app, KEY_F5);
+    TEST_ASSERT_TRUE(panel_rail_row(&app, 0, &label, value, sizeof value));
+    TEST_ASSERT_EQUAL_STRING("INPUT", label);
+    TEST_ASSERT_TRUE(panel_rail_row(&app, 3, &label, value, sizeof value));
+    TEST_ASSERT_EQUAL_STRING("MORE", label);
+    TEST_ASSERT_EQUAL_STRING("1/2", value);
+    app_key(&app, KEY_F4);
+    TEST_ASSERT_TRUE(panel_rail_row(&app, 0, &label, value, sizeof value));
+    TEST_ASSERT_EQUAL_STRING("BEEPER", label);
+    TEST_ASSERT_TRUE(panel_rail_row(&app, 1, &label, value, sizeof value));
+    TEST_ASSERT_EQUAL_STRING("ALARM", label);
+    TEST_ASSERT_FALSE(panel_rail_row(&app, 2, &label, value, sizeof value)); /* no AT PWR, no gap */
     TEST_ASSERT_FALSE(panel_rail_row(&app, 3, &label, value, sizeof value));
     TEST_ASSERT_TRUE(panel_rail_row(&app, 4, &label, value, sizeof value));
     TEST_ASSERT_EQUAL_STRING("BACK", label);
+}
+
+/* The alarm row is only where the screen has an alarm: continuity and diode
+ * have none (their alarm is a separate feature), and with dBm REF and ALARM
+ * both absent the second level would be empty - so the Options page hides
+ * MORE rather than opening an empty rail. */
+static void test_the_alarm_row_is_only_on_screens_with_an_alarm(void)
+{
+    const char *label = NULL;
+    char value[24];
+    app_select(&app, MEAS_CONT);
+    app_key(&app, KEY_F5);
+    TEST_ASSERT_FALSE(panel_rail_row(&app, 3, &label, value, sizeof value)); /* no MORE */
+    TEST_ASSERT_TRUE(panel_rail_row(&app, 4, &label, value, sizeof value));
+    TEST_ASSERT_EQUAL_STRING("BACK", label);
+    app_key(&app, KEY_F4);                         /* no MORE to open */
+    TEST_ASSERT_EQUAL_UINT8(1, app.panel_level);
+    panel_close(&app);
+    app_select(&app, MEAS_DIODE);
+    app_key(&app, KEY_F5);
+    TEST_ASSERT_FALSE(panel_rail_row(&app, 3, &label, value, sizeof value));
+    panel_close(&app);
+    app_select(&app, MEAS_DCV);
+    app_key(&app, KEY_F5);
+    app_key(&app, KEY_F4);
+    TEST_ASSERT_TRUE(panel_rail_row(&app, 1, &label, value, sizeof value));
+    TEST_ASSERT_EQUAL_STRING("ALARM", label);
+    TEST_ASSERT_FALSE(panel_rail_row(&app, 2, &label, value, sizeof value)); /* AT PWR is in Utility */
+}
+
+/* A rail never shows a ">" arrow or the last rail's number: the MORE row
+ * counts the rails in its chain (1/2 for Options and its second level).
+ * The alarm's rail is opened by the ALARM row and is not counted; only
+ * the first level carries MORE. */
+static void test_the_more_row_counts_the_options_pages(void)
+{
+    const char *label = NULL;
+    char value[24];
+    app_select(&app, MEAS_DCV);
+    app_key(&app, KEY_F5);
+    TEST_ASSERT_TRUE(panel_rail_row(&app, 3, &label, value, sizeof value));
+    TEST_ASSERT_EQUAL_STRING("MORE", label);
+    TEST_ASSERT_EQUAL_STRING("1/2", value);
+    app_key(&app, KEY_F4);                         /* MORE: the second level */
+    TEST_ASSERT_TRUE(panel_rail_row(&app, 0, &label, value, sizeof value));
+    TEST_ASSERT_EQUAL_STRING("dBm REF", label);
+    TEST_ASSERT_TRUE(panel_rail_row(&app, 1, &label, value, sizeof value));
+    TEST_ASSERT_EQUAL_STRING("ALARM", label);
+    TEST_ASSERT_EQUAL_STRING("OFF", value);
+    TEST_ASSERT_FALSE(panel_rail_row(&app, 3, &label, value, sizeof value)); /* no second MORE */
+    TEST_ASSERT_TRUE(panel_rail_row(&app, 4, &label, value, sizeof value));
+    TEST_ASSERT_EQUAL_STRING("BACK", label);
+    app_key(&app, KEY_F2);                         /* ALARM: its own rail */
+    TEST_ASSERT_EQUAL_UINT8(3, app.panel_level);
+    TEST_ASSERT_TRUE(panel_rail_row(&app, 0, &label, value, sizeof value));
+    TEST_ASSERT_EQUAL_STRING("ALARM", label);
+    TEST_ASSERT_EQUAL_STRING("OFF", value);
+    for (int i = 0; i < PANEL_RAIL_ROWS; i++) {
+        if (panel_rail_row(&app, i, &label, value, sizeof value)) {
+            TEST_ASSERT_TRUE(strcmp("MORE", label) != 0);
+            TEST_ASSERT_TRUE(strcmp(">", value) != 0);
+            TEST_ASSERT_TRUE(strcmp("2/2", value) != 0);
+            TEST_ASSERT_TRUE(strcmp("3/3", value) != 0);
+        }
+    }
+}
+
+/* The Options rail's ALARM button says OFF when disarmed and its threshold
+ * when armed; "±" in front when the alarm watches both signs. The alarm
+ * rail's own ALARM row is the setting itself and says ON/OFF. */
+static void test_the_options_alarm_button_shows_its_threshold_and_sign(void)
+{
+    const char *label = NULL;
+    char value[24];
+    app_select(&app, MEAS_DCV);
+    alarm_set_threshold(&app, 4500);              /* 4.5 V */
+    alarm_set_either_sign(&app, false);
+    app_key(&app, KEY_F5);
+    app_key(&app, KEY_F4);                        /* MORE: the second level */
+    TEST_ASSERT_TRUE(panel_rail_row(&app, 1, &label, value, sizeof value));
+    TEST_ASSERT_EQUAL_STRING("ALARM", label);
+    TEST_ASSERT_EQUAL_STRING("OFF", value);
+    alarm_set_armed(&app, true);
+    app_build_view(&app);
+    TEST_ASSERT_TRUE(panel_rail_row(&app, 1, &label, value, sizeof value));
+    TEST_ASSERT_EQUAL_STRING("4.5V", value);     /* positive only: no sign */
+    alarm_set_either_sign(&app, true);
+    app_build_view(&app);
+    TEST_ASSERT_TRUE(panel_rail_row(&app, 1, &label, value, sizeof value));
+    TEST_ASSERT_EQUAL_STRING("\xC2\xB1" "4.5V", value);
+    app_key(&app, KEY_F2);                        /* ALARM: its own rail */
+    app_build_view(&app);
+    TEST_ASSERT_EQUAL_STRING("ON", app.view.key_value[0]);
+    TEST_ASSERT_EQUAL_STRING("\xC2\xB1", app.view.key_value[3]);
+}
+
+/* The alarm's own rail: ALARM (armed), THRES (threshold), STEP, SIGN and
+ * BACK; the threshold's modal lists 0 and every STEP up to the screen's
+ * ceiling; the step row picks the increment from the screen's ladder. */
+static void test_the_alarm_page_arms_and_sets_the_threshold(void)
+{
+    char value[24];
+    app_select(&app, MEAS_DCV);
+    app_key(&app, KEY_F5);                         /* Options */
+    app_key(&app, KEY_F4);                         /* MORE: the second level */
+    app_key(&app, KEY_F2);                         /* ALARM: the alarm's rail */
+    TEST_ASSERT_EQUAL_UINT8(3, app.panel_level);
+    app_build_view(&app);
+    TEST_ASSERT_EQUAL_STRING("ALARM", app.view.key_label[0]);
+    TEST_ASSERT_EQUAL_STRING("THRES", app.view.key_label[1]);
+    TEST_ASSERT_EQUAL_STRING("STEP", app.view.key_label[2]);
+    TEST_ASSERT_EQUAL_STRING("SIGN", app.view.key_label[3]);
+    TEST_ASSERT_EQUAL_STRING("BACK", app.view.key_label[4]);
+    TEST_ASSERT_EQUAL_STRING("OFF", app.view.key_value[0]);
+    TEST_ASSERT_EQUAL_STRING("5.0V", app.view.key_value[1]);
+    TEST_ASSERT_EQUAL_STRING("1.0V", app.view.key_value[2]);
+    TEST_ASSERT_EQUAL_STRING("+", app.view.key_value[3]);
+
+    /* The alarm row's modal: OFF, ON; the owner key cycles it on. */
+    app_key(&app, KEY_F1);
+    TEST_ASSERT_EQUAL_UINT8(1, app.panel_pick);
+    TEST_ASSERT_EQUAL_INT(2, panel_pick_count(&app));
+    app_key(&app, KEY_F1);
+    TEST_ASSERT_TRUE(alarm_armed(&app));
+    app_key(&app, KEY_LEFT);                       /* take it and close */
+    TEST_ASSERT_EQUAL_UINT8(0, app.panel_pick);
+    app_build_view(&app);
+    TEST_ASSERT_EQUAL_STRING("ON", app.view.key_value[0]);     /* the rail's row is the switch */
+
+    /* The threshold's modal: 0 to 1000 V in 1.0 V steps (1001 choices),
+     * 5.0 V highlighted at index 5. */
+    app_key(&app, KEY_F2);
+    TEST_ASSERT_EQUAL_UINT8(2, app.panel_pick);
+    TEST_ASSERT_EQUAL_INT(1001, panel_pick_count(&app));
+    panel_pick_name(&app, 0, value, sizeof value);    TEST_ASSERT_EQUAL_STRING("0", value);
+    panel_pick_name(&app, 5, value, sizeof value);    TEST_ASSERT_EQUAL_STRING("5.0V", value);
+    panel_pick_name(&app, 1000, value, sizeof value); TEST_ASSERT_EQUAL_STRING("1.0kV", value);
+    app_key(&app, KEY_F2);                         /* the owner cycles: 5.0V -> 6.0V */
+    TEST_ASSERT_EQUAL_INT32(6000, alarm_threshold(&app));
+    app_build_view(&app);
+    TEST_ASSERT_EQUAL_STRING("ON", app.view.key_value[0]);     /* still ON */
+    TEST_ASSERT_EQUAL_STRING("6.0V", app.view.key_value[1]);   /* the THRES row follows */
+    app_key(&app, KEY_F5);                         /* close the modal */
+    TEST_ASSERT_EQUAL_UINT8(0, app.panel_pick);
+
+    /* The step's modal: the screen's ladder, the current step highlighted. */
+    app_key(&app, KEY_F3);
+    TEST_ASSERT_EQUAL_UINT8(3, app.panel_pick);
+    TEST_ASSERT_EQUAL_INT(6, panel_pick_count(&app));
+    panel_pick_name(&app, 0, value, sizeof value); TEST_ASSERT_EQUAL_STRING("1mV", value);
+    app_key(&app, KEY_F3);                         /* 1.0V -> 10.0V */
+    TEST_ASSERT_EQUAL_INT(4, alarm_step_index(&app));
+    app_build_view(&app);
+    TEST_ASSERT_EQUAL_STRING("10.0V", app.view.key_value[2]);
+    app_key(&app, KEY_F5);
+
+    /* STEP 10 V widens the threshold grid: 0, 10 V, ... 1000 V, with the
+     * off-grid 6.0 V kept between 0 and 10 V. Picking 0 disarms. */
+    app_key(&app, KEY_F2);
+    TEST_ASSERT_EQUAL_UINT8(2, app.panel_pick);
+    TEST_ASSERT_EQUAL_INT(102, panel_pick_count(&app));
+    panel_pick_name(&app, 0, value, sizeof value); TEST_ASSERT_EQUAL_STRING("0", value);
+    panel_pick_name(&app, 1, value, sizeof value); TEST_ASSERT_EQUAL_STRING("6.0V", value);
+    panel_pick_name(&app, 2, value, sizeof value); TEST_ASSERT_EQUAL_STRING("10.0V", value);
+    app_key(&app, KEY_UP);                         /* 6.0V -> 0 */
+    TEST_ASSERT_EQUAL_INT32(0, alarm_threshold(&app));
+    TEST_ASSERT_FALSE(alarm_armed(&app));
+    app_build_view(&app);
+    TEST_ASSERT_EQUAL_STRING("OFF", app.view.key_value[0]);   /* a zero threshold disarms */
+    TEST_ASSERT_EQUAL_STRING("0", app.view.key_value[1]);
+    app_key(&app, KEY_LEFT);                       /* take it and close */
+    TEST_ASSERT_EQUAL_UINT8(0, app.panel_pick);
+
+    /* F5 goes back a level, from the alarm page to the second level. */
+    app_key(&app, KEY_F5);
+    TEST_ASSERT_EQUAL_UINT8(2, app.panel_level);
+}
+
+/* The cursor starts on the first real row of a rail, and the rail compacts:
+ * outside volts dBm REF is absent, so ALARM sits on F1 (slot 0). Continuity's
+ * Options has no second level at all, and its cursor starts on SPEED. */
+static void test_the_cursor_starts_on_the_first_available_row(void)
+{
+    const char *label = NULL;
+    char value[24];
+    app_select(&app, MEAS_OHM2);
+    app_key(&app, KEY_F5);
+    app_key(&app, KEY_F4);                         /* More: the second level */
+    TEST_ASSERT_EQUAL_INT(0, panel_rail_cursor(&app));   /* ALARM on F1, not a gap */
+    panel_close(&app);
+
+    app_select(&app, MEAS_FREQ);
+    app_key(&app, KEY_F5);
+    app_key(&app, KEY_F4);                         /* More: the second level */
+    TEST_ASSERT_EQUAL_STRING("ALARM", panel_rail_row(&app, 0, &label, value, sizeof value) ? label : "");
+    TEST_ASSERT_EQUAL_INT(0, panel_rail_cursor(&app));   /* ALARM on F1, no gap */
+    TEST_ASSERT_FALSE(panel_rail_row(&app, 1, &label, value, sizeof value)); /* no MORE page here */
+    panel_close(&app);
+
+    app_select(&app, MEAS_CONT);
+    app_key(&app, KEY_F5);
+    TEST_ASSERT_EQUAL_INT(0, panel_rail_cursor(&app));   /* SPEED */
+    panel_close(&app);
+}
+
+/* The sign row is only on the screens that read negative, and its modal
+ * cycles + and ±. */
+static void test_the_alarm_sign_row(void)
+{
+    const char *label = NULL;
+    char value[24];
+    app_select(&app, MEAS_ACV);
+    app_key(&app, KEY_F5);
+    app_key(&app, KEY_F4);
+    app_key(&app, KEY_F2);
+    TEST_ASSERT_FALSE(panel_rail_row(&app, 3, &label, value, sizeof value));
+    TEST_ASSERT_TRUE(panel_rail_row(&app, 4, &label, value, sizeof value));
+    panel_close(&app);
+    app_select(&app, MEAS_DCV);
+    app_key(&app, KEY_F5);
+    app_key(&app, KEY_F4);
+    app_key(&app, KEY_F2);
+    TEST_ASSERT_TRUE(panel_rail_row(&app, 3, &label, value, sizeof value));
+    TEST_ASSERT_EQUAL_STRING("SIGN", label);
+    TEST_ASSERT_EQUAL_STRING("+", value);
+    app_key(&app, KEY_F4);                         /* SIGN: the modal opens */
+    TEST_ASSERT_EQUAL_UINT8(4, app.panel_pick);
+    TEST_ASSERT_EQUAL_INT(2, panel_pick_count(&app));
+    app_key(&app, KEY_F4);                         /* + -> ± */
+    TEST_ASSERT_TRUE(alarm_either_sign(&app));
+    app_build_view(&app);
+    TEST_ASSERT_EQUAL_STRING("\xC2\xB1", app.view.key_value[3]);
 }
 
 int main(void)
@@ -601,6 +909,14 @@ int main(void)
     RUN_TEST(test_the_range_key_carries_out_back);
     RUN_TEST(test_the_speed_modal_is_in_order);
     RUN_TEST(test_the_speed_modal_cycles_in_that_order);
+    RUN_TEST(test_the_more_rail_overflows_to_a_second_level);
+    RUN_TEST(test_the_current_rail_overflows_to_its_second_level);
+    RUN_TEST(test_the_alarm_row_is_only_on_screens_with_an_alarm);
+    RUN_TEST(test_the_cursor_starts_on_the_first_available_row);
+    RUN_TEST(test_the_more_row_counts_the_options_pages);
+    RUN_TEST(test_the_options_alarm_button_shows_its_threshold_and_sign);
+    RUN_TEST(test_the_alarm_page_arms_and_sets_the_threshold);
+    RUN_TEST(test_the_alarm_sign_row);
     RUN_TEST(test_the_dbm_ref_row_opens_a_modal);
     RUN_TEST(test_the_dbm_ref_modal_shows_every_choice);
     RUN_TEST(test_the_dbm_ref_row_is_only_on_the_volts_screens);

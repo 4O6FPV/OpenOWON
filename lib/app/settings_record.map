@@ -31,3 +31,7 @@
 # eight-shelf layout, so the allocator caps SETTINGS_FULL_LEN at 231.
 #
 # name | type | bits | count | align | at | default | scope | description
+alarm_th       | u16  | 16 |  9 | byte  | 56.0    |     0 | screen   | alarm threshold per screen: 3-digit mantissa and exponent in counts
+alarm_armed    | bool |  1 |  9 | bit   | 74.0    |     0 | screen   | threshold alarm armed, one bit per alarm screen
+alarm_sign     | bool |  1 |  3 | bit   | 75.1    |     0 | meter    | either-sign alarm on DCV, DCI and temperature (3 bipolar screens)
+alarm_powerup  | bool |  1 |  1 | bit   | 75.4    |     1 | meter    | alarm stays armed across power cycles

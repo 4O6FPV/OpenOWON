@@ -57,10 +57,15 @@ const char *const menu_labels[MI_COUNT] = {
     [MI_SERIAL_SHOW] = "  SHOW",
     [MI_CAL]       = "CALIBRATION",
     [MI_BATTERY]   = "BATTERY",
+    [MI_ALARM_ARMED]  = "ALARM",
+    [MI_ALARM_THRESH] = "ALARM THRESHOLD",
+    [MI_ALARM_STEP]   = "ALARM STEP",
+    [MI_ALARM_SIGN]   = "ALARM SIGN",
+    [MI_ALARM_PWR]    = "ALARM ARMED AT POWER UP",
 };
 
 const bool menu_divider[MI_COUNT] = {
-    [MI_SPEED] = true, [MI_BEEPER] = true, [MI_WIFI] = true,
+    [MI_SPEED] = true, [MI_BEEPER] = true, [MI_WIFI] = true, [MI_ALARM_PWR] = true,
 };
 
 const uint16_t menu_dim_s[MENU_NDIM] = { 0, 60, 300, 900, 1800 };
@@ -128,6 +133,10 @@ static void close_menu(app_t *a)
 
 bool menu_item_visible(const app_t *a, int item)
 {
+    /* The alarm's per-screen rows are on the panel's alarm page (F5 ->
+     * More -> Alarm), not in the Utility menu; the power-up preference is
+     * an overall setting and stays in Utility. */
+    if (item >= MI_ALARM_ARMED && item <= MI_ALARM_SIGN) return false;
     if (item == MI_WIFI || item == MI_WIFI_SETUP) return a->link_seen;
     if (item == MI_AUTO_OFF || item == MI_LOWBATT_OFF || item == MI_POWER_OFF) {
         if (!a->p || !a->p->power_off) return false;     /* B48: a board that can */

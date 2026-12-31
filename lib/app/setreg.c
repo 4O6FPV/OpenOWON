@@ -8,6 +8,7 @@
 
 #include <string.h>
 
+#include "alarm.h"
 #include "app.h"
 
 /* The registry's order: the menu item of each named setting. */
@@ -19,6 +20,8 @@ static const uint8_t order[] = {
     MI_BEEP_GLIDE, MI_BEEP_PATTERN, MI_CLICK_LEN, MI_CLICK_VOL, MI_WIFI, MI_WIFI_SETUP,
     MI_BAUD, MI_TERMINAL, MI_POWER_OFF, MI_DEFAULTS, MI_VERSION, MI_MODEL, MI_CLOCK,
     MI_SERIAL, MI_CAL, MI_BATTERY, MI_SERIAL_SHOW,
+    /* appended: the threshold alarm, about the screen on show */
+    MI_ALARM_ARMED, MI_ALARM_THRESH, MI_ALARM_STEP, MI_ALARM_SIGN, MI_ALARM_PWR,
 };
 #define NORDER (int)(sizeof order / sizeof order[0])
 
@@ -37,6 +40,16 @@ const sr_def_t *setreg_find(const char *name)
         if (strcmp(d->name, name) == 0) return d;
     }
     return NULL;
+}
+
+bool setreg_available(const app_t *a, const sr_def_t *d)
+{
+    if (!d) return false;
+    /* the per-screen alarm rows need a screen with an alarm; alarm_powerup
+     * is a whole-meter setting and stays available everywhere */
+    if (d->hook >= UVH_ALARM_ARMED && d->hook <= UVH_ALARM_SIGN)
+        return alarm_has(a);
+    return true;
 }
 
 int setreg_get(const app_t *a, const sr_def_t *d)

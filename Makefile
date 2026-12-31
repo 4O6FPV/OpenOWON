@@ -40,7 +40,8 @@ SCREENS = 01-dcv:measure 12-graph:graph 15-record:record 11-stats:stats 14-utili
           reel-15-theme-paper:theme-paper reel-15s-theme-synthwave:theme-synthwave \
           reel-15b-theme-bench:theme-bench reel-15t-theme-studio:theme-studio \
           reel-15p-theme-phosphor:theme-phosphor reel-16-theme-stock:theme-stock \
-          reel-17-mini-trend:mini-trend 39-power:power 40-saved:saved 47-db:db
+          reel-17-mini-trend:mini-trend 39-power:power 40-saved:saved 47-db:db \
+          panel-dc-current:panel-dc-current 74-alarm-rail:alarm-rail
 # histogram, mini-hist, the hero-* shots and the GIFs come from scripts/readme-media.py.
 screens: sim                    ## refresh docs/screens/ (the README's pictures and GIFs) from the simulator
 	@for s in $(SCREENS); do cp "build/sim-$${s%%:*}.png" "docs/screens/$${s##*:}.png"; done
@@ -59,7 +60,7 @@ test: $(FONTS_H)                ## host unit tests, no hardware
 # The layers that will run on the meter, compiled for the Cortex-M4 with
 # warnings as errors. Catches host-only code creeping into portable layers.
 ARM_CC  = $(HOME)/.platformio/packages/toolchain-gccarmnoneeabi/bin/arm-none-eabi-gcc
-PORTABLE = lib/app/app.c lib/app/acquire.c lib/app/sound.c lib/app/ucal.c lib/app/readout.c lib/app/settings.c lib/app/menu.c lib/app/uivalue.c lib/datalog/datalog.c lib/savelist/savelist.c \
+PORTABLE = lib/app/app.c lib/app/alarm.c lib/app/acquire.c lib/app/sound.c lib/app/ucal.c lib/app/readout.c lib/app/settings.c lib/app/menu.c lib/app/uivalue.c lib/datalog/datalog.c lib/savelist/savelist.c \
            lib/app/app_scpi.c lib/app/clock.c lib/app/power.c lib/app/link.c lib/app/setreg.c lib/app/wifipage.c lib/scpi/scpi.c \
            lib/store/store.c lib/measure/meas.c \
            lib/measure/meas_temp.c lib/ui/ui.c lib/afe/hy3131.c lib/display/lcd.c \

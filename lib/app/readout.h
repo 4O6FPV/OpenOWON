@@ -74,6 +74,9 @@ size_t readout_value_ex(char *out, size_t cap, meas_fn_t fn, int range, double s
  * diode) take it. */
 #define readout_value(o, c, f, r, s, ov) readout_value_ex(o, c, f, r, s, ov, 0)
 
+/* The SI prefix for an exponent (-9 n, -6 u, -3 m, 3 k, 6 M). */
+const char *readout_prefix(int e);
+
 /* Unit label for the range, e.g. "mV DC", "kOhm", "uF", "Hz", "C". */
 const char *readout_unit(meas_fn_t fn, int range, bool period);
 

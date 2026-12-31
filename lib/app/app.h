@@ -13,6 +13,7 @@
 #include <stdint.h>
 
 #include "acquire.h"
+#include "alarm.h"
 #include "datalog.h"
 #include "savelist.h"
 #include "link.h"
@@ -229,7 +230,7 @@ typedef struct app {
     uint16_t  cont_threshold;         /* ohms, default 50 (stock prefs +0x14) */
     uint8_t   diode_th_dv;            /* diode beep threshold, 0.1 V steps (B18), default 7 */
     bool      beeper;
-    bool      beeping;                /* continuity wants the tone */
+    bool      beeping;                /* continuity or the alarm wants the tone */
     sound_t   snd;                    /* beeper: pitch, volume, style (B57) */
     bool      junction;               /* diode: a forward drop is across the leads */
 
@@ -318,6 +319,10 @@ typedef struct app {
     uint8_t   panel_sel;              /* the row under the cursor */
     uint8_t   panel_pick;             /* 0: none; else the row + 1 that opened the picker */
     app_key_t panel_owner;            /* the key that opened the picker: it cycles the choices */
+    /* The threshold alarm's ladder step is RAM only (the threshold and
+     * armed/sign/power-up state live in app_t.extra via the record map). */
+    uint8_t   alarm_step[ALARM_NSCREEN];
+    bool      alarm_sounding;         /* the alarm is on: its hysteresis latch */
     /* Shared settings-record bytes after the 56 preferences, allocated in
      * lib/app/settings_record.map (SETTINGS_EXTRA_BYTES).  At least 4 bytes
      * always, so the array is standard C and tests can exercise the field
@@ -395,6 +400,11 @@ void app_sound(app_t *a, snd_event_t e);
  * -8 (a step is already running). Progress in a->cal_job. */
 int  app_ucal_start(app_t *a, bool gain, double target);
 void app_select(app_t *a, meas_fn_t fn);
+/* The value the digits show: REL subtracted, in SI. */
+double app_displayed(const app_t *a);
+/* The reading the threshold alarm compares: REL applied, AC below the floor
+ * suppressed, and the period screen's reciprocal (temperature stays in C). */
+double app_alarm_value(const app_t *a);
 /* Reconfigure the front end for the current function and range: the AFE, the
  * filter and the measurement window start again. */
 void app_restart(app_t *a);

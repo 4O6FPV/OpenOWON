@@ -198,7 +198,7 @@ for each key is a bench item.
 | F2 | (graph screen: scale, auto ↔ the range's full scale) |
 | F3 | numeric ↔ graph |
 | F4 | clear stats and trace |
-| F5 | More: the function's own page (the mA/A input) or the common page (speed, beeper, theme, dBm reference); graph screen: pause | No 2W/4W: the XDM1241 has no 4-wire input, and stock maps `CONF:FRES` to resistance |
+| F5 | Options: the function's own page (the mA/A input) or the common page (speed, beeper, theme, MORE); graph screen: pause | No 2W/4W: the XDM1241 has no 4-wire input, and stock maps `CONF:FRES` to resistance |
 | F6 | next theme |
 | UTILITY | the Utility menu (below) |
 | RECORD | the record screen (below) |
@@ -456,13 +456,16 @@ is laid out, and what it costs; the shared-field design and tooling are
 
 `lib/store` keeps power-on settings (function, ranges per function,
 autorange, period mode, dBm reference, continuity threshold, beeper,
-backlight, theme, every Utility menu row, and the recording mode and interval) in two 2 KB pages at 0x0803B800, with append-only 256-byte
-records. The record itself is the 56 legacy preference bytes plus the
-shared fields allocated in `lib/app/settings_record.map` (currently none:
-the written record is 56 bytes with 175 bytes of new-format space free; the
-new format stops at 231 bytes so 0.2.6-rc1 never reads it as shelves, and
-the old per-function shelves `app_t.pset` are gone). Each record has a sequence
-number and CRC32, and the magic word is
+backlight, theme, every Utility menu row, the recording mode and interval,
+and the threshold alarm's thresholds and armed/sign/power-up state; the
+alarm's step is RAM only) in two 2 KB pages at 0x0803B800, with append-only
+256-byte records. The record itself is the 56 legacy preference bytes plus
+the shared fields allocated in `lib/app/settings_record.map` (the alarm
+allocates 20 bytes: nine compact u16 thresholds, nine armed bits, three sign
+bits and the power-up bit; the written record is 76 bytes with 155 bytes of
+new-format space free; the new format stops at 231 bytes so 0.2.6-rc1 never
+reads it as shelves, and the old per-function shelves `app_t.pset` are
+gone). Each record has a sequence number and CRC32, and the magic word is
 written last.
 
 - **Power cuts.** `test_store` cuts power at every operation of a save, at
@@ -480,22 +483,24 @@ written last.
   (`lib/hal/hal_pins.h`), after the v3 dump shows those pages are unused.
 
 The record only ever grows (`settings.c` lists the legacy bytes 0..55;
-`settings_record.map` lists the shared fields). An older, shorter record
-loads, and fields it lacks keep their defaults. The length is what tells
-the layouts apart, not the version number, so the record can grow again
-without a migration: a record one field shorter is still the newest one
-and still wins. The old 232-byte eight-shelf card (0.2.6-rc1) is skipped
-for the shared region by length (`SETTINGS_OLD_SHELF_LEN`), so its shelf
-bytes are never read as map fields; preferences 0..55 still load.
+`settings_record.map` lists the shared fields, with the alarm's 20 bytes
+first). An older, shorter record loads, and fields it lacks keep their
+defaults. The length is what tells the layouts apart, not the version
+number, so the record can grow again without a migration: a record one
+field shorter is still the newest one and still wins. The old 232-byte
+eight-shelf card (0.2.6-rc1) is skipped for the shared region by length
+(`SETTINGS_OLD_SHELF_LEN`), so its shelf bytes are never read as map
+fields; preferences 0..55 still load. A card shorter than the alarm's
+fields leaves the alarm at its defaults.
 
 A record written by the firmware before the 256-byte layout sits in a
 128-byte slot, so the boot reads that layout first and the 256-byte layout
 after it - reading the old one first matters, because the new layout's
 scan can still see an old record that happens to sit on a 256-byte
 boundary, and that one is not the newest. If the card is still there, a
-pre-shelf firmware keeps the preferences while the record is 56 bytes (a
-256-byte slot starts on a 128-byte boundary and 56 fits its 112-byte
-payload); once the map grows the record past 112 bytes its 128-byte scan
+pre-shelf firmware keeps the preferences while the record fits its 112-byte
+payload (a 256-byte slot starts on a 128-byte boundary; the current 76-byte
+record still fits); once the map grows past 112 bytes its 128-byte scan
 rejects it. The 232-byte shelf firmware (0.2.6-rc1) loads the 56 preference
 bytes but none of the map fields. This only matters if the card is still
 there: every install clears it ([install.md](install.md)). The calibration
