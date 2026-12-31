@@ -118,7 +118,7 @@ typedef struct {
     char sub[80];             /* secondary line: stats, duty, cold junction, dBm, dual */
     char sub2[128];           /* a second line (power: energy, charge, time) */
     char key_label[UI_NKEYS][12];
-    char key_value[UI_NKEYS][12];
+    char key_value[UI_NKEYS][16];
     uint8_t key_off;                  /* bit i: soft key i does nothing now (drawn greyed) */
     uint8_t key_sel;                  /* bit i: soft key i is under the cursor */
     bool overload;
