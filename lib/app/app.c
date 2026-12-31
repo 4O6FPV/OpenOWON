@@ -176,6 +176,7 @@ static void prefs_defaults(app_t *a)
     a->wifi_on = 1;                     /* B42 */
     a->rec_cursor = -1;
     a->rec_step = 1;
+    settings_defaults(a);               /* shared record fields (record map) */
 }
 
 void app_apply_prefs(app_t *a)
@@ -219,19 +220,21 @@ void app_init(app_t *a, const platform_t *p)
 
     /* Power-on settings, if this board persists them.
      *
-     * The record grew to 232 bytes and lives in a 256 byte store slot.  A
-     * record written by an older firmware is a 128 byte slot, so it is read
-     * with the old layout and carried over: the old slots are read first
-     * (the newest of them), and the new ones after.  Reading the old layout
-     * first matters - the new store's scan can still see an old record that
-     * sits on a 256 byte boundary, and that one is not the newest.
+     * The record lives in a 256 byte store slot: 56 legacy preference bytes
+     * followed by the shared bytes of lib/app/settings_record.map.  A record
+     * written by an older firmware is a 128 byte slot, so it is read with
+     * the old layout and carried over: the old slots are read first (the
+     * newest of them), and the new ones after.  Reading the old layout first
+     * matters - the new store's scan can still see an old record that sits
+     * on a 256 byte boundary, and that one is not the newest.
      *
      * The new record is applied whatever its length: settings_apply reads
      * each field only if the record is long enough, so a record from a
-     * firmware that had fewer settings keeps the ones it has and leaves
-     * the rest at their defaults.  That is what lets the record grow
-     * again later without a migration: a record one byte shorter is
-     * still the newest one, and still wins. */
+     * firmware that had fewer settings keeps the ones it has and leaves the
+     * rest at their defaults.  The 232-byte eight-shelf card is skipped for
+     * the shared region by its length (SETTINGS_OLD_SHELF_LEN).  That is
+     * what lets the record grow again later without a migration: a record
+     * one byte shorter is still the newest one, and still wins. */
     if (p->store) {
         uint8_t buf[SETTINGS_MAX_LEN];
         uint16_t ver = 0;
@@ -2255,6 +2258,7 @@ static uint32_t frame_rest_key(const app_t *a)
     const size_t at = offsetof(app_view_t, reading), after = offsetof(app_view_t, unit);
     uint32_t h = fnv1a_more(2166136261u, &a->view, at);
     h = fnv1a_more(h, (const uint8_t *)&a->view + after, sizeof a->view - after);
+    h = fnv1a_more(h, a->extra, sizeof a->extra);   /* shared record fields (panel rows) */
     struct {
         const theme_t *theme;
         int screen, menu_sel, fn, range;
@@ -2264,7 +2268,6 @@ static uint32_t frame_rest_key(const app_t *a)
         int16_t save_sel;
         uint32_t save_used, save_count;
         uint8_t panel_level, panel_sel, panel_pick, panel_stack[PANEL_STACK];
-        int16_t pset[MEAS_NFUNC][PANEL_NSLOT];
     } s;
     memset(&s, 0, sizeof s);              /* padding too: hashed as bytes */
     s.theme = a->theme;
@@ -2288,7 +2291,6 @@ static uint32_t frame_rest_key(const app_t *a)
     s.panel_sel = a->panel_sel;
     s.panel_pick = a->panel_pick;
     memcpy(s.panel_stack, a->panel_stack, sizeof s.panel_stack);
-    memcpy(s.pset, a->pset, sizeof s.pset);
     h = fnv1a_more(h, &s, sizeof s);
     if (!a->menu_open && (a->screen == SCREEN_GRAPH || (a->screen == SCREEN_MEASURE && a->mini)))
         h = fnv1a_more(h, &a->trace, sizeof a->trace);

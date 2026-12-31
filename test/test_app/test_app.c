@@ -12,6 +12,7 @@
 #include <string.h>
 
 #include "app.h"
+#include "panel.h"
 #include "clock.h"
 #include "hy3131.h"
 #include "readout.h"
@@ -24,14 +25,28 @@
 
 static app_t app;
 static sim_world_t *w;
+static const panel_page_t *saved_pages;
+static uint8_t saved_npages;
+static const settings_field_t *saved_fields;
+static uint8_t saved_nfields;
 
 void setUp(void)
 {
     sim_board_init(NULL);
     w = sim_hy3131_world();
     app_init(&app, sim_board_platform());
+    saved_pages = panel_pages;
+    saved_npages = panel_npages;
+    saved_fields = panel_fields;
+    saved_nfields = panel_nfields;
 }
-void tearDown(void) {}
+void tearDown(void)
+{
+    panel_pages = saved_pages;
+    panel_npages = saved_npages;
+    panel_fields = saved_fields;
+    panel_nfields = saved_nfields;
+}
 
 #define READS(s)  TEST_ASSERT_EQUAL_STRING((s), app.view.reading)
 
@@ -1184,6 +1199,39 @@ static void panel_matches_draw(const char *what)
     fb_init(&f, full, SCR_W, SCR_H);
     app_draw(&app, &f);
     TEST_ASSERT_EQUAL_MEMORY_MESSAGE(full, sim_lcd_pixels(), sizeof full, what);
+}
+
+/* A full page row backed by a record-map descriptor draws its value from
+ * app_t.extra: changing it must change the frame fingerprint, or app_render
+ * would skip the frame and leave the old value on the panel. */
+static void test_panel_descriptor_row_change_redraws(void)
+{
+    static const settings_field_t fields[] = {
+        { .bit = 0, .bits = 7, .stride = 7, .count = 1, .flags = 0 },
+    };
+    static const panel_row_t rows[] = {
+        { "LEVEL", NULL, PANEL_NUM, 0, 0, 100, 5, 0, 0, 0, 0 },
+    };
+    static const panel_page_t pages[] = {
+        { "", NULL, 0, PANEL_ANY, PANEL_NEED_NONE, PANEL_VIEW_FULL },
+        { "TEST", rows, 1, PANEL_ANY, PANEL_NEED_NONE, PANEL_VIEW_FULL },
+    };
+    panel_pages = pages;
+    panel_npages = 2;
+    panel_fields = fields;
+    panel_nfields = 1;
+
+    w->dcv = 1.0;
+    sim_board_run(&app, 1000);
+    panel_is_current("measure");
+    app_key(&app, KEY_F5);                         /* opens the synthetic full page */
+    panel_is_current("full page open");
+    TEST_ASSERT_EQUAL_UINT8(1, app.panel_level);
+    TEST_ASSERT_EQUAL_UINT8(0, app.extra[0] & 0x7Fu);
+    app_key(&app, KEY_F3);                         /* steps LEVEL: 0 -> 5 */
+    panel_is_current("descriptor row stepped");
+    TEST_ASSERT_EQUAL_UINT8(5, app.extra[0] & 0x7Fu);
+    panel_close(&app);
 }
 
 static void show(const char *reading)      /* the view as the pipeline would leave it */
@@ -3678,32 +3726,45 @@ static void test_an_old_record_is_carried_over_at_boot(void)
     TEST_ASSERT_EQUAL_UINT8(3, fresh.theme_idx);
 }
 
-/* The functions' own settings - the panel's per-function slots - survive a
- * power cycle, and each function keeps its own. */
-static void test_settings_function_slots_round_trip(void)
+/* The record is the 56 preference bytes plus the shared bytes allocated in
+ * settings_record.map; the old per-function shelves are gone.  The old
+ * 232-byte eight-shelf card still carries its preferences across. */
+static void test_settings_record_is_prefs_plus_map(void)
 {
     uint8_t rec[SETTINGS_MAX_LEN];
+    memset(rec, 0, sizeof rec);
     app_t fresh;
     app_init(&fresh, sim_board_platform());
 
-    app.pset[MEAS_DCV][0] = 3;
-    app.pset[MEAS_DCV][1] = -2;
-    app.pset[MEAS_OHM2][0] = 7;
     size_t n = settings_pack(&app, rec, sizeof rec);
-    TEST_ASSERT_TRUE(n > 56);
+    TEST_ASSERT_EQUAL_UINT(SETTINGS_FULL_LEN, n);
+    TEST_ASSERT_EQUAL_UINT(SETTINGS_PREFS_LEN + SETTINGS_EXTRA_BYTES, n);
+    TEST_ASSERT_TRUE(n >= SETTINGS_PREFS_LEN);
 
-    fresh.pset[MEAS_DCV][0] = 0;
-    fresh.pset[MEAS_OHM2][0] = 0;
+    app.backlight_pct = 37;
+    n = settings_pack(&app, rec, sizeof rec);
+    TEST_ASSERT_EQUAL_UINT8(37, rec[18]);
+    fresh.backlight_pct = 50;
     settings_apply(&fresh, rec, n, SETTINGS_VERSION);
-    TEST_ASSERT_EQUAL_INT16(3, fresh.pset[MEAS_DCV][0]);
-    TEST_ASSERT_EQUAL_INT16(-2, fresh.pset[MEAS_DCV][1]);
-    TEST_ASSERT_EQUAL_INT16(7, fresh.pset[MEAS_OHM2][0]);
-    TEST_ASSERT_EQUAL_INT16(0, fresh.pset[MEAS_OHM2][1]);   /* not the other one's */
+    TEST_ASSERT_EQUAL_UINT8(37, fresh.backlight_pct);
 
-    /* a record from before the slots keeps its own values */
-    fresh.pset[MEAS_DCV][0] = 5;
-    settings_apply(&fresh, rec, 56, SETTINGS_VERSION);
-    TEST_ASSERT_EQUAL_INT16(5, fresh.pset[MEAS_DCV][0]);
+    /* the old 232-byte card (0.2.6-rc1): bytes 56..231 are not shared
+     * fields, so they must not touch app_t.extra */
+    uint8_t old[232];
+    memset(old, 0xA5, sizeof old);
+    memcpy(old, rec, SETTINGS_PREFS_LEN);
+    memset(fresh.extra, 0x5A, sizeof fresh.extra);
+    fresh.backlight_pct = 50;
+    settings_apply(&fresh, old, sizeof old, SETTINGS_VERSION);
+    TEST_ASSERT_EQUAL_UINT8(37, fresh.backlight_pct);
+    for (size_t i = 0; i < sizeof fresh.extra; i++)
+        TEST_ASSERT_EQUAL_UINT8(0x5A, fresh.extra[i]);
+    /* and a record from before the shared region leaves its fields alone */
+    fresh.backlight_pct = 50;
+    settings_apply(&fresh, rec, SETTINGS_PREFS_LEN, SETTINGS_VERSION);
+    TEST_ASSERT_EQUAL_UINT8(37, fresh.backlight_pct);
+    for (size_t i = 0; i < sizeof fresh.extra; i++)
+        TEST_ASSERT_EQUAL_UINT8(0x5A, fresh.extra[i]);
 }
 
 /* ---- 0.2.0: CLICK VOLUME (forum #325) -------------------------------------- */
@@ -7032,6 +7093,7 @@ int main(void)
     RUN_TEST(test_bar_sample_over_and_rel);
     RUN_TEST(test_bar_setting_persists_and_scpi);
     RUN_TEST(test_an_old_record_is_carried_over_at_boot);
-    RUN_TEST(test_settings_function_slots_round_trip);
+    RUN_TEST(test_settings_record_is_prefs_plus_map);
+    RUN_TEST(test_panel_descriptor_row_change_redraws);
     return UNITY_END();
 }

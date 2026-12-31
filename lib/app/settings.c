@@ -43,12 +43,21 @@
  *   52     serial number shown (0 full, 1 last 4, 2 hidden; issue #19)
  *   53     HI-RES, one digit more in DC volts (0 off, 1 on; issue #24)
  *   54..55 dB reference, 0.01 dBm (int16 LE, -20000..20000; issue #28)
+ *   56..   shared fields allocated in lib/app/settings_record.map; the
+ *          generated settings_record_map.h gives their positions and
+ *          accessors, and app_t.extra holds them in RAM.  Nothing is
+ *          reserved per function: an absent byte leaves its field at its
+ *          current (default) value.
  * Byte 37 (glide) is signed since 2026-11-12 (-50..50); older records held
  * 0..50, which read the same. Byte 28 (auto-hold) is written 0 and ignored:
  * auto-hold is a RUN/STOP state now, not a preference.
  * Bytes are only ever appended; a shorter record leaves the rest at defaults.
+ * The old 232-byte eight-shelf card (0.2.6-rc1) is skipped for the shared
+ * region by its length (SETTINGS_OLD_SHELF_LEN); preferences 0..55 still load.
  */
 #include "settings.h"
+
+#include <string.h>
 
 #include "app.h"
 #include "store.h"
@@ -61,6 +70,44 @@
 
 _Static_assert(SETTINGS_MAX_LEN <= SETTINGS_RECORD_SIZE - STORE_HEADER_SIZE,
                "a settings record must fit one store record");
+_Static_assert(SETTINGS_PREFS_LEN == SETTINGS_SHARED_BASE,
+               "the legacy preferences must end where the shared map starts");
+_Static_assert(SETTINGS_FULL_LEN <= SETTINGS_MAX_LEN,
+               "the record map must fit the payload");
+_Static_assert(SETTINGS_FULL_LEN < SETTINGS_OLD_SHELF_LEN,
+               "0.2.6-rc1 reads a record of 232 bytes or more as its old shelf layout");
+
+/* The map's field descriptors (settings_record_map.h).  An empty map has one
+ * dummy entry and SETTINGS_NFIELDS == 0. */
+const settings_field_t settings_fields[SETTINGS_NFIELDS ? SETTINGS_NFIELDS : 1] = SETTINGS_FIELDS_INIT;
+
+size_t settings_extra_pack(const uint8_t *extra, size_t cap, uint8_t *buf, size_t len)
+{
+    if (!extra || !buf || len <= SETTINGS_PREFS_LEN) return 0;
+    size_t n = len - SETTINGS_PREFS_LEN;
+    if (n > cap) n = cap;
+    if (n) memcpy(buf + SETTINGS_PREFS_LEN, extra, n);
+    return n;
+}
+
+size_t settings_extra_apply(uint8_t *extra, size_t cap, const uint8_t *buf, size_t len)
+{
+    if (!extra || !buf || !cap) return 0;
+    if (len == SETTINGS_OLD_SHELF_LEN || len <= SETTINGS_PREFS_LEN) return 0;
+    size_t n = len - SETTINGS_PREFS_LEN;
+    if (n > cap) n = cap;
+    memcpy(extra, buf + SETTINGS_PREFS_LEN, n);
+    return n;
+}
+
+void settings_defaults(app_t *a)
+{
+    memset(a->extra, 0, sizeof a->extra);
+#if SETTINGS_EXTRA_BYTES > 0
+    static const uint8_t defaults[SETTINGS_EXTRA_BYTES] = SETTINGS_EXTRA_DEFAULTS_INIT;
+    memcpy(a->extra, defaults, SETTINGS_EXTRA_BYTES);
+#endif
+}
 
 size_t settings_pack(const app_t *a, uint8_t *b, size_t cap)
 {
@@ -111,14 +158,9 @@ size_t settings_pack(const app_t *a, uint8_t *b, size_t cap)
     b[53] = a->hires;                                   /* issue #24 */
     b[54] = (uint8_t)a->db_ref_centi;                   /* issue #28 */
     b[55] = (uint8_t)((uint16_t)a->db_ref_centi >> 8);
-    /* 56..231: the functions' own settings (the panel's per-function slots),
-     * one int16 each, function by function. */
-    for (int f = 0; f < MEAS_NFUNC; f++)
-        for (int s = 0; s < PANEL_NSLOT; s++) {
-            int i = 56 + (f * PANEL_NSLOT + s) * 2;
-            b[i] = (uint8_t)a->pset[f][s];
-            b[i + 1] = (uint8_t)((uint16_t)a->pset[f][s] >> 8);
-        }
+    /* 56..SETTINGS_FULL_LEN-1: the shared fields (settings_record.map);
+     * bytes a field does not use stay zero. */
+    (void)settings_extra_pack(a->extra, SETTINGS_EXTRA_BYTES, b, SETTINGS_FULL_LEN);
     return SETTINGS_FULL_LEN;
 }
 
@@ -189,11 +231,9 @@ void settings_apply(app_t *a, const uint8_t *b, size_t len, uint16_t version)
         int16_t ref = (int16_t)(b[54] | b[55] << 8);
         if (ref >= -APP_DB_REF_MAX_CENTI && ref <= APP_DB_REF_MAX_CENTI) a->db_ref_centi = ref;
     }
-    if (len >= SETTINGS_FULL_LEN) {    /* the functions' own settings */
-        for (int f = 0; f < MEAS_NFUNC; f++)
-            for (int s = 0; s < PANEL_NSLOT; s++) {
-                int i = 56 + (f * PANEL_NSLOT + s) * 2;
-                a->pset[f][s] = (int16_t)(b[i] | b[i + 1] << 8);
-            }
-    }
+    /* Shared fields (the record map).  The old 232-byte shelf card had other
+     * data there, so the helper skips it by length; a shorter record applies
+     * only the bytes it contains and leaves newer fields at their current
+     * values. */
+    (void)settings_extra_apply(a->extra, SETTINGS_EXTRA_BYTES, b, len);
 }
