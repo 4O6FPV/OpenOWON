@@ -3879,7 +3879,8 @@ static void test_f5_shortcut_in_frequency(void)
     TEST_ASSERT_TRUE(app.period == per);
     TEST_ASSERT_EQUAL_UINT8(1, app.panel_level);
     app_build_view(&app);
-    TEST_ASSERT_EQUAL_STRING("BACK", app.view.key_label[4]);   /* the rail's last key */
+    TEST_ASSERT_EQUAL_STRING("OPTIONS", app.view.key_label[4]);   /* the rail's last key */
+    TEST_ASSERT_EQUAL_STRING("EXIT", app.view.key_value[4]);
 }
 
 static void test_f5_keeps_its_own_jobs(void)
@@ -3888,11 +3889,13 @@ static void test_f5_keeps_its_own_jobs(void)
     int ri = app.range[MEAS_DCI];
     app_build_view(&app);
     TEST_ASSERT_EQUAL_STRING("OPTIONS", app.view.key_label[4]);   /* the function's own menu */
+    TEST_ASSERT_EQUAL_STRING("EDIT", app.view.key_value[4]);      /* opens Options for editing */
     app_key(&app, KEY_F5);
     TEST_ASSERT_EQUAL_UINT8(1, app.panel_level);               /* the panel is open */
     app_build_view(&app);
     TEST_ASSERT_EQUAL_STRING("INPUT", app.view.key_label[0]);  /* the rail: the row */
-    TEST_ASSERT_EQUAL_STRING("BACK", app.view.key_label[4]);   /* and F5 goes back */
+    TEST_ASSERT_EQUAL_STRING("OPTIONS", app.view.key_label[4]);   /* and F5 exits Options */
+    TEST_ASSERT_EQUAL_STRING("EXIT", app.view.key_value[4]);
     app_key(&app, KEY_F1);                                      /* INPUT: the modal */
     app_key(&app, KEY_F1);                                      /* the same key: it cycles */
     TEST_ASSERT_TRUE(app.range[MEAS_DCI] != ri);               /* to the A jack */
@@ -3910,8 +3913,8 @@ static void test_f5_keeps_its_own_jobs(void)
     app_key(&app, KEY_F1);                                            /* the same key: it cycles */
     TEST_ASSERT_EQUAL_INT(ref + 1, app.rref_idx);
     app_key(&app, KEY_F5);                                            /* close the modal */
-    app_key(&app, KEY_F5);                                            /* back to the first level */
-    app_key(&app, KEY_F5);                                            /* back out */
+    app_key(&app, KEY_F5);                                            /* OPTIONS EXIT: close */
+    TEST_ASSERT_EQUAL_UINT8(0, app.panel_level);
     app.math = MATH_OFF;
     app_select(&app, MEAS_DCV);
     app.screen = SCREEN_GRAPH;
@@ -4116,10 +4119,12 @@ static void test_f5_off_does_nothing(void)
     app_select(&app, MEAS_DCV);
     app_build_view(&app);
     TEST_ASSERT_EQUAL_STRING("OPTIONS", app.view.key_label[4]);
+    TEST_ASSERT_EQUAL_STRING("EDIT", app.view.key_value[4]);
     app_key(&app, KEY_F5);
     TEST_ASSERT_EQUAL_UINT8(1, app.panel_level);      /* Options, on every screen */
     app_build_view(&app);
-    TEST_ASSERT_EQUAL_STRING("BACK", app.view.key_label[4]);
+    TEST_ASSERT_EQUAL_STRING("OPTIONS", app.view.key_label[4]);
+    TEST_ASSERT_EQUAL_STRING("EXIT", app.view.key_value[4]);
     app_key(&app, KEY_F5);
     TEST_ASSERT_EQUAL_UINT8(0, app.panel_level);
 }
@@ -4899,12 +4904,14 @@ static void test_dbm_and_db_in_the_big_digits(void)
     TEST_ASSERT_EQUAL_STRING("0.7746 V AC   REF 9.92 dBm", app.view.sub);
     TEST_ASSERT_EQUAL_STRING("OPTIONS", app.view.key_label[4]);
     app_key(&app, KEY_F5);                                        /* Options */
-    app_key(&app, KEY_F4);                                        /* MORE: the second level */
+    app_key(&app, KEY_F4);                                        /* PAGE 1/2: the second page */
     app_key(&app, KEY_F1);                                        /* the dBm reference row: the modal */
     app_key(&app, KEY_F1);                                        /* the same key: it cycles, 600 -> 800 ohm */
     app_key(&app, KEY_F5);                                        /* close the modal */
-    app_key(&app, KEY_F5);                                        /* back to the first level */
-    app_key(&app, KEY_F5);                                        /* back out */
+    app_key(&app, KEY_F4);                                        /* PAGE 2/2 on F4: cycle to page 1 */
+    app_key(&app, KEY_F4);                                        /* PAGE 1/2: page 2 again */
+    app_key(&app, KEY_F5);                                        /* OPTIONS EXIT: close */
+    TEST_ASSERT_EQUAL_UINT8(0, app.panel_level);
     sim_board_run(&app, 1000);
     READS("-11.17");
 
@@ -5110,8 +5117,8 @@ static void test_rel_in_dbm_reads_0db_then_6db(void)
     app_key(&app, KEY_F1);                                        /* the dBm reference row: the modal */
     app_key(&app, KEY_F1);                                        /* the same key: it cycles */
     app_key(&app, KEY_F5);                                        /* close the modal */
-    app_key(&app, KEY_F5);                                        /* back to the first level */
-    app_key(&app, KEY_F5);                                        /* back out */
+    app_key(&app, KEY_F5);                                        /* OPTIONS EXIT: close */
+    TEST_ASSERT_EQUAL_UINT8(0, app.panel_level);
     sim_board_run(&app, 1000);
     READS("6.02");
     app_key(&app, KEY_F1);                                        /* REL off: dBm again, at 800 ohm */
@@ -7399,13 +7406,13 @@ static void test_the_alarm_powerup_setting(void)
     TEST_ASSERT_TRUE(alarm_armed_at(&app, ALARM_DCV));
 }
 
-/* The alarm page from the keys: Options -> More -> Alarm -> armed; the tone
- * follows the reading. */
+/* The alarm page from the keys: Options -> PAGE 2/2 -> Alarm -> armed; the
+ * tone follows the reading. */
 static void test_the_alarm_page_from_the_keys_sounds_the_tone(void)
 {
     app_select(&app, MEAS_DCV);
     app_key(&app, KEY_F5);                        /* Options */
-    app_key(&app, KEY_F4);                        /* MORE: the second level */
+    app_key(&app, KEY_F4);                        /* PAGE 1/2: the second page */
     app_key(&app, KEY_F2);                        /* ALARM: its own rail */
     app_build_view(&app);
     TEST_ASSERT_EQUAL_STRING("ALARM", app.view.key_label[0]);
@@ -7415,9 +7422,9 @@ static void test_the_alarm_page_from_the_keys_sounds_the_tone(void)
     app_key(&app, KEY_LEFT);                      /* take it and close */
     TEST_ASSERT_TRUE(alarm_armed(&app));
     TEST_ASSERT_EQUAL_UINT8(0, app.panel_pick);
-    app_key(&app, KEY_F5);                        /* back to the second level */
-    app_key(&app, KEY_F5);                        /* back to Options */
-    app_key(&app, KEY_F5);                        /* close */
+    app_key(&app, KEY_F5);                        /* BACK: to the second page */
+    TEST_ASSERT_EQUAL_UINT8(2, app.panel_level);
+    app_key(&app, KEY_F5);                        /* OPTIONS EXIT: closes it all */
     TEST_ASSERT_EQUAL_UINT8(0, app.panel_level);
 
     w->dcv = 6.0;

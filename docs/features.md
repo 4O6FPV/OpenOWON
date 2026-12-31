@@ -12,8 +12,8 @@ Key names are the front-panel labels from OWON's manual.
   A new reading is drawn left to right, each digit top to bottom in one
   go, so a digit never shows its new top over its old bottom.
 - **Top bar:** what's active: REC, RMT (remote control), HOLD, REL, HI-RES,
-  STATS, dBm or dB, and a green **A** beside the battery when the alarm is
-  armed on the screen on show.
+  STATS, dBm or dB, and a green ringing bell beside the battery when the
+  alarm is armed on the screen on show.
 - **Footer:** the range (AUTO when autoranging) and the function.
 - **Right-hand column:** what the five softkeys beside the screen (F1–F5, top to bottom) do on this screen.
 - **Line under the reading:** min/max/average, the volts and the
@@ -66,7 +66,7 @@ Key names are the front-panel labels from OWON's manual.
 | F2 | auto ↔ manual range |
 | F3 | **VIEW**: number → number + mini trend → number + mini histogram → graph → histogram → number |
 | F4 | clear statistics and the graph |
-| F5 | **Options**: a menu of the softkeys, with **the reading still on screen and still updating**. First level: **Speed**, **Beeper**, **Theme**, **MORE** and **Back**. **MORE** counts the Options rails (**1/2**) and opens the second level: **dBm REF** on the volts screens and **ALARM** on screens with a threshold alarm (its key shows **OFF** or the threshold, with **±** when the alarm watches both signs). Rows that do not apply are left out and the rest close up, so **ALARM** sits on F1 where **dBm REF** is absent; when the second level would be empty (continuity, diode) **MORE** is not shown. On DC and AC current the first level is the function's own page: **Input**, **Speed**, **Theme**, **MORE** (**Beeper**, **ALARM**) and **Back**. In dual display: **EXIT**. On the graph screen: pause |
+| F5 | **Options**: a menu of the softkeys, with **the reading still on screen and still updating**. On the screen the key reads **OPTIONS** over **EDIT**; inside the menu it reads **OPTIONS** over **EXIT**. First level: **Speed**, **Beeper**, **Theme**, **PAGE 1/2** and **OPTIONS EXIT**. **PAGE 1/2** counts the Options pages (**1/2**, **2/2**) and pressing it cycles to page 2/2: **dBm REF** on the volts screens and **ALARM** on screens with a threshold alarm (its key shows **OFF** or the threshold, with **±** when the alarm watches both signs), then **PAGE 2/2** and **OPTIONS EXIT**. **PAGE** stays on the fourth key (**F4**) on both pages; rows that do not apply are left out and the rest close up on F1-F3, so **ALARM** sits on F1 where **dBm REF** is absent; when the second page would be empty (continuity, diode) **PAGE** is not shown. **OPTIONS EXIT** (the fifth key: **OPTIONS** over **EXIT**) closes the whole Options menu from either page; inside a nested menu such as the alarm's, the fifth key stays **Back** and goes back one level. On DC and AC current the first level is the function's own page: **Input**, **Speed**, **Theme**, **PAGE 1/2** (**Beeper**, **ALARM**, **PAGE 2/2**) and **OPTIONS EXIT**. In dual display: **EXIT**. On the graph screen: pause |
 
 Every key press clicks, as on stock (turn the beeper off in the Utility
 menu to silence it; the alarm keeps its own tone). The colour theme is in
@@ -76,43 +76,54 @@ the Utility menu.
 
 Press **F5** (**Options**) and the softkeys become the menu while **the
 reading stays on screen and keeps updating**. Every screen gets a page; DC
-and AC current have one of their own. **MORE** inside Options is only for
-the rails after the first.
+and AC current have one of their own. On the measurement screen the key
+reads **OPTIONS** over **EDIT**; while the menu is open the same key reads
+**OPTIONS** over **EXIT**, so the way in is also the way out.
 
-**The common first level** (volts, ohms, capacitance, frequency,
-temperature): **Speed**, **Beeper**, **Theme**, **MORE** and **Back**. Each
-of the first three is a setting of the meter itself, so the page shows its
-value. **MORE** on the fourth key shows its place among the Options rails
-(**1/2**: the first rail and the second level) and opens the second level:
-**dBm REF** on the volts screens (the dBm maths is volts only, so that row
-is absent elsewhere) and **ALARM** on the screens that have a threshold
-alarm, and **Back**.
+**Pages.** The Options menu has two pages where there is a second one. The
+fourth key (**F4**) is always **PAGE**: it reads **PAGE 1/2** on the first
+page and **PAGE 2/2** on the second, and pressing it cycles between them
+(from 2/2 back to 1/2), so either page is always one press away and the
+key never moves. The fifth key (**F5**) reads **OPTIONS** over **EXIT**
+(**OPTIONS EXIT**) and closes the whole Options menu from either page.
+Inside a nested menu - the alarm's own rail - the fifth key is still
+**Back** and goes back one level.
+
+**The common first page** (volts, ohms, capacitance, frequency,
+temperature): **Speed**, **Beeper**, **Theme**, **PAGE 1/2** and
+**OPTIONS EXIT**. Each of the first three is a setting of the meter itself,
+so the page shows its value. **PAGE 1/2** on the fourth key shows its place
+among the Options pages and cycles to page 2/2. There **dBm REF** appears
+on the volts screens (the dBm maths is volts only, so that row is absent
+elsewhere) and **ALARM** on the screens that have a threshold alarm, on F1
+and F2; F3 is blank, **PAGE 2/2** stays on F4 and **OPTIONS EXIT** on F5.
 
 **DC and AC current** get the **Input** row first: **Input**, **Speed**,
-**Theme**, **MORE** and **Back**. Their second level is **Beeper**,
-**ALARM** and **Back**.
+**Theme**, **PAGE 1/2** and **OPTIONS EXIT**. Their second page is
+**Beeper** on F1, **ALARM** on F2, **PAGE 2/2** on F4 and **OPTIONS EXIT**
+on F5, with F3 blank.
 
 **Buttons show their setting, not an arrow.** REL reads **OFF** or the
 offset (**50uV**), and the Options rail's ALARM reads **OFF** or the
 threshold (**5.0V**; **±5.0V** when the alarm watches both signs). Inside
 the alarm's own rail, **ALARM** is the switch itself and reads **OFF** or
-**ON**. A **MORE** button reads its place among the Options rails
-(**1/2**); the last rail needs no **MORE**, so its number (**2/2**) is
-never shown. The alarm's own rail is opened by the **ALARM** row, not by
-**MORE**, and is not counted.
+**ON**. A **PAGE** button reads its place among the Options pages
+(**1/2** on the first page, **2/2** on the second). The alarm's own rail is
+opened by the **ALARM** row, not by **PAGE**, and is not counted.
 
-**The overflow rule.** A rail holds five keys and **Back** takes the last,
-so four rows fit beside it. When a rail has more than four shared items,
-the first three stay on the rail and **MORE** on the fourth key opens the
-rest on a second level (up to four rows and **Back**). That is why the dBm
-reference and the alarm sit one press further in than the speed, beeper and
-theme.
+**The overflow rule.** A rail holds five keys: **OPTIONS EXIT** takes F5
+and **PAGE** is fixed on F4, so three content rows fit on F1-F3. When a
+rail has more than three shared items, the first three stay on F1-F3 and
+**PAGE** on F4 cycles to the rest on the second page, where the same rule
+applies. That is why the dBm reference and the alarm sit one press further
+in than the speed, beeper and theme.
 
-**Rows that do not apply leave no gap.** The rows that are there fill F1,
-F2, ... in order, with **Back** on F5. On frequency and ohms, where there is
-no **dBm REF**, **ALARM** moves onto F1. If the second level would have
-nothing on it (continuity and diode: no **dBm REF** and no alarm), **MORE**
-is not shown at all.
+**Rows that do not apply leave no gap.** The content rows that are there
+fill F1-F3 in order, with **PAGE** fixed on F4 and **OPTIONS EXIT** on F5.
+On frequency and ohms, where there is no **dBm REF**, **ALARM** moves onto
+F1 and F2/F3 stay blank. If the second page would have nothing on it
+(continuity and diode: no **dBm REF** and no alarm), **PAGE** is not shown
+at all.
 
 **The softkeys are the way into the menu.** A key with a list of choices
 opens a small box below the reading with the choices: the two jacks for
@@ -125,10 +136,10 @@ than six shows six at a time, and the box moves with the cursor, so every
 choice can be seen - the dBm reference has seventeen.
 
 The box belongs to the key that opened it: **any other soft key closes
-it**, the way **Back** does, and does nothing else. With no box open, the
-**Range** key does what the key under the cursor would do - for **Theme**,
-it opens the theme box - and **Back** on the last key goes back. The up and
-down arrows move the cursor from key to key while no box is open.
+it**, and does nothing else. With no box open, the **Range** key does what
+the key under the cursor would do - for **Theme**, it opens the theme box -
+and **OPTIONS EXIT** on the last key closes Options. The up and down arrows
+move the cursor from key to key while no box is open.
 
 The jack is on the range line anyway ("500 mA", "5 A"), so the menu is only
 needed to change it.
@@ -145,19 +156,20 @@ temperature (100.0 °C; the temperature alarm is always in °C, even when the
 reading is shown in °F or K). Dual display and power have no alarm;
 continuity and diode keep their own beeper (see below).
 
-Press **F5** (**Options**), then **MORE**, then **ALARM** to open the
-alarm's own rail: **ALARM** (the switch; **OFF** or **ON**), **THRES**
-(the threshold), **STEP** (the increment the threshold moves by), **SIGN**
-(the positive side only, or either side - only where the reading can go
-negative), and **Back**. The box that opens from **ALARM** lists **OFF**
-and **ON**. Back on the Options rail, the **ALARM** row shows **OFF** or
-the threshold once armed, prefixed with **±** when **SIGN** is either side.
+Press **F5** (**Options**), press **PAGE** (it cycles 1/2 and 2/2), then
+**ALARM** to open the alarm's own rail: **ALARM**
+(the switch; **OFF** or **ON**), **THRES** (the threshold), **STEP** (the
+increment the threshold moves by), **SIGN** (the positive side only, or
+either side - only where the reading can go negative), and **Back**. The
+box that opens from **ALARM** lists **OFF** and **ON**. Back on the Options
+page, the **ALARM** row shows **OFF** or the threshold once armed, prefixed
+with **±** when **SIGN** is either side.
 
-While the screen's alarm is armed, a green **A** shows in the top bar,
-just left of the battery gauge (or at the right edge when the battery gauge
-is off). The alarm keeps working in the graph and histogram views as well
-as the number view: the sound follows the reading and the **A** stays in
-the top bar.
+While the screen's alarm is armed, a green ringing bell shows in the top
+bar, just left of the battery gauge (or at the right edge when the battery
+gauge is off). The alarm keeps working in the graph and histogram views as
+well as the number view: the sound follows the reading and the bell stays
+in the top bar.
 
 **THRES** opens the box below the reading with the screen's own choices:
 zero and every multiple of the **STEP** increment up to the screen's top
@@ -228,7 +240,7 @@ in dB. The top bar says dBm or dB.
 
 - **dBm** is the power the voltage would put into the reference impedance,
   against 1 mW: 0.7746 V into 600 Ω is 0.00 dBm. The **dBm reference** on
-  the **Options** page (F5, then MORE, then dBm REF) steps the impedance through
+  the **Options** page (F5, then PAGE 1/2, then dBm REF) steps the impedance through
   stock's 17 values (50 Ω to 8 kΩ), as Utility → **dBm reference** does.
 - **dB** is that dBm minus Utility → **dB reference** (stock's *dB Rel*):
   with the reference at 9.92 dBm, 0.7746 V into 600 Ω reads −9.92 dB.
@@ -611,7 +623,7 @@ line between: display, measuring, sound, system.
 | Temperature unit | °C, °F, K |
 | CJ offset | −5.0 – +5.0 °C in 0.1 °C steps (default 0): added to the cold-junction (terminal) temperature the meter measures for thermocouples. Set it if the CJ reading under a type-K measurement differs from a thermometer at the input terminals |
 | PT100 leads | 0.00 – 5.00 Ω in 0.05 Ω steps: your test leads' resistance, subtracted from PT100 readings (a 2-wire PT100 reads about 2.6 °C high per ohm of lead). Or set it exactly over SCPI: select PT100, short the probe's two wires together at the sensor end, send `TEMP:RTD:LEAD NULL`. The line under a PT100 reading shows the raw resistance and the correction in use |
-| dBm reference | 50 – 8000 Ω (default 600 Ω): the impedance dBm and dB are worked out into. It is on the **Options** page (F5 → MORE) as well, so it can be stepped while MATH shows dBm or dB |
+| dBm reference | 50 – 8000 Ω (default 600 Ω): the impedance dBm and dB are worked out into. It is on the **Options** page (F5 → PAGE 2/2) as well, so it can be stepped while MATH shows dBm or dB |
 | dB reference | −200.00 – +200.00 dBm (default 0.00): MATH dB shows the reading's dBm minus this, as stock's *dB Rel*. This row steps 1 dB a press; the **Fine** row under it steps the same value 0.01 dB. Also `CALC:DB:REF <dBm>` over SCPI and the Link page's settings |
 | Beeper | on / off: the key click; continuity sounds while the leads are below the threshold, within tens of milliseconds at any speed; diode gives one short beep when a junction drops between 0 V and the diode threshold, and again only after the leads open. The threshold alarm's tone is not affected by this setting |
 | Alarm armed at power up | on / off (default on): with it on, an armed alarm comes back armed after a power cycle; with it off, the thresholds and signs come back but every screen disarms at power-on. Steps are per session and always reset to their default. Also `SYST:SETT alarm_powerup`, the same overall preference |

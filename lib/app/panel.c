@@ -76,52 +76,55 @@ enum {
     PAGE_ALARM              /* ALARM on the second level: the alarm's own rail */
 };
 
-/* A rail holds five keys and BACK takes the last, so four rows is the most
- * a rail can show directly. When there are more than four shared items the
- * first three stay on the rail and MORE on the fourth key opens the rest
- * (docs/decisions.md). */
+/* A rail holds five keys: OPTIONS EXIT takes the last (F5) and PAGE the
+ * fourth (F4), so three content rows fit beside them. When there are more
+ * than three shared items the first three stay on F1-F3 and PAGE on F4
+ * cycles to the second page (docs/decisions.md). */
 
 /* The current functions' page: the jack to measure on. The A-jack ranges
  * are the ones from READOUT_CURRENT_A_FIRST up (readout.h). The beeper
- * moved to this rail's second level (PAGE_CURRENT2) to make room for the
- * jack: five keys hold the jack, two of the shared rows, MORE and BACK. */
+ * moved to this rail's second page (PAGE_CURRENT2) to make room for the
+ * jack: five keys hold the jack, two of the shared rows, PAGE and the
+ * Options exit. */
 static const panel_row_t current_rows[] = {
     { "INPUT", NULL, PANEL_HOOK, PANEL_H_INPUT, 0, 0, 0, 0, 0, 0, 0 },
     { NULL, NULL, PANEL_SETTING, MI_SPEED, 0, 0, 0, 0, 0, 0, 0 },
     { NULL, NULL, PANEL_SETTING, MI_THEME, 0, 0, 0, 0, 0, 0, 0 },
-    { "MORE", NULL, PANEL_PAGE, PANEL_PAGE_VALUE_MORE, 0, 0, 0, PAGE_CURRENT2, 0, 0, 0 },
-    { "BACK", NULL, PANEL_BACK, 0, 0, 0, 0, 0, 0, 0, 0 },
+    { "PAGE", NULL, PANEL_PAGE, PANEL_PAGE_VALUE_MORE, 0, 0, 0, PAGE_CURRENT2, 0, 0, 0 },
+    { "OPTIONS", NULL, PANEL_EXIT, 0, 0, 0, 0, 0, 0, 0, 0 },
 };
 
 /* The common page: what Options (F5) opens on every screen. The rows name
  * a setting from the table (uivalue.h), so they are data - a setting on
- * this page is one row of the table and no code at all. Three rows, MORE
- * and BACK: the rest of the settings are on PAGE_MORE2. */
+ * this page is one row of the table and no code at all. Three rows, PAGE
+ * and the Options exit: the rest of the settings are on PAGE_MORE2. */
 static const panel_row_t common_rows[] = {
     { NULL, NULL, PANEL_SETTING, MI_SPEED, 0, 0, 0, 0, 0, 0, 0 },
     { NULL, NULL, PANEL_SETTING, MI_BEEPER, 0, 0, 0, 0, 0, 0, 0 },
     { NULL, NULL, PANEL_SETTING, MI_THEME, 0, 0, 0, 0, 0, 0, 0 },
-    { "MORE", NULL, PANEL_PAGE, PANEL_PAGE_VALUE_MORE, 0, 0, 0, PAGE_MORE2, 0, 0, 0 },
-    { "BACK", NULL, PANEL_BACK, 0, 0, 0, 0, 0, 0, 0, 0 },
+    { "PAGE", NULL, PANEL_PAGE, PANEL_PAGE_VALUE_MORE, 0, 0, 0, PAGE_MORE2, 0, 0, 0 },
+    { "OPTIONS", NULL, PANEL_EXIT, 0, 0, 0, 0, 0, 0, 0, 0 },
 };
 
-/* The common rail's second level: the dBm reference (volts only: the row
- * is not offered on other screens), the threshold alarm, and BACK. The
- * alarm's power-up row is an overall preference in the Utility menu. */
+/* The common rail's second page: the dBm reference (volts only: the row
+ * is not offered on other screens), the threshold alarm, PAGE (back to the
+ * first page) and the Options exit. The alarm's power-up row is an overall
+ * preference in the Utility menu. */
 static const panel_row_t more_rows[] = {
     { "dBm REF", NULL, PANEL_SETTING, MI_DBM_REF, 0, 0, 0, 0, PANEL_NEED_VOLTS, 0, 0 },
     { "ALARM", NULL, PANEL_PAGE, PANEL_PAGE_VALUE_ALARM, 0, 0, 0, PAGE_ALARM, PANEL_NEED_ALARM, 0, 0 },
-    { "", NULL, PANEL_INFO, 0, 0, 0, 0, 0, 0, 0, 0 },
-    { "BACK", NULL, PANEL_BACK, 0, 0, 0, 0, 0, 0, 0, 0 },
+    { "PAGE", NULL, PANEL_PAGE, PANEL_PAGE_VALUE_MORE, 0, 0, 0, 0, 0, 0, 0 },
+    { "OPTIONS", NULL, PANEL_EXIT, 0, 0, 0, 0, 0, 0, 0, 0 },
 };
 
-/* The current rail's second level: the beeper, the alarm and BACK. The
- * dBm reference is not offered here (the dBm maths is volts). */
+/* The current rail's second page: the beeper, the alarm, PAGE and the
+ * Options exit. The dBm reference is not offered here (the dBm maths is
+ * volts). */
 static const panel_row_t current_more_rows[] = {
     { NULL, NULL, PANEL_SETTING, MI_BEEPER, 0, 0, 0, 0, 0, 0, 0 },
     { "ALARM", NULL, PANEL_PAGE, PANEL_PAGE_VALUE_ALARM, 0, 0, 0, PAGE_ALARM, PANEL_NEED_ALARM, 0, 0 },
-    { "", NULL, PANEL_INFO, 0, 0, 0, 0, 0, 0, 0, 0 },
-    { "BACK", NULL, PANEL_BACK, 0, 0, 0, 0, 0, 0, 0, 0 },
+    { "PAGE", NULL, PANEL_PAGE, PANEL_PAGE_VALUE_MORE, 0, 0, 0, 0, 0, 0, 0 },
+    { "OPTIONS", NULL, PANEL_EXIT, 0, 0, 0, 0, 0, 0, 0, 0 },
 };
 
 /* The threshold alarm's own rail: the alarm, its threshold, the increment
@@ -233,6 +236,7 @@ static bool page_has_content(const app_t *a, const panel_page_t *pg)
     for (int i = 0; i < pg->nrows; i++) {
         const panel_row_t *row = &pg->rows[i];
         if (row->kind == PANEL_BACK || row->kind == PANEL_EXIT) continue;
+        if (row->kind == PANEL_PAGE && row->slot == PANEL_PAGE_VALUE_MORE) continue;
         if (!row_need_ok(a, row)) continue;
         const char *lab = row_label(row);
         if (lab && lab[0]) return true;
@@ -240,13 +244,22 @@ static bool page_has_content(const app_t *a, const panel_page_t *pg)
     return false;
 }
 
+static void page_more_walk(const app_t *a, uint8_t id, uint8_t *path, int depth,
+                           uint8_t cur, uint8_t *total, uint8_t *cur_idx, uint8_t *ids);
+static uint8_t page_more_list(const app_t *a, uint8_t *ids);
+
 /* A row that does not apply to this screen is not there: the soft key is
  * blank, and the cursor steps over it. A page row whose page has nothing
- * on it is not there either. */
+ * on it is not there either. The Options page row is there only when
+ * there is a second page to cycle to. */
 static bool row_available(const app_t *a, const panel_row_t *row)
 {
     if (!row_need_ok(a, row)) return false;
     if (row->kind == PANEL_PAGE) {
+        if (row->slot == PANEL_PAGE_VALUE_MORE) {
+            uint8_t ids[8];
+            return a->panel_level && page_more_list(a, ids) >= 2;
+        }
         const panel_page_t *pg = page_by_id(row->page);
         if (!pg || !page_available(a, pg) || !page_has_content(a, pg)) return false;
     }
@@ -316,25 +329,36 @@ static const char *row_label(const panel_row_t *row)
 }
 
 /* The rail's layout: the rows that are there fill the softkeys from F1,
- * and BACK/EXIT keeps the last key (F5). A row that does not apply leaves
- * no gap, so ALARM is on F1 on Frequency's second level. Returns the row's
- * index in the page table, or -1 for an empty key. */
+ * BACK/EXIT keeps the last key (F5), and a PAGE row keeps the fourth key
+ * (F4) on every Options page so the page button never moves. A row that
+ * does not apply leaves no gap, so ALARM is on F1 on Frequency's second
+ * level. Returns the row's index in the page table, or -1 for an empty
+ * key. */
 static int rail_row_index(const app_t *a, const panel_page_t *pg, int slot)
 {
     if (!pg || slot < 0 || slot >= PANEL_RAIL_ROWS) return -1;
-    int content = 0, last_control = -1;
+    int last_control = -1, page_row = -1;
     for (int i = 0; i < pg->nrows; i++) {
         const panel_row_t *row = &pg->rows[i];
         if (!row_available(a, row)) continue;
         const char *lab = row_label(row);
         if (!lab || !lab[0]) continue;
-        if (row->kind == PANEL_BACK || row->kind == PANEL_EXIT) {
-            last_control = i;
-            continue;
-        }
-        if (content == slot) return i;
+        if (row->kind == PANEL_BACK || row->kind == PANEL_EXIT) last_control = i;
+        else if (row->kind == PANEL_PAGE && row->slot == PANEL_PAGE_VALUE_MORE) page_row = i;
+    }
+    const int page_slot = PANEL_RAIL_ROWS - 2;       /* F4 */
+    int content = 0;
+    for (int i = 0; i < pg->nrows; i++) {
+        const panel_row_t *row = &pg->rows[i];
+        if (!row_available(a, row)) continue;
+        const char *lab = row_label(row);
+        if (!lab || !lab[0]) continue;
+        if (row->kind == PANEL_BACK || row->kind == PANEL_EXIT) continue;
+        if (row->kind == PANEL_PAGE && row->slot == PANEL_PAGE_VALUE_MORE) continue;
+        if (content == slot && slot < (page_row >= 0 ? page_slot : PANEL_RAIL_ROWS - 1)) return i;
         content++;
     }
+    if (page_row >= 0 && slot == page_slot) return page_row;
     return (last_control >= 0 && slot == PANEL_RAIL_ROWS - 1) ? last_control : -1;
 }
 
@@ -352,27 +376,38 @@ static const char *choice_name(const panel_choice_t *c, int16_t v)
     return NULL;
 }
 
-/* The Options rails form a chain linked by MORE: the first level, its
- * second level, and so on. A MORE row says where its rail sits in that
- * chain: "1/2" is the first of two rails inside Options, and the last
- * rail needs no MORE row. Pages opened from a rail by their own row
- * (ALARM) are not MORE rails and are not counted. */
+/* The Options pages form a chain linked by PAGE: the first page, its
+ * second page, and so on. A PAGE row says where its rail sits in that
+ * chain ("1/2", "2/2") and pressing it cycles to the next page, wrapping
+ * round to the first. Pages opened from a rail by their own row (ALARM)
+ * are not PAGE rails and are not counted. */
 static void page_more_walk(const app_t *a, uint8_t id, uint8_t *path, int depth,
-                           uint8_t cur, uint8_t *total, uint8_t *cur_idx)
+                           uint8_t cur, uint8_t *total, uint8_t *cur_idx, uint8_t *ids)
 {
     if (id == 0 || id >= panel_npages || depth >= 8) return;
     for (int i = 0; i < depth; i++) if (path[i] == id) return;
     const panel_page_t *pg = page_by_id(id);
     if (!pg || !page_available(a, pg) || !page_has_content(a, pg)) return;
     path[depth] = id;
+    if (ids && *total < 8) ids[*total] = id;
     (*total)++;
     if (id == cur) *cur_idx = *total;
     for (int i = 0; i < pg->nrows; i++) {
         const panel_row_t *row = &pg->rows[i];
         if (row->kind != PANEL_PAGE || row->slot != PANEL_PAGE_VALUE_MORE ||
-            !row_available(a, row)) continue;
-        page_more_walk(a, row->page, path, depth + 1, cur, total, cur_idx);
+            !row_need_ok(a, row)) continue;
+        page_more_walk(a, row->page, path, depth + 1, cur, total, cur_idx, ids);
     }
+}
+
+/* The Options pages, in chain order from the first level. */
+static uint8_t page_more_list(const app_t *a, uint8_t *ids)
+{
+    uint8_t cur = a->panel_level ? a->panel_stack[a->panel_level - 1] : 0;
+    uint8_t root = a->panel_level ? a->panel_stack[0] : cur;
+    uint8_t path[8], total = 0, idx = 0;
+    page_more_walk(a, root, path, 0, cur, &total, &idx, ids);
+    return total;
 }
 
 static void page_more_text(const app_t *a, char *out, size_t cap)
@@ -380,7 +415,7 @@ static void page_more_text(const app_t *a, char *out, size_t cap)
     uint8_t cur = a->panel_level ? a->panel_stack[a->panel_level - 1] : 0;
     uint8_t root = a->panel_level ? a->panel_stack[0] : cur;
     uint8_t path[8], total = 0, idx = 0;
-    page_more_walk(a, root, path, 0, cur, &total, &idx);
+    page_more_walk(a, root, path, 0, cur, &total, &idx, NULL);
     if (!total) total = 1;
     if (!idx) idx = 1;
     snprintf(out, cap, "%u/%u", (unsigned)idx, (unsigned)total);
@@ -422,6 +457,9 @@ static void panel_value(const app_t *a, const panel_row_t *row, char *out, size_
         if (row->slot == PANEL_PAGE_VALUE_ALARM) alarm_state_text(a, out, cap);
         else if (row->slot == PANEL_PAGE_VALUE_MORE) page_more_text(a, out, cap);
         break;                                       /* no ">" glyph: a page summary or blank */
+    case PANEL_EXIT:
+        snprintf(out, cap, "EXIT");                  /* OPTIONS over EXIT */
+        break;
     default: break;
     }
 }
@@ -466,6 +504,33 @@ static void panel_push(struct app *a, uint8_t page)
     if (page == PANEL_NONE || page >= panel_npages) return;
     if (a->panel_level >= PANEL_STACK) return;
     a->panel_stack[a->panel_level++] = page;
+    a->panel_sel = (uint8_t)first_row(a, current_page(a));
+    a->panel_pick = 0;
+    a->dirty = true;
+}
+
+/* The Options pages are peers linked by PAGE: a press moves to the next
+ * rail in the chain, wrapping round to the first. The first page stays at
+ * the stack's root, so a nested rail (ALARM) still backs out to the page
+ * it was opened from and the page count stays right. */
+static void panel_page_cycle(struct app *a)
+{
+    uint8_t ids[8];
+    if (!a->panel_level) return;
+    uint8_t n = page_more_list(a, ids);
+    if (n < 2) return;
+    uint8_t cur = a->panel_stack[a->panel_level - 1];
+    int i = 0;
+    for (; i < n; i++) if (ids[i] == cur) break;
+    if (i >= n) return;
+    uint8_t next = ids[(i + 1) % n];
+    if (next == a->panel_stack[0]) {
+        a->panel_level = 1;                      /* wrapped to the first page */
+    } else if (a->panel_level < 2) {
+        a->panel_stack[a->panel_level++] = next; /* the page is a peer below */
+    } else {
+        a->panel_stack[a->panel_level - 1] = next;
+    }
     a->panel_sel = (uint8_t)first_row(a, current_page(a));
     a->panel_pick = 0;
     a->dirty = true;
@@ -527,7 +592,10 @@ static void panel_step(app_t *a, const panel_row_t *row, int dir)
         break;
     }
     case PANEL_PAGE:
-        if (dir > 0) panel_push(a, row->page);
+        if (dir > 0) {
+            if (row->slot == PANEL_PAGE_VALUE_MORE) panel_page_cycle(a);
+            else panel_push(a, row->page);
+        }
         break;
     case PANEL_BACK:
         if (dir > 0) panel_back(a);

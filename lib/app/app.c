@@ -2109,7 +2109,7 @@ void app_build_view(app_t *a)
         key(v, 3, "-", 0);
         key(v, 4, "BACK", 0);
     }
-    else if (panel_page_for(a) != PANEL_NONE) key(v, 4, "OPTIONS", 0); /* the function's own menu */
+    else if (panel_page_for(a) != PANEL_NONE) key(v, 4, "OPTIONS", "EDIT"); /* the function's own menu */
     else if (a->fn == MEAS_DCI || a->fn == MEAS_ACI) {
         key(v, 4, "INPUT", r >= READOUT_CURRENT_A_FIRST ? "A" : "mA");
         if (!app_jack_avail(a)) v->key_off |= 1u << 4;          /* the board has no A-jack rows */

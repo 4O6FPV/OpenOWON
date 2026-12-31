@@ -302,14 +302,16 @@ static void test_the_cursor_steps_over_an_empty_row(void)
 {
     app_select(&app, MEAS_DCV);
     app_key(&app, KEY_F5);                         /* Options: the common page */
-    app_key(&app, KEY_F4);                         /* More: the second level */
+    app_key(&app, KEY_F4);                         /* PAGE 1/2: the second page */
     TEST_ASSERT_EQUAL_INT(0, panel_rail_cursor(&app));   /* dBm REF */
     app_key(&app, KEY_DOWN);
     TEST_ASSERT_EQUAL_INT(1, panel_rail_cursor(&app));   /* ALARM */
-    app_key(&app, KEY_DOWN);                       /* the blank row is no key */
-    TEST_ASSERT_EQUAL_INT(4, panel_rail_cursor(&app));   /* BACK */
+    app_key(&app, KEY_DOWN);
+    TEST_ASSERT_EQUAL_INT(3, panel_rail_cursor(&app));   /* PAGE 2/2 on F4, over empty F3 */
+    app_key(&app, KEY_DOWN);
+    TEST_ASSERT_EQUAL_INT(4, panel_rail_cursor(&app));   /* OPTIONS EXIT */
     app_key(&app, KEY_UP);
-    TEST_ASSERT_EQUAL_INT(1, panel_rail_cursor(&app));
+    TEST_ASSERT_EQUAL_INT(3, panel_rail_cursor(&app));
 }
 
 /* The rail: the rows are the softkeys, and the measurement stays on screen. */
@@ -321,12 +323,13 @@ static void test_the_rail_puts_the_rows_in_the_softkeys(void)
     TEST_ASSERT_EQUAL_STRING("INPUT", app.view.key_label[0]);
     TEST_ASSERT_EQUAL_STRING("SPEED", app.view.key_label[1]);
     TEST_ASSERT_EQUAL_STRING("THEME", app.view.key_label[2]);
-    TEST_ASSERT_EQUAL_STRING("MORE", app.view.key_label[3]);
-    TEST_ASSERT_EQUAL_STRING("BACK", app.view.key_label[4]);
+    TEST_ASSERT_EQUAL_STRING("PAGE", app.view.key_label[3]);
+    TEST_ASSERT_EQUAL_STRING("OPTIONS", app.view.key_label[4]);
     TEST_ASSERT_EQUAL_STRING("mA", app.view.key_value[0]);
     TEST_ASSERT_EQUAL_STRING("LOW", app.view.key_value[1]);
     TEST_ASSERT_EQUAL_STRING("stock", app.view.key_value[2]);
-    TEST_ASSERT_EQUAL_STRING("1/2", app.view.key_value[3]);   /* the two Options rails */
+    TEST_ASSERT_EQUAL_STRING("1/2", app.view.key_value[3]);   /* the two Options pages */
+    TEST_ASSERT_EQUAL_STRING("EXIT", app.view.key_value[4]);  /* OPTIONS over EXIT */
     TEST_ASSERT_TRUE(app.view.key_sel & 1u);              /* the cursor is on it */
 }
 
@@ -470,14 +473,15 @@ static void test_the_range_key_opens_the_modal_for_the_highlighted_row(void)
     TEST_ASSERT_EQUAL_INT(APP_NSPEED, panel_pick_count(&app));
 }
 
-/* With BACK under the cursor, the Range key carries out BACK, as F5 does. */
+/* With OPTIONS EXIT under the cursor, the Range key closes the whole
+ * Options menu, as F5 does. */
 static void test_the_range_key_carries_out_back(void)
 {
     app_select(&app, MEAS_DCV);
     app_key(&app, KEY_F5);                         /* Options: the common page */
-    for (int i = 0; i < 4; i++) app_key(&app, KEY_DOWN);   /* the cursor to BACK */
+    for (int i = 0; i < 4; i++) app_key(&app, KEY_DOWN);   /* the cursor to OPTIONS EXIT */
     TEST_ASSERT_EQUAL_INT(4, panel_rail_cursor(&app));
-    app_key(&app, KEY_LEFT);                      /* the Range key: back */
+    app_key(&app, KEY_LEFT);                      /* the Range key: exit */
     TEST_ASSERT_EQUAL_UINT8(0, app.panel_level);  /* the panel is closed */
 }
 
@@ -573,28 +577,34 @@ static void test_the_dbm_ref_row_is_only_on_the_volts_screens(void)
     char value[16];
     app_select(&app, MEAS_DCV);
     app_key(&app, KEY_F5);                         /* Options */
-    app_key(&app, KEY_F4);                         /* More: the second level */
+    app_key(&app, KEY_F4);                         /* PAGE 1/2: the second page */
     TEST_ASSERT_TRUE(panel_rail_row(&app, 0, &label, value, sizeof value));
     TEST_ASSERT_EQUAL_STRING("dBm REF", label);
-    app_key(&app, KEY_F5);                         /* back to the first level */
+    app_key(&app, KEY_F4);                         /* PAGE 2/2 on F4: cycle back to page 1 */
     TEST_ASSERT_EQUAL_UINT8(1, app.panel_level);
-    app_key(&app, KEY_F5);                         /* back out of the page */
+    app_key(&app, KEY_F5);                         /* OPTIONS EXIT: close */
+    TEST_ASSERT_EQUAL_UINT8(0, app.panel_level);
     app_select(&app, MEAS_CAP);
     app_key(&app, KEY_F5);                         /* Options */
-    app_key(&app, KEY_F4);                         /* More: the second level */
+    app_key(&app, KEY_F4);                         /* PAGE 1/2: the second page */
     TEST_ASSERT_TRUE(panel_rail_row(&app, 0, &label, value, sizeof value));
     TEST_ASSERT_EQUAL_STRING("ALARM", label);      /* dBm REF is absent, no gap */
     TEST_ASSERT_FALSE(panel_rail_row(&app, 1, &label, value, sizeof value));
+    TEST_ASSERT_FALSE(panel_rail_row(&app, 2, &label, value, sizeof value));
+    TEST_ASSERT_TRUE(panel_rail_row(&app, 3, &label, value, sizeof value));  /* PAGE stays on F4 */
+    TEST_ASSERT_EQUAL_STRING("PAGE", label);
+    TEST_ASSERT_EQUAL_STRING("2/2", value);
     TEST_ASSERT_TRUE(panel_rail_row(&app, 4, &label, value, sizeof value));
-    TEST_ASSERT_EQUAL_STRING("BACK", label);
+    TEST_ASSERT_EQUAL_STRING("OPTIONS", label);
+    TEST_ASSERT_EQUAL_STRING("EXIT", value);
 }
 
 
 /* ---- the alarm's own rail -------------------------------------------------- */
 
-/* The common rail's second level overflows from the first: three shared
- * rows, MORE and BACK; the dBm reference and the alarm are on the second
- * level (the alarm's power-up preference lives in Utility, not here). */
+/* The common rail's second page overflows from the first: three shared
+ * rows, PAGE 1/2 and OPTIONS EXIT; the dBm reference and the alarm are on
+ * page 2/2 (the alarm's power-up preference lives in Utility, not here). */
 static void test_the_more_rail_overflows_to_a_second_level(void)
 {
     const char *label = NULL;
@@ -605,22 +615,28 @@ static void test_the_more_rail_overflows_to_a_second_level(void)
     TEST_ASSERT_EQUAL_STRING("SPEED", app.view.key_label[0]);
     TEST_ASSERT_EQUAL_STRING("BEEPER", app.view.key_label[1]);
     TEST_ASSERT_EQUAL_STRING("THEME", app.view.key_label[2]);
-    TEST_ASSERT_EQUAL_STRING("MORE", app.view.key_label[3]);
+    TEST_ASSERT_EQUAL_STRING("PAGE", app.view.key_label[3]);
     TEST_ASSERT_EQUAL_STRING("1/2", app.view.key_value[3]);
-    TEST_ASSERT_EQUAL_STRING("BACK", app.view.key_label[4]);
-    app_key(&app, KEY_F4);                         /* More: the second level */
+    TEST_ASSERT_EQUAL_STRING("OPTIONS", app.view.key_label[4]);
+    TEST_ASSERT_EQUAL_STRING("EXIT", app.view.key_value[4]);
+    app_key(&app, KEY_F4);                         /* PAGE 1/2: the second page */
     TEST_ASSERT_TRUE(panel_rail_row(&app, 0, &label, value, sizeof value));
     TEST_ASSERT_EQUAL_STRING("dBm REF", label);
     TEST_ASSERT_TRUE(panel_rail_row(&app, 1, &label, value, sizeof value));
     TEST_ASSERT_EQUAL_STRING("ALARM", label);
     TEST_ASSERT_EQUAL_STRING("OFF", value);
-    TEST_ASSERT_FALSE(panel_rail_row(&app, 2, &label, value, sizeof value)); /* no AT PWR, no gap */
-    TEST_ASSERT_FALSE(panel_rail_row(&app, 3, &label, value, sizeof value)); /* blank */
+    TEST_ASSERT_FALSE(panel_rail_row(&app, 2, &label, value, sizeof value)); /* blank F3 */
+    TEST_ASSERT_TRUE(panel_rail_row(&app, 3, &label, value, sizeof value));
+    TEST_ASSERT_EQUAL_STRING("PAGE", label);
+    TEST_ASSERT_EQUAL_STRING("2/2", value);
     TEST_ASSERT_TRUE(panel_rail_row(&app, 4, &label, value, sizeof value));
-    TEST_ASSERT_EQUAL_STRING("BACK", label);
-    app_key(&app, KEY_F5);                         /* BACK to the first level */
+    TEST_ASSERT_EQUAL_STRING("OPTIONS", label);
+    TEST_ASSERT_EQUAL_STRING("EXIT", value);
+    app_key(&app, KEY_F4);                         /* PAGE 2/2 on F4: cycle back to page 1 */
     TEST_ASSERT_EQUAL_UINT8(1, app.panel_level);
-    app_key(&app, KEY_F5);                         /* BACK out */
+    app_build_view(&app);
+    TEST_ASSERT_EQUAL_STRING("SPEED", app.view.key_label[0]);
+    app_key(&app, KEY_F5);                         /* OPTIONS EXIT: from page 1 */
     TEST_ASSERT_EQUAL_UINT8(0, app.panel_level);
 }
 
@@ -635,17 +651,26 @@ static void test_the_current_rail_overflows_to_its_second_level(void)
     TEST_ASSERT_TRUE(panel_rail_row(&app, 0, &label, value, sizeof value));
     TEST_ASSERT_EQUAL_STRING("INPUT", label);
     TEST_ASSERT_TRUE(panel_rail_row(&app, 3, &label, value, sizeof value));
-    TEST_ASSERT_EQUAL_STRING("MORE", label);
+    TEST_ASSERT_EQUAL_STRING("PAGE", label);
     TEST_ASSERT_EQUAL_STRING("1/2", value);
     app_key(&app, KEY_F4);
     TEST_ASSERT_TRUE(panel_rail_row(&app, 0, &label, value, sizeof value));
     TEST_ASSERT_EQUAL_STRING("BEEPER", label);
     TEST_ASSERT_TRUE(panel_rail_row(&app, 1, &label, value, sizeof value));
     TEST_ASSERT_EQUAL_STRING("ALARM", label);
-    TEST_ASSERT_FALSE(panel_rail_row(&app, 2, &label, value, sizeof value)); /* no AT PWR, no gap */
-    TEST_ASSERT_FALSE(panel_rail_row(&app, 3, &label, value, sizeof value));
+    TEST_ASSERT_FALSE(panel_rail_row(&app, 2, &label, value, sizeof value));
+    TEST_ASSERT_TRUE(panel_rail_row(&app, 3, &label, value, sizeof value));
+    TEST_ASSERT_EQUAL_STRING("PAGE", label);
+    TEST_ASSERT_EQUAL_STRING("2/2", value);
     TEST_ASSERT_TRUE(panel_rail_row(&app, 4, &label, value, sizeof value));
-    TEST_ASSERT_EQUAL_STRING("BACK", label);
+    TEST_ASSERT_EQUAL_STRING("OPTIONS", label);
+    TEST_ASSERT_EQUAL_STRING("EXIT", value);
+    app_key(&app, KEY_F4);                         /* PAGE 2/2 on F4: cycle to page 1 */
+    TEST_ASSERT_EQUAL_UINT8(1, app.panel_level);
+    TEST_ASSERT_TRUE(panel_rail_row(&app, 0, &label, value, sizeof value));
+    TEST_ASSERT_EQUAL_STRING("INPUT", label);
+    app_key(&app, KEY_F5);                         /* OPTIONS EXIT: close */
+    TEST_ASSERT_EQUAL_UINT8(0, app.panel_level);
 }
 
 /* The alarm row is only where the screen has an alarm: continuity and diode
@@ -658,10 +683,10 @@ static void test_the_alarm_row_is_only_on_screens_with_an_alarm(void)
     char value[24];
     app_select(&app, MEAS_CONT);
     app_key(&app, KEY_F5);
-    TEST_ASSERT_FALSE(panel_rail_row(&app, 3, &label, value, sizeof value)); /* no MORE */
+    TEST_ASSERT_FALSE(panel_rail_row(&app, 3, &label, value, sizeof value)); /* no PAGE */
     TEST_ASSERT_TRUE(panel_rail_row(&app, 4, &label, value, sizeof value));
-    TEST_ASSERT_EQUAL_STRING("BACK", label);
-    app_key(&app, KEY_F4);                         /* no MORE to open */
+    TEST_ASSERT_EQUAL_STRING("OPTIONS", label);
+    app_key(&app, KEY_F4);                         /* no PAGE to cycle */
     TEST_ASSERT_EQUAL_UINT8(1, app.panel_level);
     panel_close(&app);
     app_select(&app, MEAS_DIODE);
@@ -673,13 +698,16 @@ static void test_the_alarm_row_is_only_on_screens_with_an_alarm(void)
     app_key(&app, KEY_F4);
     TEST_ASSERT_TRUE(panel_rail_row(&app, 1, &label, value, sizeof value));
     TEST_ASSERT_EQUAL_STRING("ALARM", label);
-    TEST_ASSERT_FALSE(panel_rail_row(&app, 2, &label, value, sizeof value)); /* AT PWR is in Utility */
+    TEST_ASSERT_FALSE(panel_rail_row(&app, 2, &label, value, sizeof value));
+    TEST_ASSERT_TRUE(panel_rail_row(&app, 3, &label, value, sizeof value));
+    TEST_ASSERT_EQUAL_STRING("PAGE", label);
+    TEST_ASSERT_EQUAL_STRING("2/2", value);
 }
 
-/* A rail never shows a ">" arrow or the last rail's number: the MORE row
- * counts the rails in its chain (1/2 for Options and its second level).
- * The alarm's rail is opened by the ALARM row and is not counted; only
- * the first level carries MORE. */
+/* The PAGE row counts the Options pages (1/2, 2/2) and pressing it
+ * cycles through them, wrapping from the last page back to the first.
+ * The alarm's rail is opened by the ALARM row and is not counted; it keeps
+ * BACK on its fifth key and is not part of the cycling. */
 static void test_the_more_row_counts_the_options_pages(void)
 {
     const char *label = NULL;
@@ -687,30 +715,46 @@ static void test_the_more_row_counts_the_options_pages(void)
     app_select(&app, MEAS_DCV);
     app_key(&app, KEY_F5);
     TEST_ASSERT_TRUE(panel_rail_row(&app, 3, &label, value, sizeof value));
-    TEST_ASSERT_EQUAL_STRING("MORE", label);
+    TEST_ASSERT_EQUAL_STRING("PAGE", label);
     TEST_ASSERT_EQUAL_STRING("1/2", value);
-    app_key(&app, KEY_F4);                         /* MORE: the second level */
+    app_key(&app, KEY_F4);                         /* PAGE 1/2: the second page */
+    TEST_ASSERT_EQUAL_UINT8(2, app.panel_level);
     TEST_ASSERT_TRUE(panel_rail_row(&app, 0, &label, value, sizeof value));
     TEST_ASSERT_EQUAL_STRING("dBm REF", label);
     TEST_ASSERT_TRUE(panel_rail_row(&app, 1, &label, value, sizeof value));
     TEST_ASSERT_EQUAL_STRING("ALARM", label);
     TEST_ASSERT_EQUAL_STRING("OFF", value);
-    TEST_ASSERT_FALSE(panel_rail_row(&app, 3, &label, value, sizeof value)); /* no second MORE */
+    TEST_ASSERT_FALSE(panel_rail_row(&app, 2, &label, value, sizeof value)); /* blank F3 */
+    TEST_ASSERT_TRUE(panel_rail_row(&app, 3, &label, value, sizeof value));
+    TEST_ASSERT_EQUAL_STRING("PAGE", label);
+    TEST_ASSERT_EQUAL_STRING("2/2", value);
     TEST_ASSERT_TRUE(panel_rail_row(&app, 4, &label, value, sizeof value));
-    TEST_ASSERT_EQUAL_STRING("BACK", label);
+    TEST_ASSERT_EQUAL_STRING("OPTIONS", label);
+    TEST_ASSERT_EQUAL_STRING("EXIT", value);
     app_key(&app, KEY_F2);                         /* ALARM: its own rail */
     TEST_ASSERT_EQUAL_UINT8(3, app.panel_level);
     TEST_ASSERT_TRUE(panel_rail_row(&app, 0, &label, value, sizeof value));
     TEST_ASSERT_EQUAL_STRING("ALARM", label);
     TEST_ASSERT_EQUAL_STRING("OFF", value);
+    TEST_ASSERT_TRUE(panel_rail_row(&app, 4, &label, value, sizeof value));
+    TEST_ASSERT_EQUAL_STRING("BACK", label);       /* nested: still BACK */
+    TEST_ASSERT_EQUAL_STRING("", value);
     for (int i = 0; i < PANEL_RAIL_ROWS; i++) {
         if (panel_rail_row(&app, i, &label, value, sizeof value)) {
-            TEST_ASSERT_TRUE(strcmp("MORE", label) != 0);
+            TEST_ASSERT_TRUE(strcmp("PAGE", label) != 0);
             TEST_ASSERT_TRUE(strcmp(">", value) != 0);
-            TEST_ASSERT_TRUE(strcmp("2/2", value) != 0);
-            TEST_ASSERT_TRUE(strcmp("3/3", value) != 0);
         }
     }
+    app_key(&app, KEY_F5);                         /* BACK: to page 2/2 */
+    TEST_ASSERT_EQUAL_UINT8(2, app.panel_level);
+    app_key(&app, KEY_F4);                         /* PAGE 2/2 on F4: cycle to page 1 */
+    TEST_ASSERT_EQUAL_UINT8(1, app.panel_level);
+    app_build_view(&app);
+    TEST_ASSERT_EQUAL_STRING("PAGE", app.view.key_label[3]);
+    TEST_ASSERT_EQUAL_STRING("1/2", app.view.key_value[3]);
+    app_key(&app, KEY_F4);                         /* PAGE 1/2: page 2 again */
+    app_key(&app, KEY_F5);                         /* OPTIONS EXIT: closes it all */
+    TEST_ASSERT_EQUAL_UINT8(0, app.panel_level);
 }
 
 /* The Options rail's ALARM button says OFF when disarmed and its threshold
@@ -833,16 +877,20 @@ static void test_the_cursor_starts_on_the_first_available_row(void)
     char value[24];
     app_select(&app, MEAS_OHM2);
     app_key(&app, KEY_F5);
-    app_key(&app, KEY_F4);                         /* More: the second level */
+    app_key(&app, KEY_F4);                         /* PAGE 1/2: the second page */
     TEST_ASSERT_EQUAL_INT(0, panel_rail_cursor(&app));   /* ALARM on F1, not a gap */
     panel_close(&app);
 
     app_select(&app, MEAS_FREQ);
     app_key(&app, KEY_F5);
-    app_key(&app, KEY_F4);                         /* More: the second level */
+    app_key(&app, KEY_F4);                         /* PAGE 1/2: the second page */
     TEST_ASSERT_EQUAL_STRING("ALARM", panel_rail_row(&app, 0, &label, value, sizeof value) ? label : "");
     TEST_ASSERT_EQUAL_INT(0, panel_rail_cursor(&app));   /* ALARM on F1, no gap */
-    TEST_ASSERT_FALSE(panel_rail_row(&app, 1, &label, value, sizeof value)); /* no MORE page here */
+    TEST_ASSERT_FALSE(panel_rail_row(&app, 1, &label, value, sizeof value));
+    TEST_ASSERT_FALSE(panel_rail_row(&app, 2, &label, value, sizeof value));
+    TEST_ASSERT_TRUE(panel_rail_row(&app, 3, &label, value, sizeof value));  /* PAGE stays on F4 */
+    TEST_ASSERT_EQUAL_STRING("PAGE", label);
+    TEST_ASSERT_EQUAL_STRING("2/2", value);
     panel_close(&app);
 
     app_select(&app, MEAS_CONT);

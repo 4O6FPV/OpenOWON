@@ -1,6 +1,7 @@
 # The panel framework (docs/ui-panel-framework.md): F5 opens the function's
-# own menu ("OPTIONS"), the INPUT row picks the jack, F5 goes back. Each
-# expect is a check.
+# own menu ("OPTIONS" over "EDIT"; "OPTIONS" over "EXIT" inside), the INPUT
+# row picks the jack, and OPTIONS EXIT closes the whole menu. Each expect is
+# a check.
 
 # DC current on the mA jack.
 set dci 0.25
@@ -8,10 +9,15 @@ key I
 run 2000
 expect reading 250.00
 expect range AUTO 500 mA
+expect label5 OPTIONS
+expect key5 EDIT
 
-# F5 is "OPTIONS" here: the panel opens over the measurement.
+# F5 is "OPTIONS EDIT" here: the panel opens over the measurement, and the
+# same key now reads EXIT.
 key F5
 run 500
+expect label5 OPTIONS
+expect key5 EXIT
 shot build/sim-panel-dc-current.bmp
 
 # The INPUT row: F1 opens the modal with the two jacks, and F1 again cycles

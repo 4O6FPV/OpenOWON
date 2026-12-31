@@ -1,8 +1,8 @@
 # The panel's keys (docs/decisions.md): the Range key acts on the row under the
 # cursor, the modal belongs to the key that opened it, and the dBm
-# reference has a modal of its own. Options (F5) overflows to a second level
-# on MORE (fourth key), which counts the Options rails. Each expect is
-# a check.
+# reference has a modal of its own. Options (F5) overflows to a second page
+# on PAGE (fourth key), which counts the Options pages and cycles. Each
+# expect is a check.
 
 set dcv 1.5
 run 3000              # the meter starts on DC volts
@@ -10,16 +10,17 @@ expect reading 1.5000
 expect func DCV
 
 # F5 is "Options": the common page, with the reading still on screen. Three
-# shared rows, MORE on the fourth key (1/2: Options and its second level)
-# and BACK on the fifth.
+# shared rows, PAGE 1/2 on the fourth key (cycling to the second page) and
+# OPTIONS EXIT on the fifth.
 key F5
 run 500
 expect key1 LOW            # the speed
 expect key2 ON             # the beeper
 expect key3 stock          # the theme
-expect label4 MORE           # the rest is on the second level
+expect label4 PAGE         # the rest is on the second page
 expect key4 1/2
-expect key5                # Back has no value
+expect label5 OPTIONS      # the exit from Options
+expect key5 EXIT
 
 # The modal belongs to the key that opened it: another soft key closes it,
 # and the value under the cursor does not move.
@@ -52,15 +53,20 @@ expect key1 HIGH
 key F5              # close the modal
 run 300
 
-# MORE on the fourth key: the second level of the common rail, the dBm
-# reference and the alarm (its power-up preference lives in Utility).
-key F4              # MORE
+# PAGE 1/2 on the fourth key cycles to page 2/2: the dBm reference and the
+# alarm (its power-up preference lives in Utility), PAGE 2/2 back, and the
+# Options exit.
+key F4              # PAGE 1/2
 run 300
 expect key1 600 Ω          # the dBm reference
 expect label2 ALARM
 expect key2 OFF            # its button says OFF or the threshold
-expect key3                # blank: no AT PWR row, no gap
-expect key5                # Back has no value
+expect label3              # F3 empty: PAGE stays on F4
+expect key3
+expect label4 PAGE         # PAGE 2/2 cycles back to page 1
+expect key4 2/2
+expect label5 OPTIONS
+expect key5 EXIT
 
 # The dBm reference has a modal of its own: the impedances.
 key F1              # the dBm reference row: the modal opens
@@ -71,29 +77,47 @@ expect key1 800 Ω
 key F5              # close the modal
 run 300
 
-# The Range key carries out BACK when BACK is under the cursor; the
-# cursor steps over the empty keys.
+# The Range key cycles the page when PAGE is under the cursor; the cursor
+# steps over the empty keys.
 key DOWN            # the cursor moves to ALARM
 run 300
-key DOWN            # the cursor moves to Back (over the empty keys)
+key DOWN            # over the empty F3 to PAGE 2/2
 run 300
-key LEFT            # the Range key: back to the first level
+key DOWN            # the cursor moves to OPTIONS EXIT
+run 300
+key UP              # back onto PAGE 2/2
+run 300
+key LEFT            # the Range key: page 2/2 cycles back to page 1
 run 500
-expect label4 MORE
+expect label4 PAGE
 expect key4 1/2
 
 # The dBm reference is the volts' business: on another screen it is absent
-# and the rows after it close up, so the alarm is on F1. Back keeps its own.
+# and the rows after it close up, so the alarm is on F1.
 key CAP
 run 500
 key F5
 run 500
 expect key1 HIGH    # the speed, where the scenario left it
-expect label4 MORE
+expect label4 PAGE
 expect key4 1/2
-key F4              # the second level
+key F4              # PAGE 1/2: page 2/2
 run 300
 expect label1 ALARM # no dBm reference here: ALARM compacts to F1
 expect key1 OFF
-expect key2         # no gap
-expect label5 BACK  # and Back keeps the last key
+expect label2       # no row fills F2
+expect key2
+expect label3       # F3 empty: PAGE stays on F4
+expect key3
+expect label4 PAGE  # PAGE 2/2 on the fourth key
+expect key4 2/2
+expect label5 OPTIONS
+expect key5 EXIT
+key F4              # PAGE 2/2: cycle back to page 1
+run 300
+expect label4 PAGE
+expect key4 1/2
+key F5              # OPTIONS EXIT: closes the menu
+run 300
+expect label5 OPTIONS
+expect key5 EDIT    # back on the measurement: Options over EDIT

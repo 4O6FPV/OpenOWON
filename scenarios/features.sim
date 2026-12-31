@@ -325,15 +325,19 @@ expect sub 0.7746 V AC   REF 600 Ω
 shot build/sim-46-dbm.bmp
 key F5                    # Options: the common rail
 run 300
-expect label4 MORE
+expect label4 PAGE
 expect key4 1/2
 expect key2 ON
-key F4                    # MORE: the second level
+key F4                    # PAGE 1/2: page 2/2
 run 300
 expect key1 600 Ω
-key F5
+expect label3
+expect key3
+expect label4 PAGE
+expect key4 2/2
+key F4                    # PAGE 2/2: cycle back to page 1
 run 300
-key F5
+key F5                    # OPTIONS EXIT: closes the menu
 run 300
 key MATH                   # dB
 run 1500
