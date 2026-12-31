@@ -492,13 +492,14 @@ A record written by the firmware before the 256-byte layout sits in a
 128-byte slot, so the boot reads that layout first and the 256-byte layout
 after it - reading the old one first matters, because the new layout's
 scan can still see an old record that happens to sit on a 256-byte
-boundary, and that one is not the newest. Going back to a pre-shelf
-firmware keeps the preferences while the record is 56 bytes (a 256-byte
-slot starts on a 128-byte boundary and 56 fits its 112-byte payload); once
-the map grows the record past 112 bytes its 128-byte scan rejects it.
-Going back to the 232-byte shelf firmware loads the 56 preference bytes
-but none of the map fields. The calibration is in a different part of the
-flash and is not touched.
+boundary, and that one is not the newest. If the card is still there, a
+pre-shelf firmware keeps the preferences while the record is 56 bytes (a
+256-byte slot starts on a 128-byte boundary and 56 fits its 112-byte
+payload); once the map grows the record past 112 bytes its 128-byte scan
+rejects it. The 232-byte shelf firmware (0.2.6-rc1) loads the 56 preference
+bytes but none of the map fields. This only matters if the card is still
+there: every install clears it ([install.md](install.md)). The calibration
+is in a different part of the flash and is not touched.
 
 ## Not yet built
 

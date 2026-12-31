@@ -227,22 +227,24 @@ because the length tells older layouts apart. The store's records come in
 hold eight records.
 
 **A record written by an older pre-shelf firmware is a 128 byte slot.**
-`app_init` reads the old layout first and carries it over, so the
-preferences survive the change; only the new shared fields start at their
-defaults. The old **232-byte eight-shelf card** (0.2.6-rc1) still loads its
-preferences 0..55; `settings_apply` skips bytes 56..231 by length
-(`SETTINGS_OLD_SHELF_LEN`) so old shelf data is never read as map fields.
-The calibration, the log and the saved readings are elsewhere in flash and
-are not touched.
+`app_init` reads the old layout first and carries it over; only the new
+shared fields start at their defaults. The old **232-byte eight-shelf card**
+(0.2.6-rc1) still loads its preferences 0..55; `settings_apply` skips
+bytes 56..231 by length (`SETTINGS_OLD_SHELF_LEN`) so old shelf data is
+never read as map fields.
 
-Going the other way: a 0.2.6-rc1 firmware reads a 256-byte slot and loads
-the 56 preference bytes (so preferences survive going back one version),
-and its shelf read does not trigger because the new record is at most 231
-bytes. Going back to a pre-shelf 128-byte firmware keeps the preferences
-while the record is 56 bytes (a 256-byte slot starts on a 128-byte
-boundary and 56 fits its 112-byte payload); once the map grows the record
-past 112 bytes the old scan rejects it and that firmware starts from
-defaults. The calibration is untouched, so the meter keeps its accuracy.
+Going the other way, if the card is still there: a 0.2.6-rc1 firmware reads
+a 256-byte slot and loads the 56 preference bytes (its shelf read does not
+trigger because the new record is at most 231 bytes). A pre-shelf 128-byte
+firmware keeps the preferences while the record is 56 bytes (a 256-byte
+slot starts on a 128-byte boundary and 56 fits its 112-byte payload); once
+the map grows the record past 112 bytes the old scan rejects it and that
+firmware starts from defaults.
+
+**All of this only matters if the record is still there.** Every install
+clears the settings, the log and the saved readings
+([bootloader.md](bootloader.md), "What an update erases"). The calibration
+is untouched.
 [settings-record.md](settings-record.md) is the same ground in plain
 language, for anyone who does not read the code.
 
