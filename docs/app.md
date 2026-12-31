@@ -442,8 +442,9 @@ autorange, period mode, dBm reference, continuity threshold, beeper,
 backlight, theme, every Utility menu row, and the recording mode and interval) in two 2 KB pages at 0x0803B800, with append-only 256-byte
 records. The record itself is the 56 legacy preference bytes plus the
 shared fields allocated in `lib/app/settings_record.map` (currently none:
-the written record is 56 bytes with 184 bytes of payload free; the old
-per-function shelves `app_t.pset` are gone). Each record has a sequence
+the written record is 56 bytes with 175 bytes of new-format space free; the
+new format stops at 231 bytes so 0.2.6-rc1 never reads it as shelves, and
+the old per-function shelves `app_t.pset` are gone). Each record has a sequence
 number and CRC32, and the magic word is
 written last.
 
@@ -474,10 +475,12 @@ A record written by the firmware before the 256-byte layout sits in a
 after it - reading the old one first matters, because the new layout's
 scan can still see an old record that happens to sit on a 256-byte
 boundary, and that one is not the newest. Going back to a pre-shelf
-firmware does lose the settings: its 128-byte scan does not find a
-256-byte record. Going back to the 232-byte shelf firmware loads the 56
-preference bytes but none of the map fields. The calibration is in a
-different part of the flash and is not touched.
+firmware keeps the preferences while the record is 56 bytes (a 256-byte
+slot starts on a 128-byte boundary and 56 fits its 112-byte payload); once
+the map grows the record past 112 bytes its 128-byte scan rejects it.
+Going back to the 232-byte shelf firmware loads the 56 preference bytes
+but none of the map fields. The calibration is in a different part of the
+flash and is not touched.
 
 ## Not yet built
 

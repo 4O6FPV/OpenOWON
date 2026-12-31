@@ -117,28 +117,30 @@ of planned features is too wasteful. The shelves are therefore **gone**
 The card still starts with the **same 56 preference bytes at 0..55** - byte
 for byte unchanged, never renumbered. After them is **shared storage** that
 features allocate from one table, `lib/app/settings_record.map`. Today that
-table is empty, so the record written is **56 bytes** and **184 bytes** of
-the 240-byte payload are free for future features.
+table is empty, so the record written is **56 bytes** and **175 bytes** are
+free for future features. The new format stops at 231 bytes: 0.2.6-rc1
+reads any record of 232 bytes or more as its old shelf layout, so 9 of the
+240 slot bytes stay unused on purpose.
 
 | Part | Bytes | What |
 | --- | --- | --- |
 | The old preferences | 0-55 | **byte for byte unchanged** - the same 56 values in the same places |
-| Shared fields | 56 onward | allocated explicitly in `settings_record.map`; none today, 184 bytes free |
+| Shared fields | 56-230 | allocated explicitly in `settings_record.map`; none today, 175 bytes free |
 
 The map is the note card's table of contents. A feature that needs to
 remember something asks the map tool (`scripts/record-map.py --add`) for
-the bits or bytes it needs; the tool picks the next aligned place, checks
-nothing overlaps or runs past byte 239, and updates the generated C
-header (`lib/app/settings_record_map.h`). A yes/no option costs **1 bit**,
-not 22 bytes of per-function shelves; a per-function option costs only the
+the bits or bytes it needs; the tool appends the next aligned place, checks
+nothing overlaps or reaches byte 231, and updates the generated C header
+(`lib/app/settings_record_map.h`). A yes/no option costs **1 bit**, not 22
+bytes of per-function shelves; a per-function option costs only the
 functions it exists for; a number costs its width, only where needed.
 
 The alarm is the first planned consumer: 9 thresholds x 16 bits (3
 significant digits + decimal exponent, 18 bytes), 2 bytes of state bits,
 and its steps kept in RAM only (0 bytes) - **20 bytes** instead of 160
-bytes of shelves plus 50 bytes of alarm fields. That leaves 164 of the 240
-payload bytes free. (It is not on this branch yet; the alarm PR adds those
-rows with the same tool.)
+bytes of shelves plus 50 bytes of alarm fields. That leaves 155 of the
+231-byte new-format space free. (It is not on this branch yet; the alarm
+PR adds those rows with the same tool.)
 
 ### What a shared field looks like
 
@@ -187,7 +189,7 @@ a later move to smaller slots would need a compatibility path.
 **Less RAM, not more.** The old shelf array was 176 bytes; it is gone. The
 RAM working copy of the card is still 240 bytes (`SETTINGS_MAX_LEN`), and
 the shared fields live in `app_t.extra`, sized by the map (a 4-byte
-minimum while the map is empty; it grows only as fields are allocated).
+minimum always; it grows only as fields are allocated).
 So this work returns the shelf RAM rather than spending more.
 
 ## 4. Getting the settings across
@@ -204,35 +206,40 @@ are old shelf data and the new reader skips them by length
 (`SETTINGS_OLD_SHELF_LEN`), so old shelf bytes never become map fields.
 They were never used anyway.
 
-**Going down to the 232-byte shelf firmware:** the new card is shorter (or
-in the same 256-byte slot), so the old shelf read (which requires at least
-232 bytes) does not trigger, while the 56 preference bytes still load.
-Your preferences survive going back one version; map fields are lost.
+**Going down to the 232-byte shelf firmware:** the new card is at most 231
+bytes (in the same 256-byte slot), so the old shelf read (which requires at
+least 232 bytes) does not trigger, while the 56 preference bytes still
+load. Your preferences survive going back one version; map fields are lost.
 
-**Going down to a pre-shelf firmware:** your settings are lost. That old
-firmware looks for a note card in 128-byte slots and does not find one, so
-it starts from defaults. Your *accuracy* is untouched - the calibration is
-in a different place and is never written - and your recorded data is
-untouched. But your preferences, including the range of each function, are
-gone until you set them again. (Verified by a test that reads a
-new-format card with the old layout and gets nothing.)
+**Going down to a pre-shelf firmware:** while the record is the current 56
+bytes, your preferences still survive. The old firmware looks for note
+cards in 128-byte slots, and 256-byte boundaries are also 128-byte
+boundaries; 56 bytes fits the old slot's 112-byte payload, so the old scan
+finds the card and reads your preferences. Once the shared map grows the
+record past 112 bytes, the old scan rejects it and that firmware starts
+from defaults. Your *accuracy* is untouched in either case - the
+calibration is in a different place and is never written - and your
+recorded data is untouched. (Both cases are tested: the current 56-byte
+card is found by the old layout, and a longer card is not.)
 
 **The card can grow again.** The version number stayed at 1; what tells the
 layouts apart is the card's *length*, and every field is checked for length
 before it is read. A shorter card applies only the shared bytes it has and
-leaves newer fields at their map defaults. The one length the map checker
-forbids is 232, because that is the old shelf card's length. The next
-feature that needs a new preference or field does not need a migration.
+leaves newer fields at their map defaults. The map checker forbids 232
+bytes and anything longer, because 232 is the old shelf card's length and
+0.2.6-rc1 would read a longer record as shelves too. The next feature that
+needs a new preference or field does not need a migration.
 
 ### The ceiling
 
 The store's biggest slot is 512 bytes, which holds a 496-byte payload. The
-record is limited to 240 bytes in its 256-byte slot; the map has 184 bytes
-free today (164 after the planned alarm), and the checker stops an
-allocation past byte 239. If it ever needs more, moving to a 512-byte slot
-is the same known change as before: a bigger slot does not see a smaller
-card's records except by luck, so the boot reads the old layouts first.
-That is avoided for now.
+new format is capped at 231 bytes inside its 256-byte slot (the top 9 bytes
+of the 240-byte payload stay unused); the map has 175 bytes free today (155
+after the planned alarm), and the checker stops an allocation past byte
+230. If it ever needs more, moving to a 512-byte slot is the same known
+change as before: a bigger slot does not see a smaller card's records
+except by luck, so the boot reads the old layouts first. That is avoided
+for now.
 
 ## 5. The short version
 
@@ -244,13 +251,15 @@ That is avoided for now.
 - New settings are **shared fields** allocated explicitly in
   `lib/app/settings_record.map` and managed by `scripts/record-map.py`: a
   yes/no option costs a bit, a number costs its width, only where needed.
-- The record written today is **56 bytes**, leaving **184 bytes** free;
-  the planned alarm takes 20 of them, leaving 164.
+- The record written today is **56 bytes**, leaving **175 bytes** free
+  (the new format stops at 231 bytes so 0.2.6-rc1 never reads it as
+  shelves); the planned alarm takes 20 of them, leaving 155.
 - It costs no firmware flash, keeps the 256-byte slot and its 8 saves per
   erase for now, and returns the 176 bytes of shelf RAM.
 - Your preferences survive upgrades from both older layouts and going back
-  to the 232-byte shelf build. The old 232-byte shelf bytes are skipped by
-  length, so they are never misread as new fields.
+  to the 232-byte shelf build (and, while the record is 56 bytes, to a
+  pre-shelf build too). The old 232-byte shelf bytes are skipped by length,
+  so they are never misread as new fields.
 
 ## Where the details are
 
@@ -259,7 +268,7 @@ That is avoided for now.
 | `lib/app/settings_record.map` | the shared field map: one row per field, explicit positions |
 | `lib/app/settings_record_map.h` | generated constants, descriptors and accessors (do not edit by hand) |
 | `scripts/record-map.py` | allocate (--add), check (--check), emit the header (--emit), render the doc table (--render) |
-| `lib/app/settings.h` | the sizes: 56 legacy bytes, 256-byte slot, 240-byte payload |
+| `lib/app/settings.h` | the sizes: 56 legacy bytes, 256-byte slot, 240-byte payload, 231-byte new-format ceiling |
 | `lib/app/settings.c` | the legacy layout 0..55, the pack/unpack, skipping the old 232-byte card |
 | `lib/app/app.c` | the boot: the old layout first, then the new one; `app_t.extra` defaults |
 | `lib/app/panel.c` | panel rows backed by map field descriptors |

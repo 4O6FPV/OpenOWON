@@ -67,6 +67,13 @@ class EmitAndRender(MapCase):
         self.assertEqual(self.run_main("--check")[0], 0)
         self.assertIn("no shared fields yet", self.doc.read_text())
 
+    def test_check_fails_when_the_doc_is_missing(self):
+        self.assertEqual(self.run_main("--emit")[0], 0)
+        self.doc.unlink()
+        rc, _, err = self.run_main("--check")
+        self.assertEqual(rc, 2)
+        self.assertIn("does not exist", err)
+
     def test_check_fails_until_header_and_doc_render(self):
         self.assertEqual(self.run_main("--emit")[0], 0)
         self.assertEqual(self.run_main("--check")[0], 2)   # doc table not rendered
@@ -95,29 +102,32 @@ class Allocate(MapCase):
         self.assertEqual(rows[0].type, "bool")
         self.assertEqual(rows[0].align, "bit")
 
-        rc, out, err = self.add("level", "--type", "u16", "--default", "600",
-                                "--scope", "function", "--desc", "a level")
+        rc, out, err = self.add("level", "--type", "u16", "--count", "11",
+                                "--default", "600", "--scope", "function",
+                                "--desc", "a level per function")
         self.assertEqual(rc, 0, err)
         self.assertIn("57.0", out)                 # next byte boundary
         rows = self.fields()
         self.assertEqual(rows[1].pos, 57 * 8)
+        self.assertEqual(rows[1].count, 11)
         self.assertEqual(rows[1].scope, "function")
 
         rc, out, err = self.add("thresh", "--type", "u16", "--count", "3",
                                 "--align", "word", "--desc", "three thresholds")
         self.assertEqual(rc, 0, err)
         rows = self.fields()
-        self.assertEqual(rows[2].pos, 60 * 8)          # word-aligned: byte 60
+        self.assertEqual(rows[2].pos, 80 * 8)          # word-aligned: byte 80
         self.assertEqual(rows[2].count, 3)
 
         h = self.header.read_text()
-        self.assertIn("#define SETTINGS_EXTRA_BYTES 10u", h)
+        self.assertIn("#define SETTINGS_EXTRA_BYTES 30u", h)
         self.assertIn("#define SETTINGS_FULL_LEN (SETTINGS_SHARED_BASE + SETTINGS_EXTRA_BYTES)", h)
         self.assertIn("#define REC_FIELD_FLAG 0u", h)
         self.assertIn("#define REC_FLAG_BIT 0u", h)
         self.assertIn("#define REC_LEVEL_BIT 8u", h)
         self.assertIn("#define REC_LEVEL_FLAGS 0x02u", h)   # PER_FN; unsigned
-        self.assertIn("#define REC_THRESH_BIT 32u", h)
+        self.assertIn("#define REC_LEVEL_COUNT 11u", h)
+        self.assertIn("#define REC_THRESH_BIT 192u", h)
         self.assertIn("#define REC_THRESH_COUNT 3u", h)
         self.assertIn("#define REC_THRESH_STRIDE 16u", h)
         self.assertIn("flag", self.doc.read_text())
@@ -148,7 +158,13 @@ class Allocate(MapCase):
             ("--type", "u16", "--align", "byte", "--default", "70000", "--desc", "x"),
             ("--type", "u16", "--scope", "galaxy", "--desc", "x"),
             ("--type", "bool", "--desc", ""),                           # desc required
+            ("--type", "bool", "--desc", "   "),                         # blank desc
+            ("--type", "bool", "--desc", "two\nlines"),                 # newline desc
+            ("--type", "bool", "--desc", "a | pipe"),                    # pipe breaks columns
             ("--type", "u8", "--count", "0", "--desc", "x"),
+            ("--type", "u8", "--scope", "function", "--desc", "x"),      # count required
+            ("--type", "u8", "--scope", "screen", "--desc", "x"),        # count required
+            ("--type", "u8", "--scope", "function", "--count", "3", "--desc", "x"),
         ]
         for extra in bad:
             rc, _, _ = self.add("bad", *extra)
@@ -157,19 +173,61 @@ class Allocate(MapCase):
         self.assertEqual(self.add("ok", "--type", "u8", "--desc", "first")[0], 0)
         rc, _, _ = self.add("ok", "--type", "u8", "--desc", "duplicate")
         self.assertEqual(rc, 2)
+        # Descriptions are trimmed before the row is written.
+        rc, out, err = self.add("padded", "--type", "u8", "--desc", "  padded  ")
+        self.assertEqual(rc, 0, err)
+        self.assertEqual(self.fields()[-1].desc, "padded")
+
+    def test_add_failure_does_not_touch_the_map_or_header(self):
+        self.assertEqual(self.run_main("--emit")[0], 0)
+        header_before = self.header.read_text()
+        map_before = self.map.read_text()
+        self.doc.write_text("no markers here\n")
+        rc, _, err = self.add("ok", "--type", "u8", "--desc", "first")
+        self.assertEqual(rc, 2)
+        self.assertIn("block", err)
+        self.assertEqual(self.map.read_text(), map_before)
+        self.assertEqual(self.header.read_text(), header_before)
+        self.doc.unlink()
+        rc, _, err = self.add("ok", "--type", "u8", "--desc", "first")
+        self.assertEqual(rc, 2)
+        self.assertIn("block", err)
+        self.assertEqual(self.map.read_text(), map_before)
+        self.assertEqual(self.header.read_text(), header_before)
+
+    def test_allocator_appends_instead_of_filling_gaps(self):
+        self.map.write_text(MAP_HEADER +
+                            "first | bool |  1 | 1 | bit  | 56.0 | 0 | meter | first\n"
+                            "later | u8   |  8 | 1 | byte | 60.0 | 0 | meter | leaves a gap\n")
+        rc, out, err = self.add("after", "--type", "u8", "--desc", "goes after later")
+        self.assertEqual(rc, 0, err)
+        self.assertIn("61.0", out)
+        self.assertEqual(self.fields()[-1].pos, 61 * 8)
+
+    def test_scope_element_counts(self):
+        rc, out, err = self.add("per_fn", "--type", "u8", "--count", "11",
+                                "--scope", "function", "--desc", "one per function")
+        self.assertEqual(rc, 0, err)
+        self.assertIn("56.0", out)
+        rc, out, err = self.add("per_scr", "--type", "u16", "--count", "9",
+                                "--align", "byte", "--scope", "screen",
+                                "--desc", "one per screen")
+        self.assertEqual(rc, 0, err)
+        self.assertIn("67.0", out)
+        self.assertEqual(self.fields()[-1].count, 9)
+        self.assertEqual(self.fields()[-1].scope, "screen")
 
     def test_no_room_and_old_232_length_are_rejected(self):
-        # 176 bytes of shared fields would make SETTINGS_FULL_LEN 232, the
-        # old eight-shelf record length.
+        # 0.2.6-rc1 reads a record of 232 bytes or more as its old shelf
+        # layout, so 231 bytes is the hard ceiling for the new format.
         rc, _, err = self.add("shelves", "--type", "u8", "--count", "176",
                               "--desc", "too much")
         self.assertEqual(rc, 2)
         self.assertIn("232", err)
-        # 183 shared bytes (record 239) and the last byte (record 240) fit;
-        # one more byte has no room.
-        self.assertEqual(self.add("fill", "--type", "u8", "--count", "183",
+        # 175 shared bytes (record 231) fills the new format; one more byte
+        # has no room.
+        self.assertEqual(self.add("fill", "--type", "u8", "--count", "175",
                                   "--desc", "rest")[0], 0)
-        self.assertEqual(self.add("last", "--type", "u8", "--desc", "last byte")[0], 0)
         rc, _, err = self.add("more", "--type", "u8", "--desc", "too far")
         self.assertEqual(rc, 2)
         self.assertIn("no room", err)
@@ -179,15 +237,17 @@ class Allocate(MapCase):
             "a | bool | 1 | 1 | bit | 56.0 | 0 | meter | one\n"
             "b | bool | 1 | 1 | bit | 56.0 | 0 | meter | two\n",
             "a | u16 | 16 | 1 | byte | 56.1 | 0 | meter | unaligned\n",
-            "a | u16 | 16 | 1 | byte | 239.0 | 0 | meter | over the end\n",
+            "a | u16 | 16 | 1 | byte | 230.0 | 0 | meter | over the end\n",
+            "a | u8 | 8 | 1 | byte | 231.0 | 0 | meter | old shelf length\n",
             "a | u8 | 8 | 1 | byte | 55.0 | 0 | meter | inside prefs\n",
+            "a | u8 | 8 | 1 | byte | 56.0 | 0 | meter | bad | pipe\n",
         ]
         for rows in bad_rows:
             self.map.write_text(MAP_HEADER + rows)
             with self.assertRaises(rm.MapError):
                 rm.load_map(self.map)
-        # a valid row at the last byte is accepted
-        self.map.write_text(MAP_HEADER + "a | u8 | 8 | 1 | byte | 239.0 | 0 | meter | last\n")
+        # a valid row at the last new-format byte (230, record 231) is accepted
+        self.map.write_text(MAP_HEADER + "a | u8 | 8 | 1 | byte | 230.0 | 0 | meter | last\n")
         self.assertEqual(self.run_main("--emit")[0], 0)
         self.assertEqual(self.run_main("--render")[0], 0)
         self.assertEqual(self.run_main("--check")[0], 0)

@@ -2253,6 +2253,7 @@ static uint32_t frame_rest_key(const app_t *a)
     const size_t at = offsetof(app_view_t, reading), after = offsetof(app_view_t, unit);
     uint32_t h = fnv1a_more(2166136261u, &a->view, at);
     h = fnv1a_more(h, (const uint8_t *)&a->view + after, sizeof a->view - after);
+    h = fnv1a_more(h, a->extra, sizeof a->extra);   /* shared record fields (panel rows) */
     struct {
         const theme_t *theme;
         int screen, menu_sel, fn, range;

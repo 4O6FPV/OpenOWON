@@ -319,9 +319,9 @@ typedef struct app {
     app_key_t panel_owner;            /* the key that opened the picker: it cycles the choices */
     /* Shared settings-record bytes after the 56 preferences, allocated in
      * lib/app/settings_record.map (SETTINGS_EXTRA_BYTES).  At least 4 bytes
-     * while the map is empty, so the array is standard C and tests can
-     * exercise the field accessors against it. */
-    uint8_t   extra[SETTINGS_EXTRA_BYTES ? SETTINGS_EXTRA_BYTES : 4];
+     * always, so the array is standard C and tests can exercise the field
+     * accessors against it even when the map is empty or smaller. */
+    uint8_t   extra[SETTINGS_EXTRA_BYTES > 4u ? SETTINGS_EXTRA_BYTES : 4u];
     uint8_t   cal_sel;
 
     /* graph */

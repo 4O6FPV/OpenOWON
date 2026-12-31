@@ -28,8 +28,10 @@ DOC_END = "<!-- record-map:end -->"
 PREFS_BASE = 56                 # legacy preference bytes 0..55
 MAX_LEN = 240                   # payload of a 256-byte store slot
 OLD_SHELF_LEN = 232             # the 0.2.6-rc1 eight-shelf record
+MAX_FULL_LEN = OLD_SHELF_LEN - 1  # 0.2.6-rc1 reads len >= 232 as shelves
+FUNCTION_COUNT = 11             # MEAS_NFUNC in lib/measure/meas.h
 SHARED_BIT = PREFS_BASE * 8
-MAX_BITS = MAX_LEN * 8
+MAX_BITS = MAX_FULL_LEN * 8
 
 FIELD_SIGNED = 0x01
 FIELD_PER_FN = 0x02
@@ -169,11 +171,22 @@ def validate(fields: list[Field]) -> tuple[int, int]:
         if f.pos % f.align_bits:
             raise MapError(f"{f.name}: position {fmt_pos(f.pos)} is not aligned to {f.align}")
         if f.end > MAX_BITS:
-            raise MapError(f"{f.name}: ends at byte {(f.end + 7) // 8}, "
-                           f"past the {MAX_LEN}-byte payload")
+            over = (f.end + 7) // 8
+            if over >= OLD_SHELF_LEN:
+                raise MapError(f"{f.name}: ends at byte {over}; the new record must "
+                               f"stay below {OLD_SHELF_LEN} bytes because 0.2.6-rc1 "
+                               f"reads a {OLD_SHELF_LEN}-byte-or-longer record as its "
+                               f"old shelf layout")
+            raise MapError(f"{f.name}: ends at byte {over}, "
+                           f"past the {MAX_FULL_LEN}-byte new-format payload")
         if f.scope not in SCOPES:
             raise MapError(f"{f.name}: unknown scope {f.scope!r} "
                            f"(one of {', '.join(SCOPES)})")
+        if f.scope == "function" and f.count != FUNCTION_COUNT:
+            raise MapError(f"{f.name}: function scope needs one element per function "
+                           f"({FUNCTION_COUNT}), not {f.count}")
+        if f.desc and ("\n" in f.desc or "\r" in f.desc or "|" in f.desc):
+            raise MapError(f"{f.name}: description must be one line without '|'")
         lo, hi = (-(1 << (f.bits - 1)), (1 << (f.bits - 1)) - 1) if signed \
             else (0, (1 << f.bits) - 1)
         if not lo <= f.default <= hi:
@@ -194,11 +207,10 @@ def validate(fields: list[Field]) -> tuple[int, int]:
     extra_bits = max_end - SHARED_BIT
     extra_bytes = (extra_bits + 7) // 8
     full_len = PREFS_BASE + extra_bytes
-    if full_len > MAX_LEN:
-        raise MapError(f"SETTINGS_FULL_LEN {full_len} exceeds the {MAX_LEN}-byte payload")
-    if full_len == OLD_SHELF_LEN:
-        raise MapError(f"SETTINGS_FULL_LEN would be {OLD_SHELF_LEN}, the length of the "
-                       f"old eight-shelf record, so the two layouts could not be told apart")
+    if full_len > MAX_FULL_LEN:
+        raise MapError(f"SETTINGS_FULL_LEN {full_len} exceeds the {MAX_FULL_LEN}-byte "
+                       f"new-format layout (0.2.6-rc1 reads {OLD_SHELF_LEN} bytes or more "
+                       f"as its old eight-shelf record)")
     return extra_bytes, full_len
 
 
@@ -426,16 +438,13 @@ def allocate(fields: list[Field], spec: dict) -> Field:
         raise MapError(f"unknown align {align!r} (one of {', '.join(ALIGNS)})")
     total = bits * count
     step = ALIGNS[align]
-    cand = (SHARED_BIT + step - 1) // step * step
-    for f in sorted(fields, key=lambda f: (f.pos, f.end)):
-        if f.end <= cand:
-            continue
-        if cand + total <= f.pos:
-            break
-        cand = (f.end + step - 1) // step * step
+    end = max((f.end for f in fields), default=SHARED_BIT)  # append, never fill gaps
+    cand = (end + step - 1) // step * step
     if cand + total > MAX_BITS:
         raise MapError(f"no room: {count} x {bits} bits needs {total} bits, "
-                       f"candidate starts at byte {cand // 8} and the record ends at byte {MAX_LEN}")
+                       f"candidate starts at byte {cand // 8}; the new-format record "
+                       f"ends at byte {MAX_FULL_LEN} (byte {OLD_SHELF_LEN} and above is "
+                       f"the old eight-shelf layout)")
     f = Field(name=spec["name"], type=typ, bits=bits, count=count, align=align,
               pos=cand, default=spec["default"], scope=spec["scope"], desc=spec["desc"])
     validate(fields + [f])
@@ -449,12 +458,13 @@ def _run_check(args, fields, extra_bytes, full_len) -> int:
     got = args.header.read_text()
     if got != want:
         raise MapError(f"{args.header} is out of sync with {args.map} (run --emit)")
-    if args.doc.exists():
-        block = doc_block(args.doc)
-        if block is None:
-            raise MapError(f"{args.doc} has no {DOC_BEGIN} ... {DOC_END} block (run --render)")
-        if block != render_table(fields):
-            raise MapError(f"{args.doc}'s record-map table is out of sync (run --render)")
+    if not args.doc.exists():
+        raise MapError(f"{args.doc} does not exist (run --render)")
+    block = doc_block(args.doc)
+    if block is None:
+        raise MapError(f"{args.doc} has no {DOC_BEGIN} ... {DOC_END} block (run --render)")
+    if block != render_table(fields):
+        raise MapError(f"{args.doc}'s record-map table is out of sync (run --render)")
     print(f"settings record map: OK ({len(fields)} fields, "
           f"{extra_bytes} shared bytes, record {full_len} bytes)")
     return 0
@@ -468,7 +478,8 @@ def main(argv: list[str] | None = None) -> int:
     p.add_argument("--add", metavar="NAME", help="allocate a new field and update the map")
     p.add_argument("--type", help="bool, u8, i8, u16, i16, u32 or i32")
     p.add_argument("--bits", type=int, help="cross-check the type width")
-    p.add_argument("--count", type=int, default=1, help="elements (default 1)")
+    p.add_argument("--count", type=int, default=None,
+                   help="elements (default 1; required for function/screen scope)")
     p.add_argument("--align", help="bit, byte, word or dword")
     p.add_argument("--default", type=int, default=0, help="value when absent (default 0)")
     p.add_argument("--scope", default="meter", help="meter, function or screen (default meter)")
@@ -489,22 +500,37 @@ def main(argv: list[str] | None = None) -> int:
             if not args.type:
                 raise MapError("--add needs --type")
             align = args.align or ("bit" if args.type == "bool" else "byte")
-            if not args.desc:
+            desc = args.desc.strip() if args.desc is not None else ""
+            if not desc:
                 raise MapError("--add needs --desc")
+            if "\n" in desc or "\r" in desc or "|" in desc:
+                raise MapError("--desc must be one line without '|'")
+            if args.count is None:
+                if args.scope in ("function", "screen"):
+                    raise MapError(f"--scope {args.scope} needs --count "
+                                   f"(one element per {args.scope})")
+                count = 1
+            else:
+                count = args.count
             spec = {"name": args.add, "type": args.type, "bits": args.bits,
-                    "count": args.count, "align": align, "default": args.default,
-                    "scope": args.scope, "desc": args.desc}
+                    "count": count, "align": align, "default": args.default,
+                    "scope": args.scope, "desc": desc}
             f = allocate(fields, spec)
             text = args.map.read_text()
             if text and not text.endswith("\n"):
                 text += "\n"
-            args.map.write_text(text + format_row(f) + "\n")
-            fields = load_map(args.map)
-            extra_bytes, full_len = validate(fields)
-            emit_header(fields, extra_bytes, full_len, args.header)
-            render_doc(args.doc, fields, write=True)
+            new_text = text + format_row(f) + "\n"
+            new_fields = parse_fields(new_text, str(args.map))
+            new_extra, new_full = validate(new_fields)
+            if not render_doc(args.doc, new_fields, write=False):
+                raise MapError(f"{args.doc} has no {DOC_BEGIN} ... {DOC_END} block (run --render)")
+            new_header = header_text(new_fields, new_extra, new_full)
+            args.map.write_text(new_text)
+            args.header.parent.mkdir(parents=True, exist_ok=True)
+            args.header.write_text(new_header)
+            render_doc(args.doc, new_fields, write=True)
             print(f"allocated {f.name} at {fmt_pos(f.pos)} ({f.count} x {f.bits} bits) -> "
-                  f"shared bytes {extra_bytes}, record {full_len} bytes")
+                  f"shared bytes {new_extra}, record {new_full} bytes")
             return 0
 
         if args.emit:
@@ -514,7 +540,8 @@ def main(argv: list[str] | None = None) -> int:
 
         if args.render:
             if not render_doc(args.doc, fields, write=True):
-                raise MapError(f"{args.doc} has no {DOC_BEGIN} ... {DOC_END} block")
+                raise MapError(f"{args.doc} does not exist or has no "
+                               f"{DOC_BEGIN} ... {DOC_END} block")
             print(f"updated {args.doc}")
             return 0
 

@@ -329,9 +329,9 @@ These are the decisions the framework needs before more functions use it.
    every record with no shipped user; it is removed. A field is allocated
    only when a feature exists, as bits or aligned bytes in `app_t.extra`,
    and lives in the same 256-byte store record (56 preference bytes plus
-   the map's shared bytes; the record is 56 bytes today with 184 bytes of
-   payload free). `scripts/record-map.py --check` guards overlaps, bounds
-   and the old 232-byte shelf layout.
+   the map's shared bytes; the record is 56 bytes today with 175 bytes of
+   new-format space free, capped at 231 bytes). `scripts/record-map.py
+   --check` guards overlaps, bounds and the old 232-byte shelf layout.
 5. **How deep do the levels go?** The stack is three deep (a function's
    page, a sub-page, a sub-sub-page). The Buzz submenu wants two levels of
    its own (the submenu, and the modal over it). Is three enough?

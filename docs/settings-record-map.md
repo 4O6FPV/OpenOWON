@@ -37,30 +37,36 @@ The shelf model over-allocates and fits awkwardly:
   payload in a 256-byte slot. On main, shelves spend 176 bytes (73% of the
   payload) up front for roughly a dozen planned settings (issues 58–72).
 
-Dropping the shelves turns that reservation into **184 shared bytes**
+Dropping the shelves turns that reservation into **175 shared bytes**
 (after the 56 preference bytes) that future features allocate only when
 they exist. Booleans become bits; per-function features pay only for the
 functions that offer them; numeric fields are stored only where needed.
+The new format stops at byte 230 (a 231-byte record): 0.2.6-rc1 reads any
+record of 232 bytes or more as its old shelf layout, so the last 9 bytes of
+the 240-byte payload cannot be used without breaking that downgrade.
 
 ## 2. Record layout
 
 Preferences stay byte-for-byte unchanged at 0..55. The shelves are gone:
 `app_t.pset` and `PANEL_NSLOT` no longer exist. On this branch the map
-is empty, so `settings_pack` writes **56 bytes** and leaves **184 bytes**
-of the 240-byte payload free. The alarm is the planned first consumer of
-the explicit map, using the compact encoding below.
+is empty, so `settings_pack` writes **56 bytes** and leaves **175 bytes**
+of the new-format space free (of the 240-byte slot payload, 231 bytes are
+the new-format ceiling; the top 9 bytes are deliberately unused so 0.2.6-rc1
+never reads the record as shelves). The alarm is the planned first consumer
+of the explicit map, using the compact encoding below.
 
 | Bytes | Size | Element |
 |---|---:|---|
 | 0–55 | 56 | Existing preferences (unchanged) |
 | 56–73 | 18 | Alarm: 9 × 16-bit threshold (3 significant digits + exponent) |
 | 74–75 | 2 | Alarm state bits: armed (9) + sign (3) + power-up (1) + 3 spare |
-| 76–239 | **164** | Free for future features, allocated explicitly through the map |
+| 76–230 | **155** | Free for future features, allocated explicitly through the map |
 
 With the alarm allocated as above the written record would be **76 bytes**
-(was 194 on the alarm branch), still in a 256-byte store slot with a
-240-byte payload. Free payload: **164 bytes** (was 46). On this branch,
-before any map row exists, the record is 56 bytes with 184 bytes free.
+(was 194 on the alarm branch), still in a 256-byte store slot. Free
+new-format payload: **155 bytes** (the alarm branch had 37 below the
+231-byte ceiling). On this branch, before any map row exists, the record is
+56 bytes with 175 bytes free.
 
 ### 2.1 Thresholds: 16-bit decimal float
 
@@ -123,10 +129,13 @@ silently shift the others. The columns are:
 - `type` is `bool` (1 bit), `u8`/`i8`, `u16`/`i16` or `u32`/`i32`;
   `bits` is the width of one element and must match the type.
 - `count` is the number of elements (stride equals bits); a plain field has
-  1.
+  1. A `function` field must have `--count 11` (one per `MEAS_NFUNC`
+  function; the checker verifies it), and a `screen` field must give an
+  explicit count (9 for the alarm's screens). `--count` is required for
+  both scopes.
 - `align` is `bit`, `byte`, `word` or `dword`.
 - `scope` is `meter`, `function` (rows index by `a->fn`) or `screen`.
-- `description` says why the field exists.
+- `description` says why the field exists: one line, no `|`.
 
 The map as it stands, rendered by `--render` (`--check` verifies this
 table, the generated header and the map agree):
@@ -139,22 +148,29 @@ table, the generated header and the map agree):
 <!-- record-map:end -->
 
 Bytes 0..55 are the legacy preferences and never move; allocation starts at
-byte 56. The old 232-byte shelf card is skipped by length, so the checker
-refuses a layout whose `SETTINGS_FULL_LEN` would be exactly 232.
+byte 56 and appends after the highest field already in the map (it never
+fills an alignment gap, so `SETTINGS_FULL_LEN` grows monotonically and
+length-gated defaults stay right). The old 232-byte shelf card is skipped
+by length, so the checker caps `SETTINGS_FULL_LEN` at 231 and refuses any
+field that would reach byte 231 (a 232-byte or longer record).
 
 ### 3.2 Offline allocator and checker
 
 A small Python script (`scripts/record-map.py`, stdlib only) manages the
 map; none of it runs on the meter:
 
-- `--check` — verify no overlapping bits, no overflow past 240 bytes,
-  alignment and default rules, and that the generated header and this
-  document's table are in sync. It runs in `make check` through
-  `make record-map`.
+- `--check` — verify no overlapping bits, no overflow past byte 230 (record
+  231), alignment and default rules, and that the generated header and this
+  document's table are in sync (a missing document is an error). It runs in
+  `make check` through `make record-map`.
 - `--add NAME --type TYPE [--count N] [--align A] [--default D] [--scope S]
-  --desc "..."` — allocate the next free, aligned position (booleans
-  default to `bit` alignment, numerics to `byte`), append the row, and
-  update both the generated header and this table. Example:
+  --desc "..."` — allocate the next aligned position after the record's
+  current end (booleans default to `bit` alignment, numerics to `byte`),
+  append the row, and update both the generated header and this table.
+  `--count` is required for `function` and `screen` scope; the
+  description is required, trimmed, and must be one line without `|`. The
+  map, header and document are only written after every check succeeds.
+  Example:
 
   ```sh
   python3 scripts/record-map.py --add alarm_th --type u16 --count 9 \
@@ -185,12 +201,17 @@ static inline int32_t  settings_field_get_signed(const uint8_t *b, const setting
 ```
 
 The shared bytes live in `app_t.extra` in RAM (sized by
-`SETTINGS_EXTRA_BYTES`, with a 4-byte minimum while the map is empty) and
-are copied to and from record bytes 56.. by `settings_pack` /
-`settings_apply`. A short record only applies the shared bytes it contains;
-`settings_defaults` initialises the rest from the map's `default` column.
-With constant offsets, LTO folds the accessors into a shift and a load/store:
-near-zero flash cost.
+`SETTINGS_EXTRA_BYTES`, with a 4-byte minimum always so the array is valid
+C and tests can exercise the accessors) and are copied to and from record
+bytes 56.. by `settings_pack` / `settings_apply` through
+`settings_extra_pack` / `settings_extra_apply`. `settings_defaults`
+zeroes the whole RAM array and then copies the map's `default` column. A
+short record copies only the shared bytes it contains and leaves the rest
+alone; the old 232-byte card is skipped entirely. The shared bytes are
+copied raw: no generic validation runs on load, so each feature validates a
+value when it uses it (the panel's `PANEL_NUM` rows clamp to
+`min`..`max`). With constant offsets, LTO folds the accessors into a shift
+and a load/store: near-zero flash cost.
 
 The old automatic behaviour of `pset[fn][slot]` for panel rows is kept by
 **descriptors** rather than a shelf array: `PANEL_CHOICE` and `PANEL_NUM`
@@ -207,19 +228,27 @@ The existing length-based rules still apply; no version bump:
 
 - **Old 232-byte card (0.2.6-rc1, eight shelves):** bytes 56..231 are old
   shelf data and are zero on every field build. The new reader skips the
-  shared region for a 232-byte record (`len != SETTINGS_OLD_SHELF_LEN`)
-  and leaves the shared fields at their defaults; preferences 0..55 still
-  load unchanged. The map checker refuses to allocate a layout whose
-  `SETTINGS_FULL_LEN` is exactly 232, and a `_Static_assert` guards it.
-- **Downgrade to 0.2.6-rc1:** the new card is shorter than 232 bytes, so
-  the old shelf read (gated on `len >= 232`) does not trigger. The 56
-  shared preference bytes still load, so preferences survive going back
-  one version; any map fields are lost. Older pre-shelf 128-byte cards are
-  handled by the existing boot path (old layout read first).
+  shared region for a 232-byte record (`settings_extra_apply` rejects
+  `SETTINGS_OLD_SHELF_LEN`) and leaves the shared fields at their defaults;
+  preferences 0..55 still load unchanged. The map checker caps
+  `SETTINGS_FULL_LEN` at 231, and a `_Static_assert` guards it, because
+  0.2.6-rc1 reads any record of 232 bytes or more as its old shelf layout.
+- **Downgrade to 0.2.6-rc1:** the new card is at most 231 bytes, so the old
+  shelf read (gated on `len >= 232`) does not trigger. The 56 preference
+  bytes still load, so preferences survive going back one version; any map
+  fields are lost. Older pre-shelf 128-byte cards are handled by the
+  existing boot path (old layout read first).
+- **Downgrade to a pre-shelf 128-byte firmware:** while the record is the
+  current 56 bytes it still fits the old 128-byte slot (256-byte boundaries
+  are 128-byte boundaries, and 56 bytes is within its 112-byte payload), so
+  the old scan finds it and the preferences survive. Once the map grows the
+  record past 112 bytes the old scan rejects the payload and the old
+  firmware starts from defaults; calibration is never touched.
 - **New fields append by length:** each generation sets
   `SETTINGS_FULL_LEN`; `settings_apply` copies only the shared bytes a
-  shorter record contains and leaves newer fields at their defaults.
-  Validation on load rejects corrupt values in each feature's own accessor.
+  shorter record contains and leaves newer fields at their defaults. The
+  shared bytes are copied raw, with each feature validating its own values
+  when it uses them.
 - **The 512-byte store slot remains the ceiling** (496-byte payload) if
   the record ever outgrows 240; that migration is unchanged and avoided
   for now because a 512-byte scan cannot see 256-byte records.
@@ -236,7 +265,7 @@ The existing length-based rules still apply; no version bump:
 | Alarm steps | 9 B | **0 B** (RAM only) |
 | Alarm state bits | 5 B | **2 B** |
 | **Total written** | **194 B** | **76 B** |
-| **Free of 240-byte payload** | **46 B** | **164 B** |
+| **Free of 231-byte ceiling** | **37 B** | **155 B** |
 
 For scale, the planned per-function features want about 12 settings;
 shelves would reserve 88 B for them. With explicit allocation:
@@ -264,8 +293,9 @@ open decision; the map makes the choice visible in one place.
    compact layout (thresholds u16, steps RAM, state bits 2 bytes).
 4. **Issue #74** ("Settings record storage approaching capacity") is the
    parent problem; this work closes the record-space concern and leaves
-   184 free shared bytes on this branch (164 once the alarm allocates its
-   20).
+   175 free shared bytes on this branch (155 once the alarm allocates its
+   20; the 231-byte ceiling reserves 9 bytes of the slot for 0.2.6-rc1
+   compatibility).
 
 ## 7. Decisions and remaining open questions
 
@@ -284,5 +314,6 @@ Still open for future features:
 
 - Scope granularity for each feature (meter / function / screen).
 - 3 vs 4 significant digits for alarm thresholds.
-- How much validation each field does when a corrupt record value is
-  loaded (the panel numeric rows clamp to min..max).
+- How much validation each feature does when a corrupt record value is
+  used (the shared bytes load raw; the panel numeric rows clamp to
+  min..max).

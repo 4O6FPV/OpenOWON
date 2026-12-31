@@ -74,20 +74,38 @@ _Static_assert(SETTINGS_PREFS_LEN == SETTINGS_SHARED_BASE,
                "the legacy preferences must end where the shared map starts");
 _Static_assert(SETTINGS_FULL_LEN <= SETTINGS_MAX_LEN,
                "the record map must fit the payload");
-_Static_assert(SETTINGS_FULL_LEN != SETTINGS_OLD_SHELF_LEN,
-               "the current record and the old 232-byte shelf layout need different lengths");
+_Static_assert(SETTINGS_FULL_LEN < SETTINGS_OLD_SHELF_LEN,
+               "0.2.6-rc1 reads a record of 232 bytes or more as its old shelf layout");
 
 /* The map's field descriptors (settings_record_map.h).  An empty map has one
  * dummy entry and SETTINGS_NFIELDS == 0. */
 const settings_field_t settings_fields[SETTINGS_NFIELDS ? SETTINGS_NFIELDS : 1] = SETTINGS_FIELDS_INIT;
 
+size_t settings_extra_pack(const uint8_t *extra, size_t cap, uint8_t *buf, size_t len)
+{
+    if (!extra || !buf || len <= SETTINGS_PREFS_LEN) return 0;
+    size_t n = len - SETTINGS_PREFS_LEN;
+    if (n > cap) n = cap;
+    if (n) memcpy(buf + SETTINGS_PREFS_LEN, extra, n);
+    return n;
+}
+
+size_t settings_extra_apply(uint8_t *extra, size_t cap, const uint8_t *buf, size_t len)
+{
+    if (!extra || !buf || !cap) return 0;
+    if (len == SETTINGS_OLD_SHELF_LEN || len <= SETTINGS_PREFS_LEN) return 0;
+    size_t n = len - SETTINGS_PREFS_LEN;
+    if (n > cap) n = cap;
+    memcpy(extra, buf + SETTINGS_PREFS_LEN, n);
+    return n;
+}
+
 void settings_defaults(app_t *a)
 {
+    memset(a->extra, 0, sizeof a->extra);
 #if SETTINGS_EXTRA_BYTES > 0
     static const uint8_t defaults[SETTINGS_EXTRA_BYTES] = SETTINGS_EXTRA_DEFAULTS_INIT;
     memcpy(a->extra, defaults, SETTINGS_EXTRA_BYTES);
-#else
-    (void)a;
 #endif
 }
 
@@ -142,9 +160,7 @@ size_t settings_pack(const app_t *a, uint8_t *b, size_t cap)
     b[55] = (uint8_t)((uint16_t)a->db_ref_centi >> 8);
     /* 56..SETTINGS_FULL_LEN-1: the shared fields (settings_record.map);
      * bytes a field does not use stay zero. */
-#if SETTINGS_EXTRA_BYTES > 0
-    memcpy(b + SETTINGS_PREFS_LEN, a->extra, SETTINGS_EXTRA_BYTES);
-#endif
+    (void)settings_extra_pack(a->extra, SETTINGS_EXTRA_BYTES, b, SETTINGS_FULL_LEN);
     return SETTINGS_FULL_LEN;
 }
 
@@ -216,15 +232,8 @@ void settings_apply(app_t *a, const uint8_t *b, size_t len, uint16_t version)
         if (ref >= -APP_DB_REF_MAX_CENTI && ref <= APP_DB_REF_MAX_CENTI) a->db_ref_centi = ref;
     }
     /* Shared fields (the record map).  The old 232-byte shelf card had other
-     * data there, so skip it by length; a shorter record applies only the
-     * bytes it contains and leaves newer fields at their current values. */
-    if (len != SETTINGS_OLD_SHELF_LEN && len > SETTINGS_PREFS_LEN) {
-        size_t n = len - SETTINGS_PREFS_LEN;
-        if (n > SETTINGS_EXTRA_BYTES) n = SETTINGS_EXTRA_BYTES;
-#if SETTINGS_EXTRA_BYTES > 0
-        memcpy(a->extra, b + SETTINGS_PREFS_LEN, n);
-#else
-        (void)n;
-#endif
-    }
+     * data there, so the helper skips it by length; a shorter record applies
+     * only the bytes it contains and leaves newer fields at their current
+     * values. */
+    (void)settings_extra_apply(a->extra, SETTINGS_EXTRA_BYTES, b, len);
 }

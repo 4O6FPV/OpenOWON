@@ -36,4 +36,12 @@ size_t settings_pack(const struct app *a, uint8_t *buf, size_t cap);
 /* Apply a packed record; fields that fail validation are left as they are. */
 void   settings_apply(struct app *a, const uint8_t *buf, size_t len, uint16_t version);
 
+/* The shared region helpers, exposed separately so tests can exercise a
+ * non-empty map without changing the generated layout.  pack copies
+ * extra[0..cap-1] into record bytes 56.. up to len; apply copies the bytes
+ * a record of `len` contains back into extra, leaving the rest alone.  The
+ * old 232-byte eight-shelf card is skipped entirely. */
+size_t settings_extra_pack(const uint8_t *extra, size_t cap, uint8_t *buf, size_t len);
+size_t settings_extra_apply(uint8_t *extra, size_t cap, const uint8_t *buf, size_t len);
+
 #endif

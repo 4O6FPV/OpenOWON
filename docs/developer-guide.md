@@ -190,8 +190,11 @@ settings are allocated explicitly in the map, not hand-written offsets.
 
    Booleans pack as bits (`--type bool`, `--count N` for an array);
    numerics are byte-aligned unless `--align` says otherwise. `--scope
-   function` allocates one element per function (indexed by `a->fn`),
-   `screen` one per alarm/display screen, `meter` one for the whole meter.
+   function` needs `--count 11` (one per `MEAS_NFUNC` function, indexed by
+   `a->fn`; the checker verifies it), `screen` needs an explicit `--count`
+   (one per alarm/display screen, 9 for the alarm), `meter` is one for the
+   whole meter. `--add` appends after the record's current end rather than
+   filling gaps, and writes nothing unless every check passes.
 2. Read and write it through the generated constants and accessors in
    `lib/app/settings_record_map.h`, against `app_t.extra`:
 
@@ -205,8 +208,10 @@ settings are allocated explicitly in the map, not hand-written offsets.
    Or use `settings_field_get/set` with a `settings_field_t` descriptor
    (for a panel row, see 5b). `SETTINGS_EXTRA_BYTES` and
    `SETTINGS_FULL_LEN` follow the map automatically; `settings_pack` and
-   `settings_apply` copy `a->extra` to and from byte 56. Validate loaded
-   values where the feature uses them, as before. The map's `--default`
+   `settings_apply` copy `a->extra` to and from byte 56 raw (the helpers
+   `settings_extra_pack/apply` do the copy and skip the old 232-byte
+   shelf). No generic validation runs on load, so validate loaded values
+   where the feature uses them, as before. The map's `--default`
    initialises `a->extra` through `settings_defaults`; an absent or
    shorter record leaves those defaults alone.
 
@@ -214,10 +219,12 @@ An older, shorter record still loads, and the new field keeps its default.
 Saving is debounced and power-safe; you don't call anything.
 
 The record lives in a **256 byte** store record (`SETTINGS_RECORD_SIZE`):
-56 legacy preference bytes plus the map's shared bytes (0 today, 184 bytes
-of payload free). Its version stays 1 because the length tells older
-layouts apart. The store's records come in 128, 256 or 512 bytes
-(`lib/store`); the settings pages are 2 KB each and hold eight records.
+56 legacy preference bytes plus the map's shared bytes (0 today, 175 bytes
+of new-format space free; the new format stops at 231 bytes so 0.2.6-rc1
+never reads 232 bytes or more as its old shelves). Its version stays 1
+because the length tells older layouts apart. The store's records come in
+128, 256 or 512 bytes (`lib/store`); the settings pages are 2 KB each and
+hold eight records.
 
 **A record written by an older pre-shelf firmware is a 128 byte slot.**
 `app_init` reads the old layout first and carries it over, so the
@@ -230,10 +237,12 @@ are not touched.
 
 Going the other way: a 0.2.6-rc1 firmware reads a 256-byte slot and loads
 the 56 preference bytes (so preferences survive going back one version),
-but its shelf read does not trigger on a shorter record. Going back to a
-pre-shelf firmware loses the settings: its 128-byte scan does not find a
-256-byte record, so it starts from defaults. The calibration is untouched,
-so the meter keeps its accuracy.
+and its shelf read does not trigger because the new record is at most 231
+bytes. Going back to a pre-shelf 128-byte firmware keeps the preferences
+while the record is 56 bytes (a 256-byte slot starts on a 128-byte
+boundary and 56 fits its 112-byte payload); once the map grows the record
+past 112 bytes the old scan rejects it and that firmware starts from
+defaults. The calibration is untouched, so the meter keeps its accuracy.
 [settings-record.md](settings-record.md) is the same ground in plain
 language, for anyone who does not read the code.
 
