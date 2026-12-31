@@ -100,11 +100,12 @@ Rendering only happens when something changed, at three levels:
   blit. The frame is 17 pieces: rows 0-47 in three bands, five strips,
   then nine bands.
 - **Strips back to back (owner, 2026-12-15):** at SPEED MID and HIGH the
-  front end is polled between pieces (each poll reads INTF, ~6 ms on the
-  meter). Those polls skip the gaps between the reading's strips, so the
-  whole number goes out in one run. A sample (61 ms apart at HIGH) waits
-  for the run (~40 ms) and is not lost. Three cases keep their polls
-  between strips: ranging, 15 ms recording, and continuity. Without them a
+  front end is polled between pieces (a poll reads INTF only once the
+  interrupt line shows a flag). Those polls skip the gaps between the
+  reading's strips, so the whole number goes out in one run. A sample
+  (61 ms apart at HIGH) waits for the run (~40 ms) and is not lost. Three
+  cases keep their polls between strips: ranging, 15 ms recording, and
+  continuity. Without them a
   probe touched again while "Open" is drawn beeped 29 ms late in the
   simulator, over issue #2's 25 ms; with them, 10 ms. The keys are still
   scanned between strips: a scan takes ~20 us, and skipping it left the
@@ -119,11 +120,11 @@ Rendering only happens when something changed, at three levels:
   to 43 ms before, 10 ms now; the whole reading 44 ms before, 29 ms now; a
   full frame 151 ms before, 150 ms now. The simulator charges no time for a
   poll, so skipping the polls does not change those figures; on the meter
-  it removes up to four INTF reads (~6 ms each) from the run. `test_app`
-  checks it with panel snapshots between blits and AFE transactions
-  counted between strips (`sim_lcd_set_hooks`). No tearing-effect line
-  is known to be wired, so the panel's own scan can still catch a strip
-  half written; that tear lasts one strip, ~10 ms.
+  it removed up to four INTF reads from the run, while every poll still
+  read INTF. `test_app` checks it with panel snapshots between blits and
+  AFE transactions counted between strips (`sim_lcd_set_hooks`). No
+  tearing-effect line is known to be wired, so the panel's own scan can
+  still catch a strip half written; that tear lasts one strip, ~10 ms.
 - **Digit:** when the only change is digits of the big reading (same
   length, the point, sign and letters where they were, nothing else on the
   screen changed), each changed digit's cell is composed on its own, by the
@@ -142,6 +143,12 @@ Rendering only happens when something changed, at three levels:
   without the strips) with DIGITS FIXED: filmed in slow motion, the digits change whole;
   with the reading changing the heartbeat shows about 10 `cells=` a second
   and `bands=` near 0.
+- **Readings taken during a frame** wait in a queue until it is drawn: up
+  to 4 (`APP_NPEND`), or 24 while recording at 15 ms (`APP_NPEND_REC`),
+  because the record screen takes up to 265 ms on an XDM1241, 20
+  conversions. Composing and sending one band can take longer than a
+  conversion, and so can reading the plot back from flash, so the front end
+  is polled in the middle of both.
 
 - **Bar (issue #38):** the bar graph follows every conversion (the last
   sample on the range shown, REL applied), while the digits keep SPEED's
@@ -418,7 +425,17 @@ fast reading.
 The simulator embodies these. Each is wrong in a way the tests would expose
 once real captures exist.
 
-- **Reading INTF clears it.** Stock never writes INTF, which suggests this.
+- **Reading INTF clears it.** Stock never writes INTF, which suggests this,
+  and the datasheet says so (10.2). A flag raised during a read is wiped
+  unseen: on an XDM1241 at rest, reading INTF on every pass of the main loop
+  lost 288 of 8,804 conversions, and reading it only once the chip's
+  interrupt line showed the flag lost 2 (counted by the clock, to about one
+  in each of five runs). So `acquire.c` (`ready`) waits
+  for the line (DO with CS high, INTE set to the function's flag). It trusts
+  the line once it has shown a conversion. If no flag shows for 0.3 s, INTF
+  is read on every pass again, until the line shows the next one. The
+  simulator models a line that is always low or high (`irq`) and the races
+  (`sim_hy3131_set_intf_race`, `sim_hy3131_set_line_race`).
 - **Which ready flag per function.** AD1F for DC/Ω/diode/temperature, AD2F
   for AC (stock checks the AD2 flag for RMS), CTF for counters.
 - **Counter semantics.** CTA + 2²⁰ is the gate in SYSCLK ticks (4 MHz, or
@@ -455,7 +472,8 @@ written last.
 - **Wear.** Saves wait until settings have been stable for 3 s
   (`SETTINGS_SAVE_DELAY_MS`), and one page erase serves 8 saves - it was 16
   with the old 128-byte records, because half as many fit on a 2 KB page.
-  A failed save is retried 3 s later.
+  A failed save is retried 3 s later. An erase stops the CPU for about 30 ms;
+  serial bytes that arrive meanwhile are kept (DMA, `lib/hal/hal.c`).
 - **Two address guards.** `lib/store` touches only its own two pages; the HAL
   rechecks independently and never goes near 0x0803D800.
 - **On the meter it is off** until `HAL_STORE_ENABLED` is set

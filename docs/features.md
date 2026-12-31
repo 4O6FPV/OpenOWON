@@ -233,8 +233,8 @@ whatever the setting.
 
 The 10 A input is rated for 30 seconds above 7 A, then 30 seconds off.
 After 30 s above 7 A the line under the reading says **OVER 7 A FOR …:
-REMOVE THE LOAD** and an alarm beeps every second (at the beeper's pitch,
-a little higher). When the current drops it counts down **10 A INPUT: REST
+REMOVE THE LOAD** and a warning beep sounds every second (at the beeper's
+pitch, a little higher). When the current drops it counts down **10 A INPUT: REST
 … s**. Nothing happens below 7 A or on the mA input.
 
 ### Auto-hold

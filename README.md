@@ -32,7 +32,7 @@ calibration is used as is and never modified.
   connection.
 - **More measurement tools:** auto-hold, a bar graph, AC + DC on one
   input, PT1000 sensors, an extra DC volts digit (HI-RES), and a
-  duty-cycle alarm for the 10 A input.
+  duty-cycle warning for the 10 A input.
 - **A nicer meter to use:** eight colour themes, steady digits that don't
   shift as the reading changes, an adjustable beeper with its own key-click
   volume, a More menu on F5, and a backlight that dims without whining.
