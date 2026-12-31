@@ -1102,7 +1102,18 @@ void hal_reset(void)
 #if defined(HAL_SERIAL_CONSOLE) && HAL_SERIAL_ENABLED
     serial_drain();                        /* let the reply leave first */
 #endif
-    NVIC_SystemReset();
+    /* r6 must be 0 at the reset. OWON's bootloader ends an install's last
+     * pack when its length equals r6, which it never sets, and the CPU keeps
+     * r6 through the reset: at 1 the pack ends after one byte, and an
+     * installer that sends no tail pack (serial-update.py's TAIL) loses it.
+     * A length of 0 is never compared. In assembly, so that the compiler
+     * can't put anything into r6 after it (scripts/test_reset_r6.py). */
+    __disable_irq();
+    uint32_t request = 0x5FAul << SCB_AIRCR_VECTKEY_Pos | (SCB->AIRCR & SCB_AIRCR_PRIGROUP_Msk) | SCB_AIRCR_SYSRESETREQ_Msk;
+    __DSB();
+    __ASM volatile("movs r6, #0\n\tstr %0, [%1]\n\tdsb\n0:\tb 0b"
+                   : : "l"(request), "l"(&SCB->AIRCR) : "r6", "cc", "memory");
+    __builtin_unreachable();
 }
 
 void hal_panel_init(void) { lcd_board_init(); }
