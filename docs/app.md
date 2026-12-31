@@ -468,7 +468,8 @@ written last.
 - **Wear.** Saves wait until settings have been stable for 3 s
   (`SETTINGS_SAVE_DELAY_MS`), and one page erase serves 8 saves - it was 16
   with the old 128-byte records, because half as many fit on a 2 KB page.
-  A failed save is retried 3 s later.
+  A failed save is retried 3 s later. An erase stops the CPU for about 30 ms;
+  serial bytes that arrive meanwhile are kept (DMA, `lib/hal/hal.c`).
 - **Two address guards.** `lib/store` touches only its own two pages; the HAL
   rechecks independently and never goes near 0x0803D800.
 - **On the meter it is off** until `HAL_STORE_ENABLED` is set
