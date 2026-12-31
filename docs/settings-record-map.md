@@ -224,7 +224,11 @@ record.
 
 ## 4. Compatibility and migration
 
-The existing length-based rules still apply; no version bump:
+The existing length-based rules still apply; no version bump. **Every
+install clears the settings record, the log and the saved readings**
+([bootloader.md](bootloader.md), "What an update erases"); the rules below
+describe what the code does with a card from another version, if one is
+still there. The calibration is never touched.
 
 - **Old 232-byte card (0.2.6-rc1, eight shelves):** bytes 56..231 are old
   shelf data and are zero on every field build. The new reader skips the
@@ -233,17 +237,17 @@ The existing length-based rules still apply; no version bump:
   preferences 0..55 still load unchanged. The map checker caps
   `SETTINGS_FULL_LEN` at 231, and a `_Static_assert` guards it, because
   0.2.6-rc1 reads any record of 232 bytes or more as its old shelf layout.
-- **Downgrade to 0.2.6-rc1:** the new card is at most 231 bytes, so the old
-  shelf read (gated on `len >= 232`) does not trigger. The 56 preference
-  bytes still load, so preferences survive going back one version; any map
-  fields are lost. Older pre-shelf 128-byte cards are handled by the
-  existing boot path (old layout read first).
-- **Downgrade to a pre-shelf 128-byte firmware:** while the record is the
-  current 56 bytes it still fits the old 128-byte slot (256-byte boundaries
-  are 128-byte boundaries, and 56 bytes is within its 112-byte payload), so
-  the old scan finds it and the preferences survive. Once the map grows the
-  record past 112 bytes the old scan rejects the payload and the old
-  firmware starts from defaults; calibration is never touched.
+- **Downgrade to 0.2.6-rc1, if the card is still there:** the new card is at
+  most 231 bytes, so the old shelf read (gated on `len >= 232`) does not
+  trigger and the 56 preference bytes still load; any map fields are lost.
+  Older pre-shelf 128-byte cards are handled by the existing boot path (old
+  layout read first).
+- **Downgrade to a pre-shelf 128-byte firmware, if the card is still
+  there:** while the record is the current 56 bytes it still fits the old
+  128-byte slot (256-byte boundaries are 128-byte boundaries, and 56 bytes
+  is within its 112-byte payload), so the old scan finds it and can read
+  the preferences. Once the map grows the record past 112 bytes the old
+  scan rejects the payload and the old firmware starts from defaults.
 - **New fields append by length:** each generation sets
   `SETTINGS_FULL_LEN`; `settings_apply` copies only the shared bytes a
   shorter record contains and leaves newer fields at their defaults. The

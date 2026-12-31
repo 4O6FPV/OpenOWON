@@ -194,33 +194,32 @@ So this work returns the shelf RAM rather than spending more.
 
 ## 4. Getting the settings across
 
-**Going up from a pre-shelf firmware: your settings come with you.** The
-boot reads the old 128-byte-slot layout first, then the 256-byte layout,
-and applies each field it finds. The 56 preference bytes are in the same
-places, so your backlight, theme, beep and the rest are read straight
-across. Shared fields start at their defaults and fill in as you use them.
+**Every install clears your settings and recordings**, whichever version you
+install ([install.md](install.md)): OWON's bootloader erases the area they
+are in before it writes the new firmware ([bootloader.md](bootloader.md),
+"What an update erases"). The calibration is untouched. The rest of this
+section is what the code does with a card from another version, if one is
+still there.
 
-**Going up from the 232-byte shelf card (0.2.6-rc1): your preferences come
-with you.** The 56 preference bytes are read the same way; bytes 56..231
-are old shelf data and the new reader skips them by length
-(`SETTINGS_OLD_SHELF_LEN`), so old shelf bytes never become map fields.
-They were never used anyway.
+**An older card, read by this firmware: its settings are used.** The boot
+reads the old layout first, then the new one, and applies each field it
+finds. The 56 preference bytes are in the same places in both, so your
+backlight, theme, beep and the rest are read straight across. The shared
+fields are new, so they start at their defaults - a feature that uses them
+will fill them in as you use it.
 
-**Going down to the 232-byte shelf firmware:** the new card is at most 231
-bytes (in the same 256-byte slot), so the old shelf read (which requires at
-least 232 bytes) does not trigger, while the 56 preference bytes still
-load. Your preferences survive going back one version; map fields are lost.
-
-**Going down to a pre-shelf firmware:** while the record is the current 56
-bytes, your preferences still survive. The old firmware looks for note
-cards in 128-byte slots, and 256-byte boundaries are also 128-byte
-boundaries; 56 bytes fits the old slot's 112-byte payload, so the old scan
-finds the card and reads your preferences. Once the shared map grows the
-record past 112 bytes, the old scan rejects it and that firmware starts
-from defaults. Your *accuracy* is untouched in either case - the
-calibration is in a different place and is never written - and your
-recorded data is untouched. (Both cases are tested: the current 56-byte
-card is found by the old layout, and a longer card is not.)
+**This card, read by an older firmware:** the 0.2.6-rc1 firmware with the
+eight-shelf card can read the 56 preferences: it uses the same 256-byte
+slots and reads the same 56 preference bytes, and only the shelves (empty)
+differ; bytes 56..230 are ignored because the record is shorter than its
+shelf gate. A pre-shelf firmware (0.2.5 and earlier) looks for a note card
+in 128-byte slots: while the record is the current 56 bytes, the old scan
+still finds it (256-byte boundaries are also 128-byte boundaries and 56
+bytes fits the old slot's 112-byte payload), so it can read the preferences
+too; once the shared map grows the record past 112 bytes its 128-byte scan
+rejects it and that firmware starts from defaults. (Both cases are tested:
+the current 56-byte card is found by the old layout, and a longer card is
+not.)
 
 **The card can grow again.** The version number stayed at 1; what tells the
 layouts apart is the card's *length*, and every field is checked for length
@@ -256,10 +255,8 @@ for now.
   shelves); the planned alarm takes 20 of them, leaving 155.
 - It costs no firmware flash, keeps the 256-byte slot and its 8 saves per
   erase for now, and returns the 176 bytes of shelf RAM.
-- Your preferences survive upgrades from both older layouts and going back
-  to the 232-byte shelf build (and, while the record is 56 bytes, to a
-  pre-shelf build too). The old 232-byte shelf bytes are skipped by length,
-  so they are never misread as new fields.
+- Every install clears your settings and recordings, so download any
+  recordings you want to keep first. The calibration is untouched.
 
 ## Where the details are
 
