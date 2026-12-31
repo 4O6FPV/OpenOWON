@@ -137,7 +137,7 @@ functions it exists for; a number costs its width, only where needed.
 
 The alarm is the first planned consumer: 9 thresholds x 16 bits (3
 significant digits + decimal exponent, 18 bytes), 2 bytes of state bits,
-and its steps kept in RAM only (0 bytes) - **20 bytes** instead of 160
+and its steps kept in RAM only (0 bytes) - **20 bytes** instead of 176
 bytes of shelves plus 50 bytes of alarm fields. That leaves 155 of the
 231-byte new-format space free. (It is not on this branch yet; the alarm
 PR adds those rows with the same tool.)

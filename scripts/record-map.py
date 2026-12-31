@@ -3,10 +3,10 @@
 
 The settings record has 56 legacy preference bytes (0..55, unchanged in
 lib/app/settings.c) followed by shared bytes allocated here.  One line in
-lib/app/settings_record.map is one field; the script fills its position,
-checks that nothing overlaps or overruns 240 bytes, and generates
-lib/app/settings_record_map.h (compile-time constants, descriptors and the
-inline bit accessors).
+lib/app/settings_record.map is one field; the script appends its position,
+checks that nothing overlaps or reaches the 232-byte old-shelf length, and
+generates lib/app/settings_record_map.h (compile-time constants, descriptors
+and the inline bit accessors).
 
 Only the standard library is used.  Nothing here runs on the meter.
 """
@@ -26,10 +26,9 @@ DOC_BEGIN = "<!-- record-map:begin -->"
 DOC_END = "<!-- record-map:end -->"
 
 PREFS_BASE = 56                 # legacy preference bytes 0..55
-MAX_LEN = 240                   # payload of a 256-byte store slot
 OLD_SHELF_LEN = 232             # the 0.2.6-rc1 eight-shelf record
 MAX_FULL_LEN = OLD_SHELF_LEN - 1  # 0.2.6-rc1 reads len >= 232 as shelves
-FUNCTION_COUNT = 11             # MEAS_NFUNC in lib/measure/meas.h
+FUNCTION_COUNT = 11             # MEAS_NFUNC in lib/measure/meas.h (keep in sync)
 SHARED_BIT = PREFS_BASE * 8
 MAX_BITS = MAX_FULL_LEN * 8
 
@@ -172,13 +171,10 @@ def validate(fields: list[Field]) -> tuple[int, int]:
             raise MapError(f"{f.name}: position {fmt_pos(f.pos)} is not aligned to {f.align}")
         if f.end > MAX_BITS:
             over = (f.end + 7) // 8
-            if over >= OLD_SHELF_LEN:
-                raise MapError(f"{f.name}: ends at byte {over}; the new record must "
-                               f"stay below {OLD_SHELF_LEN} bytes because 0.2.6-rc1 "
-                               f"reads a {OLD_SHELF_LEN}-byte-or-longer record as its "
-                               f"old shelf layout")
-            raise MapError(f"{f.name}: ends at byte {over}, "
-                           f"past the {MAX_FULL_LEN}-byte new-format payload")
+            raise MapError(f"{f.name}: ends at byte {over}; the new record must stay "
+                           f"below {OLD_SHELF_LEN} bytes because 0.2.6-rc1 reads a "
+                           f"{OLD_SHELF_LEN}-byte-or-longer record as its old shelf "
+                           f"layout")
         if f.scope not in SCOPES:
             raise MapError(f"{f.name}: unknown scope {f.scope!r} "
                            f"(one of {', '.join(SCOPES)})")
