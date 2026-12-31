@@ -5,7 +5,9 @@
  * Data-ready flags follow stock (stock_hy_data_ready 0x08008C86): INTF is read
  * as a whole and every flag is latched, because reading INTF is assumed to
  * clear it - stock never writes INTF. AD1-based functions wait for AD1F, AC
- * for AD2F (stock checks the AD2 flag for RMS), counters for CTF.
+ * for AD2F (stock checks the AD2 flag for RMS), counters for CTF. A flag
+ * raised while INTF is being read is lost, so INTF is read when the chip's
+ * interrupt line shows a flag (acquire.c, ready).
  */
 #ifndef APP_ACQUIRE_H
 #define APP_ACQUIRE_H
@@ -36,6 +38,7 @@
  * in SYSCLK ticks: 246 ms at 4 MHz, 200 ms at 4.9152 MHz, both measured
  * (docs/measurement.md). */
 #define ACQ_CAP_CONV_TICKS (30u * 32768u)
+#define ACQ_LINE_MS      300u       /* AD1 and RMS take 246 ms at most: later, the interrupt line has missed one */
 /* Capacitance counter ranges: a capacitor far above the range never ends
  * a charge cycle (on our meter, 2026-11-15: 1000 uF on 5 uF gave no reading
  * at all), so after this long the reading is over-range and autoranging
@@ -93,6 +96,8 @@ typedef struct {
     acq_state_t st;
     uint32_t    t0;
     uint8_t     flags;          /* latched INTF bits */
+    bool        line_ok;        /* the interrupt line showed the last AD1 or RMS conversion */
+    uint32_t    ready_at;       /* the last conversion, or the last configuration */
     uint8_t     discard;        /* samples still to drop after configuring */
     float       ac_prev;        /* AC: the last reading in full scales, dropped or not (#61) */
     uint32_t    ct_check_at;    /* capacitance: last check that the counters stopped */
