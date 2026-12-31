@@ -1116,7 +1116,7 @@ static void sample(app_t *a, const acq_sample_t *s)
         if (a->log.fn != (uint8_t)a->fn || a->log.tag != app_rec_tag(a)) app_rec_stop(a);
         else {
             bool over = s->overrange || readout_overload(a->fn, a->range[a->fn], s->value);
-            if (dlog_append(&a->log, over ? DLOG_OVERLOAD : (float)s->value)) app_rec_stop(a);
+            if (dlog_append(&a->log, over ? DLOG_OVERLOAD : (float)s->value) || !a->log.active) app_rec_stop(a);   /* failed, or full */
             a->dirty = true;
         }
     }
