@@ -1491,8 +1491,12 @@ static void fmt_interval(char *out, size_t cap, uint32_t ms)
     else snprintf(out, cap, "%lu min", (unsigned long)(ms / 60000));
 }
 
+static void render_gap(app_t *a, bool in_reading);
+
 /* The recorded session, resampled to the trace: each point is the mean of
- * its share of the log, skipping overloads. Rebuilt only when it grows. */
+ * its share of the log, skipping overloads. Rebuilt only when it grows.
+ * Reading a long log takes longer than a fast recording's conversion, so
+ * the front end is polled on the way. */
 static void rec_trace_build(app_t *a)
 {
     const dlog_t *d = &a->log;
@@ -1505,6 +1509,7 @@ static void rec_trace_build(app_t *a)
         uint32_t i0 = (uint32_t)((uint64_t)b * n / buckets), i1 = (uint32_t)((uint64_t)(b + 1) * n / buckets);
         double sum = 0;
         uint32_t k = 0;
+        if (b % 16u == 0) render_gap(a, false);
         for (uint32_t i = i0; i < i1; i++) {
             float f;
             if (dlog_get(d, i, &f) && isfinite(f)) { sum += f; k++; }
@@ -2357,7 +2362,7 @@ static void render_gap(app_t *a, bool in_reading)
      * them, and so do the keys (~20 us a scan). */
     bool fast = a->hunting || acq_timing_critical(&a->acq);
     bool cont = a->fn == MEAS_CONT;
-    uint8_t room = fast ? 1 : APP_NPEND;
+    uint8_t room = fast ? 1 : a->rec_fast ? APP_NPEND_REC : APP_NPEND;
     if (fast || a->rec_fast || (app_ad1_rate(a) && !in_reading) || cont) {
         acq_sample_t spare, *s = a->npend < room ? &a->pend[a->npend] : cont ? &spare : 0;
         if (s && acq_poll(&a->acq, p, s)) {
@@ -2480,6 +2485,9 @@ APP_HOT void app_render(app_t *a)
         uint32_t hash = fnv1a(p->band, (size_t)w * h);
         uint64_t bit = (uint64_t)1 << b;
         if (a->hash_valid && a->band_hash[b] == hash && !(a->band_stale & bit)) continue;
+        /* Composing and sending a band together can take longer than a
+         * conversion at 15 ms recording. */
+        if (a->rec_fast) render_gap(a, false);
         a->band_hash[b] = hash;
         a->band_stale &= ~bit;
         lcd_blit((uint16_t)x, (uint16_t)y, (uint16_t)w, (uint16_t)h, p->band, (uint16_t)w);

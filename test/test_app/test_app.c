@@ -3332,6 +3332,78 @@ static void test_fast_recording(void)
 }
 
 
+/* The record screen is open while it records at 15 ms, as after a start with
+ * the RECORD key, and none of the readings may go missing. On a steady
+ * voltage the noise fills the plot, so nearly every band is composed (10 ms)
+ * and sent (7 ms): the frame takes up to 260 ms on an XDM1241, and a band
+ * more than a conversion. The log is read at half the speed of the meter, so
+ * that a gap there shows too. */
+static void test_fast_recording_on_the_record_screen(void)
+{
+    w->dcv = 0.03;
+    w->noise_counts = 100;
+    sim_board_run(&app, 2000);
+    ask("LOG:INT 0.015", 50);
+    app_key(&app, KEY_RECORD);
+    sim_board_set_panel_cost(2700);
+    sim_board_set_compose_cost(10);
+    sim_board_set_log_cost(250);
+    ask("LOG:STAR", 50);
+    uint32_t t0 = sim_board_millis(), longest = 0;
+    while (sim_board_millis() - t0 < 120500u) {
+        uint32_t t = sim_board_millis();
+        sim_board_run(&app, 1);
+        if (sim_board_millis() - t > longest) longest = sim_board_millis() - t;
+    }
+    sim_board_set_panel_cost(0);
+    sim_board_set_compose_cost(0);
+    sim_board_set_log_cost(0);
+    ask("LOG:STOP", 50);
+    app_build_view(&app);
+    app_key(&app, KEY_UP);                                     /* the cursor, on the last point */
+    app_build_view(&app);
+    char msg[120];
+    snprintf(msg, sizeof msg, "frames up to %lu ms; %s", (unsigned long)longest, app.view.sub);
+    TEST_MESSAGE(msg);
+    TEST_ASSERT_TRUE_MESSAGE(longest > 200 && longest < 330, msg);
+    TEST_ASSERT_UINT32_WITHIN_MESSAGE(30, 8020, app.log.count, msg);
+    TEST_ASSERT_NOT_NULL_MESSAGE(strstr(app.view.sub, "+0:02:00"), msg);
+}
+
+/* A piece of a frame draws only its own part of the plot's line: together the
+ * pieces must give the same picture as the screen drawn in one go. The noise
+ * makes nearly every stretch of the line a steep one. */
+static void test_record_plot_drawn_in_pieces(void)
+{
+    w->dcv = 0.03;
+    w->noise_counts = 100;
+    sim_board_run(&app, 2000);
+    ask("LOG:INT 0.015", 50);
+    app_key(&app, KEY_RECORD);
+    ask("LOG:STAR", 50);
+    for (int i = 0; i < 20; i++) {                             /* 20 different lines: some cross each edge */
+        sim_board_run(&app, 500);
+        app_build_view(&app);
+        app.hash_valid = false;                                /* every piece anew */
+        app_render(&app);
+        panel_matches_draw("the record screen's plot");
+    }
+}
+
+/* The longer queue is for 15 ms recording only: continuity, whose readings
+ * come faster still, keeps the first 4 of a frame as before. */
+static void test_continuity_keeps_the_short_queue(void)
+{
+    ask("CONF:CONT", 50);
+    w->ohm = 5;
+    sim_board_run(&app, 1000);
+    sim_board_set_panel_cost(2048);
+    app.hash_valid = false;
+    app_render(&app);
+    sim_board_set_panel_cost(0);
+    TEST_ASSERT_EQUAL_UINT8(4, app.npend);
+}
+
 /* ---- persistence ---------------------------------------------------------- */
 
 static void reboot(void)
@@ -6762,6 +6834,9 @@ int main(void)
     RUN_TEST(test_clock_calendar);
     RUN_TEST(test_calibration_page);
     RUN_TEST(test_fast_recording);
+    RUN_TEST(test_fast_recording_on_the_record_screen);
+    RUN_TEST(test_record_plot_drawn_in_pieces);
+    RUN_TEST(test_continuity_keeps_the_short_queue);
     RUN_TEST(test_record_settings_greyed_while_recording);
     RUN_TEST(test_capacitance_is_counted_quietly);
     RUN_TEST(test_capacitance_with_a_stuck_interrupt_line);
