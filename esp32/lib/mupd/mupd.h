@@ -3,8 +3,9 @@
  *
  *   `start`, repeated            -> 7     (late 7s to starts in flight drained)
  *   area 0x05 (application)      -> 7     (after the ~2.5 s erase)
- *   pack count, one byte         -> 7
+ *   pack count + 1, one byte     -> 7
  *   each 10,240-byte pack        -> 7     (the last padded with 0xFF)
+ *   the tail, FF FF              -> 7     (keeps the image's last pack whole)
  *   0x14                                  the new firmware starts
  *
  * There is no way to send another area: no function takes one, and the
@@ -50,7 +51,7 @@ typedef struct {
     const mupd_io_t *io;
     const uint8_t *img;
     size_t   len;
-    int      npacks, pack;            /* packs acknowledged */
+    int      npacks, pack;            /* the image's packs (without the tail); acknowledged */
     mupd_state_t st;
     mupd_entry_t entry;
     uint32_t t, deadline, last_start, area_at;
