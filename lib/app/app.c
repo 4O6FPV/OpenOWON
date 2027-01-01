@@ -37,7 +37,7 @@ const char *const app_bar_name[APP_NBAR] = { "OFF", "ON", "CENTRE" };           
 const uint8_t app_span_decim[APP_NSPAN] = { 1, 5, 30 };
 const uint32_t app_rec_interval_ms[APP_NREC_INT] = { 15, 200, 1000, 2000, 5000, 10000, 30000, 60000, 300000 };
 #define REC_FAST_FRAME_MS 500u          /* B24: a frame every 0.5 s, not per 15 ms sample */
-#define REC_FAST_MS 15u                  /* B24: every conversion, the AD1 at R22 0x12 (15.4 ms) */
+#define REC_FAST_MS 15u                  /* B24: every conversion, the AD1 at R22 0x12 (ACQ_REC_CONV_TICKS) */
 
 void app_window_restart(app_t *a)
 {
@@ -1700,6 +1700,8 @@ static void record_view(app_t *a, app_view_t *v)
         else fmt_si(vs, sizeof vs, val);
         if (d->interval_ms) {
             uint32_t s = (uint32_t)((uint64_t)i * d->interval_ms / 1000u);
+            if (d->interval_ms == REC_FAST_MS)    /* a point a conversion: the chip's pace, not 15 ms */
+                s = (uint32_t)((uint64_t)i * ACQ_REC_CONV_TICKS / acq_sysclk_hz(a->p));
             if (d->start_time) {                  /* B33: the clock time it was taken */
                 char ct[24];
                 clock_fmt(ct, sizeof ct, d->start_time + s, ' ');

@@ -282,10 +282,15 @@ static void cap_start_charge(acq_t *a, const platform_t *p)
     a->cap_sk = a->cap_sv = a->cap_skk = a->cap_skv = 0.0;
 }
 
+uint32_t acq_sysclk_hz(const platform_t *p)
+{
+    return p->cal && p->cal->sysclk_hz ? p->cal->sysclk_hz : MEAS_SYSCLK_4M;
+}
+
 /* ms from one conversion of the charge to the next, on this meter's clock. */
 static uint32_t cap_conv_ms(const platform_t *p)
 {
-    uint32_t clk = p->cal && p->cal->sysclk_hz ? p->cal->sysclk_hz : MEAS_SYSCLK_4M;
+    uint32_t clk = acq_sysclk_hz(p);
     return (ACQ_CAP_CONV_TICKS * 1000u + clk / 2u) / clk;
 }
 

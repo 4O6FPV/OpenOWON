@@ -511,7 +511,7 @@ RECORD opens the record screen.
 | --- | --- |
 | F1 | start / stop. Starting a new recording replaces the old one |
 | F2 | **AUTO**: a reading every interval. **MANUAL**: one per F4 press |
-| F3 | interval: **15 ms**, 200 ms, 1, 2, 5, 10, 30 s, 1 or 5 min. At 15 ms (DC volts, DC current and ohms) the meter converts every 15 ms and records every reading, as stock's internal recorder does: 10,668 readings is about 2.7 minutes, for catching transients. At 200 ms it records every new reading: about 4 a second for DC volts and ohms, faster for continuity and diode. At SPEED VLO or ULO it records the readings shown, each a 1 s or 2 s mean: an interval shorter than that records one a window, and the session's interval is the window's (200 ms at VLO records a reading a second, and says 1 s). AC at low and mid does the same with its 0.75 s and 0.5 s windows |
+| F3 | interval: **15 ms**, 200 ms, 1, 2, 5, 10, 30 s, 1 or 5 min. At 15 ms (DC volts, DC current and ohms) the meter converts as fast as that and records every reading, as stock's internal recorder does, for catching transients. The readings are 13.3 ms apart if the front end's clock is 4.9152 MHz ([measurement.md](measurement.md)), about 16 ms if it is 4 MHz (by the clock, not measured), and the cursor's time counts them so: 10,668 readings is about 2.4 minutes, or 2.9 at 4 MHz. At 200 ms it records every new reading: about 4 a second for DC volts and ohms, faster for continuity and diode. At SPEED VLO or ULO it records the readings shown, each a 1 s or 2 s mean: an interval shorter than that records one a window, and the session's interval is the window's (200 ms at VLO records a reading a second, and says 1 s). AC at low and mid does the same with its 0.75 s and 0.5 s windows |
 | F4 | manual mode: take a reading. Auto mode, before starting: **WHEN FULL**, STOP (the recording ends at 10,668 readings) or ROLL (it carries on, overwriting the oldest readings, so it always holds the latest 10,668) |
 | F5 (**EXIT**) or RECORD | back to the measurement. Recording carries on, with REC in the top bar |
 | ▲ / ▼ | browse: a cursor on the plot, moved forward / back. The top line shows that reading exactly (the plot shows averages), its number, and when it was taken: the clock time if the meter's clock is set (`#13: 3  14:05:32`), else the time since the start (`#13: 3  +0:00:12`) |
@@ -531,7 +531,8 @@ RECORD opens the record screen.
 - **Overloads are logged** as overloads.
 - **Timestamps:** with the meter's clock set, each recording keeps its
   start time; `LOG:TIME?` returns it (`2026-11-15T14:05:20`), and every
-  reading's time follows from the interval.
+  reading's time follows from the interval (at 15 ms, from the spacing
+  above).
 
 **The clock.** The meter has a real-time clock with a backup cell, so it
 keeps time with the power off. Set it over the serial port:

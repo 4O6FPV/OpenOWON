@@ -161,7 +161,7 @@ continuity/diode swap. Ours answers `"CONT"` in continuity and `"DIOD"` in diode
 | `SYST:REM`, `SYST:LOC` | remote locks the panel; RUN/STOP returns to local |
 | `LOG:FULL STOP\|ROLL`, `LOG:FULL?` | ours: what a recording does when the log is full; ROLL overwrites the oldest readings (set while not recording, else `-221`) |
 | `LOG:STAR`, `LOG:STOP`, `LOG:STAT?` | recording (ours: stock's record commands are not recovered). No storage → `-221` |
-| `LOG:INT <s>\|MAN`, `LOG:INT?` | nearest offered interval (`0.015` is fast recording, B24); `0` = manual; refused while recording |
+| `LOG:INT <s>\|MAN`, `LOG:INT?` | nearest offered interval (`0.015` is fast recording, B24: its readings are 13.3 ms apart on a 4.9152 MHz front end, about 16 ms on a 4 MHz one by its clock, not measured); `0` = manual; refused while recording |
 | `LOG:TRIG` | one point, manual mode only |
 | `LOG:POIN?`, `LOG:CAP?`, `LOG:FUNC?` | points held, capacity (10668), the session's function (`"NONE"`) |
 | `LOG:DATA? [start[,count]]` | one line of `%E` values; overload `1E+9` |
@@ -211,7 +211,7 @@ While it is claimed:
 
 | Record | Sent | Fields |
 | --- | --- | --- |
-| `R,<seq>,<fn>,<range>,<flags>,<value>[,<secondary>]` | every conversion (up to ~65/s at the 15 ms rate) | `seq` counts R records; `fn` as `FUNC?` without quotes; `range` 0-based; `flags` hex: 1 over range, 2 a rough reading taken while autoranging hunts, 4 hold, 8 REL, 16 autorange; `value` `%.7E` in SI; the secondary with dual display on |
+| `R,<seq>,<fn>,<range>,<flags>,<value>[,<secondary>]` | every conversion (up to ~75/s at the 15 ms rate) | `seq` counts R records; `fn` as `FUNC?` without quotes; `range` 0-based; `flags` hex: 1 over range, 2 a rough reading taken while autoranging hunts, 4 hold, 8 REL, 16 autorange; `value` `%.7E` in SI; the secondary with dual display on |
 | `D,<reading>,<unit>,<range>,<status>` | when the display's text changes | as on screen; commas inside become `;` |
 | `S,<state>` | when the state changes (checked every 50 ms) | as `SYST:STAT?` |
 
