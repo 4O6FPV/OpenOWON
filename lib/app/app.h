@@ -68,7 +68,7 @@ typedef enum { UCAL_JOB_IDLE = 0, UCAL_JOB_BUSY, UCAL_JOB_DONE, UCAL_JOB_ERR } u
 #define APP_AH_CAP_NEW_FRAC 0.01
 
 #define APP_NBANDS_MAX    64
-#define APP_NTHEMES        8
+#define APP_NTHEMES        9
 #define APP_DIM_PCT       10     /* backlight while dimmed */
 #define APP_NSPAN          3     /* graph time spans */
 #define APP_RATE_REC       3     /* platform_t.afe_rate: the 15 ms rate for fast recording (B24) */
@@ -112,6 +112,7 @@ typedef struct {
     float   bar_frac;         /* reading / full scale */
     bool    bar;
     uint8_t bar_mode;         /* ui_bar_mode_t */
+    char    bar_scale[20];    /* range label under the bar ("5 V") */
     char unit[16];
     char status[48];          /* "UCAL REC DUAL RMT HOLD A-HOLD REL HI-RES STATS" is 46 */
     char range[32];

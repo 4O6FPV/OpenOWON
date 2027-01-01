@@ -3615,8 +3615,8 @@ static void test_theme_list_append_only_studio_last(void)
 static void test_theme_phosphor_appended_and_kept(void)
 {
     static const char *const order[] = { "stock", "dark", "amber", "paper", "synthwave", "bench",
-                                          "studio", "phosphor" };
-    TEST_ASSERT_EQUAL_INT(8, APP_NTHEMES);
+                                          "studio", "phosphor", "sage" };
+    TEST_ASSERT_EQUAL_INT(9, APP_NTHEMES);
     for (int i = 0; i < APP_NTHEMES; i++) TEST_ASSERT_EQUAL_STRING(order[i], app_themes[i]->name);
     TEST_ASSERT_EQUAL_HEX16(RGB(0x33,0xff,0x66), theme_phosphor.fg);          /* the page's accent */
     TEST_ASSERT_TRUE(theme_phosphor.warn != theme_phosphor.fg);
@@ -6711,7 +6711,7 @@ static void test_bar_follows_each_sample_at_vlo(void)
     int nread = 0, nbar = 0;
     uint32_t s0 = app.samples, bars0 = app.bars_sent, bands0 = app.bands_sent;
     for (int t = 0; t < 4000; t++) {
-        w->dcv = 1.2 + t * 0.00005;                          /* 1.2 -> 1.4 V over 4 s */
+        w->dcv = 1.2 + t * 0.0007;                           /* 1.2 -> 4.0 V over 4 s: every sample moves a segment */
         sim_board_run(&app, 1);
         if (strcmp(was, app.view.reading)) { nread++; snprintf(was, sizeof was, "%s", app.view.reading); }
         if (app.view.bar_frac != fwas) { nbar++; fwas = app.view.bar_frac; }

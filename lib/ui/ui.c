@@ -47,6 +47,15 @@ const theme_t theme_paper = { "paper",
     RGB(222,226,230), RGB(238,240,242), RGB(20,80,150), RGB(30,150,70),
     RGB(24,28,34), false, 0, 0, 0, 0 };
 
+/* The sage e-reader palette (docs/design/a1-sage.png): grey-green paper,
+ * deep forest-green chrome and accent, near-black reading and box borders,
+ * a muted sage track for the unlit bar segments. */
+const theme_t theme_sage = { "sage",
+    RGB(216,180,141), RGB(18,17,9), RGB(80,74,53), RGB(20,66,42),
+    RGB(170,48,19), RGB(158,138,104), RGB(24,24,14),
+    RGB(41,42,27), RGB(230,190,150), RGB(18,17,9), RGB(98,161,91),
+    RGB(225,187,148), false, 0, 0, 0, 0 };
+
 /* Neon on a night sky (the owner's request, 2026-11-16): hot-pink
  * readings, cyan units and traces, a violet grid, sunset orange for
  * warnings so they stay distinct from the pink, and a sunset-yellow glow
@@ -149,12 +158,19 @@ static const lf_font_t *lf_for(int scale)
     return scale <= 1 ? &lf_small : scale == 2 ? &lf_large : scale == 3 ? &lf_label : &lf_unit;
 }
 
-/* Next code point from UTF-8 (two-byte forms only: all our symbols). */
+/* Next code point from UTF-8 (two, three and four bytes: the symbols
+ * Ω, µ, −, Δ and the arrows are BMP; the bell U+1F56D needs four). */
 static unsigned next_cp(const char **s)
 {
     const unsigned char *p = (const unsigned char *)*s;
     unsigned c = *p++;
     if ((c & 0xE0) == 0xC0 && (*p & 0xC0) == 0x80) c = (c & 0x1F) << 6 | (*p++ & 0x3F);
+    else if ((c & 0xF0) == 0xE0 && (*p & 0xC0) == 0x80 && (p[1] & 0xC0) == 0x80)
+        c = (c & 0x0F) << 12 | ((unsigned)(*p & 0x3F) << 6) | (p[1] & 0x3F), p += 2;
+    else if ((c & 0xF8) == 0xF0 && (*p & 0xC0) == 0x80 && (p[1] & 0xC0) == 0x80 &&
+             (p[2] & 0xC0) == 0x80)
+        c = (c & 7) << 18 | ((unsigned)(*p & 0x3F) << 12) | ((unsigned)(p[1] & 0x3F) << 6) |
+            (p[2] & 0x3F), p += 3;
     *s = (const char *)p;
     return c;
 }
@@ -384,28 +400,28 @@ static void snprint_f(char *out, size_t cap, float v, float span)
 static int bat_pct = -1;
 void ui_set_battery(int pct) { bat_pct = pct > 100 ? 100 : pct; }
 
-/* The alarm marker (an armed threshold alarm): a green A at the right of the
- * bar, just left of the battery gauge, or at the edge when the gauge is off.
- * Temporary until the ringing-bell glyph (U+1F56D) and the font question
- * are settled (docs/decisions.md). */
+/* The alarm marker (an armed threshold alarm): the ringing bell U+1F56D
+ * from the label font at the right of the bar, just left of the battery
+ * gauge, or at the edge when the gauge is off. */
 static bool alarm_on;
 void ui_set_alarm(bool on) { alarm_on = on; }
 
 #define BAT_BODY_W 28
 #define BAT_SPACE  (BAT_BODY_W + 3 + 14)        /* body, nub, gap before the unit */
+#define BELL "\xF0\x9F\x95\xAD"                  /* U+1F56D */
 
-/* The right edge of the alarm's A. */
+/* The right edge of the alarm bell. */
 static int alarm_right(void)
 {
     return SCR_W - RAIL_W - 10 - (bat_pct >= 0 ? 3 + BAT_BODY_W + 8 : 0);
 }
 
-/* Where text at the right of the bar must end (left of the A and gauge). */
+/* Where text at the right of the bar must end (left of the bell and gauge). */
 static int bar_right(void)
 {
     int r = SCR_W - RAIL_W - 10 - (bat_pct >= 0 ? BAT_SPACE : 0);
     if (alarm_on) {
-        int ar = alarm_right() - fb_text_w("A", 2) - 6;
+        int ar = alarm_right() - fb_text_w(BELL, 2) - 6;
         if (ar < r) r = ar;
     }
     return r;
@@ -434,8 +450,8 @@ static void chrome(fb_t *f, const theme_t *th, const char *status, bool hold)
     }
     if (bat_pct >= 0) battery_icon(f, th);
     if (alarm_on) {
-        const int aw = fb_text_w("A", 2);
-        fb_text(f, alarm_right() - aw, BAR_H / 2 - 6, "A", 2, th->ok);
+        const int aw = fb_text_w(BELL, 2);
+        fb_text(f, alarm_right() - aw, BAR_H / 2 - 6, BELL, 2, th->ok);
     }
 }
 
@@ -448,8 +464,8 @@ static void rail(fb_t *f, const theme_t *th, const softkey_t *k, int n)
     fb_rect(f, x, 0, RAIL_W, SCR_H, th->bg);                  /* the gaps between panels */
     for (int i = 0; i < UI_NKEYS; i++) {
         const int bx = x + 2, by = i * slot + 2, bw = RAIL_W - 4, bh = slot - 4;
-        fb_rect(f, bx, by, bw, bh, th->bar);
-        fb_frame(f, bx, by, bw, bh, th->panel);
+        fb_rect(f, bx, by, bw, bh, th->panel);            /* outlined button box */
+        fb_frame(f, bx, by, bw, bh, th->dim);
         if (i >= n || (!k[i].label && !k[i].value)) continue;
         if (!k[i].label) {                                     /* mode chip */
             fb_rect(f, bx + 2, by + 2, bw - 4, bh - 4, th->accent);
@@ -467,10 +483,13 @@ static void rail(fb_t *f, const theme_t *th, const softkey_t *k, int n)
         if (k[i].value) {
             const int vx = bx + 4, vy = by + 23, vw = bw - 8, vh = bh - 27;
             int vs = fb_text_w(k[i].value, 2) <= vw - 4 ? 2 : 1;
-            if (!k[i].off) fb_rect(f, vx, vy, vw, vh, th->panel);   /* greyed: no value panel */
+            if (!k[i].off) {                                         /* greyed: no value box */
+                fb_rect(f, vx, vy, vw, vh, th->bg);
+                fb_frame(f, vx, vy, vw, vh, th->grid);
+            }
             fb_text(f, x + (RAIL_W - fb_text_w(k[i].value, vs)) / 2,
                     vy + vh / 2 - fb_text_h(vs) / 2, k[i].value, vs,
-                    k[i].off ? th->dim : th->chrome_fg);
+                    k[i].off ? th->dim : th->accent);
         }
     }
 }
@@ -592,32 +611,71 @@ void fb_stock_text(fb_t *f, int x, int y, const char *s, int gap, int den, bool 
     }
 }
 
-void ui_bar(fb_t *f, const theme_t *th, int x, int y, int w, int h, float frac, ui_bar_mode_t mode)
+static rgb565_t mix565(rgb565_t a, rgb565_t b, int t256);
+
+void ui_bar(fb_t *f, const theme_t *th, int x, int y, int w, int h, float frac,
+            ui_bar_mode_t mode, const char *scale)
 {
     if (off_band(f, y, h + UI_BAR_BELOW)) return;
     bool bipolar = mode == UI_BAR_CENTRE;
+    const int lx = x, lw = w;                     /* labels span the whole bar */
     if (frac > 1.1f) frac = 1.1f;
     if (frac < -1.1f) frac = -1.1f;
-    if (mode == UI_BAR_SIGNED) {                  /* issue #38: the sign apart, the track after it */
-        if (frac < 0) fb_rect(f, x + 3, y + h / 2 - 1, UI_BAR_SIGN_W - 6, 3, th->fg);
-        x += UI_BAR_SIGN_W;
-        w -= UI_BAR_SIGN_W;
-    }
+    bool neg = frac < 0;                          /* the signed scale's sign */
     if (!bipolar && frac < 0) frac = -frac;
     rgb565_t c = (frac > 1.0f || frac < -1.0f) ? th->warn : th->accent;
     if (frac > 1.0f) frac = 1.0f;
     if (frac < -1.0f) frac = -1.0f;
-    int zero = bipolar ? x + w / 2 : x, span = bipolar ? w / 2 : w;
-    int len = (int)(frac * (float)span + (frac >= 0 ? 0.5f : -0.5f));
-    if (len > 0) fb_rect(f, zero, y, len, h, c);
-    else if (len < 0) fb_rect(f, zero + len, y, -len, h, c);
-    for (int i = 0; i <= 10; i++) {               /* ticks below the bar */
-        int tx = bipolar ? x + w / 2 + (i - 5) * (w / 10) : x + i * (w / 10);
-        if (i == 10) tx = x + w - 1;
-        int th_ = (i % 5 == 0) ? 6 : 3;
-        fb_rect(f, tx, y + h + 1, 1, th_, th->grid);
+
+    /* The segmented track: 44 close-set segments, the lit ones from zero. */
+    const int n = 44, gap = 2, half = n / 2;
+    int sw = (w - (n - 1) * gap) / n;
+    if (sw < 1) sw = 1;
+    int total = n * sw + (n - 1) * gap;
+    int sx = x + (w - total) / 2;
+    rgb565_t track = mix565(th->bg, th->grid, 128);
+    float mag = bipolar ? (frac < 0 ? -frac : frac) * (float)half : frac * (float)n;
+    int lit = (int)(mag + 0.5f);
+    for (int i = 0; i < n; i++) {
+        bool on;
+        if (bipolar) {
+            if (frac >= 0) on = i >= half && i < half + lit;
+            else on = i < half && i >= half - lit;
+        } else on = i < lit;
+        fb_rect(f, sx + i * (sw + gap), y, sw, h, on ? c : track);
     }
-    fb_rect(f, x, y + h, w, 1, th->grid);         /* baseline */
+
+    /* Notched ruler under the bar: 20 divisions, longer at the ends, the
+     * middle and every fifth. */
+    const int nticks = 20, ty = y + h;
+    fb_hline(f, x, ty, w, th->grid);              /* baseline */
+    for (int i = 0; i <= nticks; i++) {
+        int tx = x + i * (w - 1) / nticks;
+        int th_ = (i == 0 || i == nticks || i * 2 == nticks) ? 2 : (i % 5 == 0 ? 2 : 1);
+        fb_rect(f, tx, ty + 1, 1, th_, (i % 5 == 0) ? th->dim : th->grid);
+    }
+
+    /* Scale labels: both ends, and zero in the middle of a centre bar. */
+    if (scale && scale[0]) {
+        char lo[40], hi[40];
+        int ly = ty + 6;
+        if (bipolar) {
+            snprintf(lo, sizeof lo, "\xE2\x88\x92%s", scale);
+            snprintf(hi, sizeof hi, "+%s", scale);
+        } else if (mode == UI_BAR_SIGNED) {
+            snprintf(lo, sizeof lo, "0");
+            snprintf(hi, sizeof hi, "%s%s", neg ? "\xE2\x88\x92" : "+", scale);
+        } else {
+            snprintf(lo, sizeof lo, "0");
+            snprintf(hi, sizeof hi, "%s", scale);
+        }
+        if (bipolar) {
+            const char *z = "0";
+            fb_text(f, lx + (lw - fb_text_w(z, 1)) / 2, ly, z, 1, th->dim);
+        }
+        fb_text(f, lx, ly, lo, 1, th->dim);
+        fb_text(f, lx + lw - fb_text_w(hi, 1), ly, hi, 1, th->dim);
+    }
 }
 
 /* The theme's horizon glow: over the glow_h rows above the footer the
@@ -942,7 +1000,7 @@ void screen_modal_pick(fb_t *f, const theme_t *th, const char *title,
             fb_rect(f, bx + 4, y - 4, bw - 8, rowh - 4, th->accent);
             fb_text(f, bx + 12, y, items[idx] ? items[idx] : "", 2, th->bg);
         } else {
-            fb_text(f, bx + 12, y, items[idx] ? items[idx] : "", 2, th->fg);
+            fb_text(f, bx + 12, y, items[idx] ? items[idx] : "", 2, th->chrome_fg);
         }
     }
 }

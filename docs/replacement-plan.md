@@ -35,8 +35,8 @@ serial. What's proven where is in `test-plan.md`; what's next in
 
 | Subsystem | State |
 | --- | --- |
-| Display | **on the meter**: panel init by the bootloader, our driver, banded rendering, eight themes |
-| Fonts | stock's reading digits; labels in Liberation Sans (stock's metrics) |
+| Display | **on the meter**: panel init by the bootloader, our driver, banded rendering, nine themes |
+| Fonts | stock's reading digits; labels in Fira Mono (+ bell from Noto Sans Symbols 2) |
 | Keypad | **on the meter**: 19 keys mapped |
 | Beeper, backlight | **on the meter** |
 | HY3131 bus and rows | **on the meter**: rows recovered by emulating v2.1.2, each checked against a reference before use (`afe-table.md`) |

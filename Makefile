@@ -39,7 +39,8 @@ SCREENS = 01-dcv:measure 12-graph:graph 15-record:record 11-stats:stats 14-utili
           reel-04-diode-led:diode reel-13-theme-dark:theme-dark reel-14-theme-amber:theme-amber \
           reel-15-theme-paper:theme-paper reel-15s-theme-synthwave:theme-synthwave \
           reel-15b-theme-bench:theme-bench reel-15t-theme-studio:theme-studio \
-          reel-15p-theme-phosphor:theme-phosphor reel-16-theme-stock:theme-stock \
+          reel-15p-theme-phosphor:theme-phosphor reel-15g-theme-sage:theme-sage \
+          reel-16-theme-stock:theme-stock \
           reel-17-mini-trend:mini-trend 39-power:power 40-saved:saved 47-db:db \
           panel-dc-current:panel-dc-current 74-alarm-rail:alarm-rail
 # histogram, mini-hist, the hero-* shots and the GIFs come from scripts/readme-media.py.

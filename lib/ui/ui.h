@@ -64,6 +64,7 @@ extern const theme_t theme_synthwave; /* neon pink and cyan on violet */
 extern const theme_t theme_bench;     /* the Live view page's Bench */
 extern const theme_t theme_studio;    /* the Live view page's light theme */
 extern const theme_t theme_phosphor;  /* green CRT, the page's Phosphor */
+extern const theme_t theme_sage;      /* sage e-reader (docs/design/a1-sage.png) */
 
 /* framebuffer */
 void fb_init(fb_t *f, rgb565_t *backing, int w, int h);
@@ -86,7 +87,7 @@ int  fb_stock_w(const char *s, int gap, int den, bool tab);
 void fb_stock_text(fb_t *f, int x, int y, const char *s, int gap, int den, bool tab, rgb565_t c);
 int  fb_stock_h(int den);
 
-/* Label text, anti-aliased DejaVu Sans (lib/ui/label_font.h). scale picks
+/* Label text, anti-aliased Fira Mono (lib/ui/label_font.h). scale picks
  * the size: 1 small, 2 large, 3 label (bold), 4 the unit under the reading. y is the top of
  * the capitals; fb_text_h is the cap height, for centring. UTF-8. */
 void fb_text(fb_t *f, int x, int y, const char *s, int scale, rgb565_t c);
@@ -100,10 +101,9 @@ void fb_word_right(fb_t *f, int xr, int y, const char *s, int scale, rgb565_t c)
  * screen; exposed for tests and tools). */
 void ui_set_title_case(bool on);
 void ui_set_battery(int pct);      /* B47: 0-100 draws a gauge in the top bar, -1 none */
-/* The top bar's alarm marker: the green A left of the battery (or at the
- * right edge when the gauge is off). Temporary until the bell glyph / font
- * switch (docs/decisions.md, docs/backlog.md). */
-void ui_set_alarm(bool on);        /* true draws the A in the top bar */
+/* The top bar's alarm marker: the ringing bell (U+1F56D) left of the
+ * battery (or at the right edge when the gauge is off). */
+void ui_set_alarm(bool on);        /* true draws the bell in the top bar */
 
 /* rolling trace for the plot screen */
 #define TRACE_MAX 256
@@ -137,17 +137,20 @@ void  trace_range(const trace_t *t, float *lo, float *hi);
 typedef struct { const char *label, *value; bool off, sel; } softkey_t;
 
 /* Bar graph under the reading (B37): frac is the reading over the range's
- * full scale (clamped to +-1.1). Ticks every 10% (longer at 50%); past full
- * scale the bar turns th->warn. Modes (issue #38):
+ * full scale (clamped to +-1.1). A segmented track with a tick ruler and
+ * scale labels: -scale, 0, +scale for the centre bar, -scale/+scale for
+ * the signed bar, 0/scale for the left bar. `scale` is the range label
+ * ("5 V"); NULL draws no labels. Past full scale the lit segments turn
+ * th->warn. Modes (issue #38):
  *   UI_BAR_LEFT    |frac| from the left, no sign (CENTRE's AC, ohms, ...)
  *   UI_BAR_CENTRE  zero in the middle, each sign half the width (B37's DC)
- *   UI_BAR_SIGNED  |frac| over the whole track, which starts UI_BAR_SIGN_W
- *                  in; a minus in th->fg left of it when frac is negative
+ *   UI_BAR_SIGNED  |frac| from the left over the whole track; the scale
+ *                  reads 0..+scale or 0..-scale for the sign
  * It draws in x..x+w-1, y..y+h+UI_BAR_BELOW-1 and nowhere else. */
 typedef enum { UI_BAR_LEFT = 0, UI_BAR_CENTRE, UI_BAR_SIGNED } ui_bar_mode_t;
-#define UI_BAR_SIGN_W 16
-#define UI_BAR_BELOW   7     /* the baseline and ticks under the bar */
-void ui_bar(fb_t *f, const theme_t *th, int x, int y, int w, int h, float frac, ui_bar_mode_t mode);
+#define UI_BAR_BELOW   16    /* the baseline, ruler and scale labels under the bar */
+void ui_bar(fb_t *f, const theme_t *th, int x, int y, int w, int h, float frac,
+            ui_bar_mode_t mode, const char *scale);
 
 /* Where screen_measure draws character i of `reading` (tab as there): its
  * cell, the glyph's advance by the font's height. Nothing outside it is

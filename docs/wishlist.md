@@ -90,7 +90,7 @@ within one conversion. The original reasoning:
 **5. Clean fonts, no truncated text** — *done, on the meter.*
 - Our own screens use the stock reading font and a 5×7 label font. Nothing is
   truncated, because every label is ours.
-- Labels now use Liberation Sans (Arial metrics, as stock), anti-aliased,
+- Labels now use Fira Mono (monospaced), anti-aliased,
   with bold labels and Title Case as stock, at stock's sizes, with real
   lower case and unit symbols (mA, kΩ, µF, °C). Stock fonts 0-3 turned out
   to hold only the reading's 23 glyphs, so they could never do labels.
