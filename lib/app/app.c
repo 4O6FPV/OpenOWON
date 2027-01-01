@@ -144,6 +144,7 @@ void app_select(app_t *a, meas_fn_t fn)
         a->fn = fn;
         a->rel = false;
         a->ah_holding = false;                  /* a held reading belongs to one function */
+        a->ah_none = true;
         if (a->math == MATH_DBM && fn != MEAS_DCV && fn != MEAS_ACV) a->math = MATH_OFF;
         stats_reset(a);
         graph_reset(a);
@@ -621,7 +622,11 @@ APP_COLD void app_key(app_t *a, app_key_t k)
     case KEY_F2:   a->autorange = !a->autorange; break;
 
     case KEY_RUNSTOP:                    /* Run -> Hold -> Auto-hold (B15) -> Run */
-        if (!a->hold && !a->autohold) a->hold = true;
+        if (!a->hold && !a->autohold) {
+            a->hold = true;
+            a->ah_none = !a->have;
+            a->ah_value = a->value; a->ah_range = a->range[a->fn]; a->ah_over = a->overload;
+        }
         else if (a->hold) { a->hold = false; a->autohold = true; a->ah_holding = false; }
         else { a->autohold = false; a->ah_holding = false; }
         break;
@@ -668,7 +673,7 @@ static bool db_on(const app_t *a)
 }
 
 /* REL subtracts from the reading itself. Not in dBm or dB (issue #29): there
- * REL works on the dB figure (db_of), and the volts stay as measured. */
+ * REL works on the dB figure (app_db_of), and the volts stay as measured. */
 static bool rel_volts(const app_t *a)
 {
     return a->rel && !db_on(a);
@@ -696,7 +701,7 @@ static double displayed(const app_t *a) { return app_displayed(a); }
  * the dB reference; with REL on, dB against the level REL was pressed at
  * (rel_value, volts: 0.00 dB there, +6.02 dB at twice the voltage; issue
  * #29). meas_dbm floors the power, so never -inf. */
-static double db_of(const app_t *a, double volts)
+double app_db_of(const app_t *a, double volts)
 {
     double rr = meas_dbm_rref[a->rref_idx];
     if (a->rel) return meas_dbm(volts, rr) - meas_dbm(a->rel_value, rr);
@@ -736,7 +741,7 @@ bool app_measurement(const app_t *a, double *out)
         v = meas_temp_unit(v, a->temp_unit);
     else if (a->fn == MEAS_FREQ && a->period)
         v = v != 0.0 ? 1.0 / v : 0.0;
-    if (db_on(a)) v = db_of(a, v);
+    if (db_on(a)) v = app_db_of(a, v);
     *out = v;
     return true;
 }
@@ -985,13 +990,6 @@ static bool range_on_sample(app_t *a, const acq_sample_t *s)
         rg_clear(a);                      /* issue #32: manual ranging forgets the guard */
         return false;
     }
-    /* HOLD freezes the range here too, not only at the display update: on
-     * the meter, capacitance with HOLD on climbed 50 nF -> 50 uF on its
-     * over-range timeouts behind the frozen display. The acquisition runs
-     * on, on this range; ranging resumes from here on release. Not in
-     * power mode (B21): the energy integration runs on under HOLD and
-     * needs the current on a range that holds it. */
-    if (a->hold && !a->power) { rg_clear(a); return false; }
     int r = a->range[a->fn];
     bool over = s->overrange || readout_overload(a->fn, r, s->value);
     /* Ohms settles over a time on its high ranges (on the meter, 2026-11-14:
@@ -1086,7 +1084,7 @@ static void cal_job_sample(app_t *a, const acq_sample_t *s)
  * moves the range now rather than after the discards. */
 static void settling_sample(app_t *a, const acq_sample_t *s)
 {
-    if (!a->autorange || !readout_autoranges(a->fn) || a->hold) return;
+    if (!a->autorange || !readout_autoranges(a->fn)) return;
     int r = a->range[a->fn];
     if (s->overrange || readout_overload(a->fn, r, s->value)) return;
     int nr = avail(a, a->fn, readout_autorange(a->fn, r, s->value, false));
@@ -1262,7 +1260,6 @@ static void update(app_t *a)
     bool over = a->sample_over || readout_overload(a->fn, r, mean);
     a->sample_over = false;
 
-    if (a->hold) return;                 /* HOLD freezes ranging too: nothing restarts */
     if (a->autorange && readout_autoranges(a->fn)) {
         bool wait;
         int nr = rg_target(a, r, avail(a, a->fn, readout_autorange(a->fn, r, mean, over)), &wait);
@@ -1290,7 +1287,7 @@ static void update(app_t *a)
             a->st_sum += v;
             a->st_n++;
         }
-        if (db_on(a)) v = db_of(a, v);   /* issue #28: the graph in dBm or dB, as shown */
+        if (db_on(a)) v = app_db_of(a, v);   /* issue #28: the graph in dBm or dB, as shown */
         if (a->power) {                  /* B21: the graph follows the power */
             if (!a->pw_have) goto traced;
             v = a->pw_w;
@@ -1821,14 +1818,16 @@ void app_build_view(app_t *a)
     ui_set_alarm(alarm_has(a) && alarm_armed(a) && !a->dual && !a->power);
     power_notice(a, v->notice, sizeof v->notice);
     int r = a->range[a->fn];
+    int sr = r;
     double d = displayed(a);
-    bool over = a->overload;
-    if (a->autohold && a->ah_holding) {          /* B15: the held reading */
-        r = a->ah_range;
+    bool none = a->hold && a->ah_none;           /* HOLD on "-----" stays "-----" */
+    bool over = a->overload && !none;
+    if ((a->hold && !none) || (a->autohold && a->ah_holding)) {          /* B15: the held reading */
+        sr = a->ah_range;
         d = rel_volts(a) ? a->ah_value - a->rel_value : a->ah_value;
-        over = false;
+        over = a->hold && a->ah_over;   /* auto-hold never takes an overload */
     }
-    int code = r;
+    int code = sr;
     double shown = d;
     bool low = false;
 
@@ -1839,7 +1838,7 @@ void app_build_view(app_t *a)
         /* Issue #71 (forum #358): below 1% of the range stock shows 0; in AC
          * the display says LOW. SCPI, recording and SAVE keep stock's 0
          * (app_measurement); capacitance keeps its 0 on the display too. */
-        if (meas_below_floor(a->fn, r, d, false, rel_volts(a))) {
+        if (meas_below_floor(a->fn, sr, d, false, rel_volts(a))) {
             shown = 0.0;
             low = !over && a->fn != MEAS_CAP;
         }
@@ -1849,7 +1848,7 @@ void app_build_view(app_t *a)
     if (rel_volts(a) && !over) a->rel_code = (int8_t)(code = rel_code(a, code, shown));   /* fit the difference */
     else if (!rel_volts(a)) a->rel_code = -1;
 
-    if (!a->have && !(a->autohold && a->ah_holding))   /* a held reading outlives a ranging restart */
+    if (none || (!a->have && !(a->hold || (a->autohold && a->ah_holding))))   /* a held reading outlives a ranging restart */
         snprintf(v->reading, sizeof v->reading, "-----");
     else {
         /* Issue #24 (EEVblog #341): HI-RES, one digit more in DC volts, 5 V
@@ -1912,7 +1911,7 @@ void app_build_view(app_t *a)
             snprintf(v->sub, sizeof v->sub, "%sREF %s dBm", vt, db);
         }
         else snprintf(v->sub, sizeof v->sub, "%sREF %u " "\xCE\xA9", vt, meas_dbm_rref[a->rref_idx]);
-        if (vt[0] && !low) fmt_fixed(v->reading, sizeof v->reading, no_minus_zero(db_of(a, shown)), 2, -1);
+        if (vt[0] && !low) fmt_fixed(v->reading, sizeof v->reading, no_minus_zero(app_db_of(a, shown)), 2, -1);
         snprintf(v->unit, sizeof v->unit, "%s", a->db_mode || a->rel ? "dB" : "dBm");
         v->hires = false;
         v->bar = false;                                          /* a bar of volts under dB: no */
@@ -2001,7 +2000,7 @@ void app_build_view(app_t *a)
         char duty[24];
         fmt_fixed(duty, sizeof duty, a->aux, 1, -1);
         snprintf(v->sub, sizeof v->sub, "DUTY %s%%", duty);
-    } else if (a->fn == MEAS_TEMP && r == 0 && a->acq.have_cj) {
+    } else if (a->fn == MEAS_TEMP && sr == 0 && a->acq.have_cj) {
         /* B26: the raw EMF beside the cold junction, to check a probe
          * against a reference without the meter's conversion. */
         char cj[24], emf[24];
@@ -2011,7 +2010,7 @@ void app_build_view(app_t *a)
             fmt_fixed(emf, sizeof emf, a->tc_emf_mv, 3, -1);
             snprintf(v->sub + n, sizeof v->sub - (size_t)n, "   EMF %s mV", emf);
         }
-    } else if (a->fn == MEAS_TEMP && r >= 1 && isfinite(a->rtd_ohm)) {
+    } else if (a->fn == MEAS_TEMP && sr >= 1 && isfinite(a->rtd_ohm)) {
         /* B27: the sensor's resistance and the lead correction in use */
         char r[24];
         fmt_fixed(r, sizeof r, a->rtd_ohm, 2, -1);

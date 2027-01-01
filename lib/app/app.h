@@ -216,10 +216,12 @@ typedef struct app {
     bool      ah_holding;             /* the display shows ah_value */
     double    ah_value;               /* held raw reading (before REL), SI */
     int       ah_range;
+    bool      ah_over;                /* HOLD: the held reading is an overload */
     double    ah_prev;                /* last reading, for the stability test */
     uint8_t   ah_stable;              /* consecutive readings in tolerance */
     bool      ah_trig;                /* auto-hold: this reading took a hold (status green once) */
     bool      ah_away;                /* auto-hold: the reading left (not real) since the hold */
+    bool      ah_none;                /* HOLD: no reading of this function to hold, "-----" */
     bool      rel;
     int8_t    rel_code;               /* REL: the range the difference was last formatted on (-1: none) */
     double    rel_value;
@@ -456,6 +458,7 @@ void app_render(app_t *a);                 /* draw + push changed bands to the p
 void app_scpi_init(app_t *a);
 /* The value MEAS? reports: SI (or C/F/K, or dB/dBm in that math mode). */
 bool app_measurement(const app_t *a, double *v);
+double app_db_of(const app_t *a, double volts);          /* volts as MATH shows them: dBm or dB */
 /* FUNC? names without quotes: "VOLT", "VOLT AC", "RES", ... */
 const char *app_scpi_fn_name(meas_fn_t fn);
 /* RANGE? reply text, in stock's exact form ("5 V", "5 K\u03a9", "500 uA", "Hz"). */
