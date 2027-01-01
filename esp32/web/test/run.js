@@ -1,4 +1,4 @@
-/* Tests for js/core.js, run under JavaScriptCore by scripts/test-web.sh
+/* Tests for js/core.js, run under JavaScriptCore or Node by scripts/test-web.sh
  * (osascript -l JavaScript). Prints "ok N" or throws with the failures. */
 var fails = [], count = 0;
 function eq(a, b, what) {

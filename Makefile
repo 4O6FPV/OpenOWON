@@ -121,7 +121,7 @@ link-fw: link-bundle            ## build the ESP32-C3 firmware (first run downlo
 link-release:                   ## Link release images: build/link/OpenOWON-Link-<ver>-c3-{full,update}.bin + .sha256
 	@scripts/link-release.sh
 
-link-web-test:                  ## the page's pure JS (stats, scales, frames) under JavaScriptCore
+link-web-test:                  ## the page's JavaScript tests, under JavaScriptCore (macOS) or Node
 	@sh scripts/test-web.sh
 
 link-bridge:                    ## try the page on this Mac against the meter: make link-bridge PORT=/dev/cu.usbserial-XXXX
