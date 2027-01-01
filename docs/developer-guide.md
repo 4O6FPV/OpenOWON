@@ -293,11 +293,15 @@ engine (`lib/app/panel.c`). A row on the common page names a *setting* from
 the settings table (`lib/app/uivalue.c`), so the usual feature needs no menu
 code at all: the table row from step 5 **is** its menu entry. The design is
 [ui-panel-framework.md](ui-panel-framework.md); the rules a row must keep are
-[decisions.md](decisions.md). In short: **Options** is the F5 page and
-**More** is only a row inside Options that opens another page; buttons show
-their value (REL's offset, ALARM's threshold), never a ">" arrow; a MORE row
-shows its place among the Options rails (`1/2`) and the last rail has none; absent rows
-compact to F1 and a MORE whose target has no content is hidden.
+[decisions.md](decisions.md). In short: **Options** is the F5 page (the
+key reads **OPTIONS** over **EDIT** outside and **OPTIONS** over **EXIT**
+inside); **PAGE** sits on the fourth key on every Options page, counts the
+pages (`1/2`, `2/2`) and cycles between them; the Options pages end with
+**OPTIONS** over **EXIT**, which closes the whole menu, while a nested rail
+(the alarm's) keeps **BACK**; buttons show their value (REL's offset,
+ALARM's threshold), never a ">" arrow; absent content rows compact to F1
+(within F1-F3 when PAGE is present, since PAGE stays on F4) and a PAGE
+whose second page has no content is hidden.
 
 **a. A setting on the common page.** Add a `panel_row_t` to `common_rows[]`
 in `lib/app/panel.c`:
@@ -315,18 +319,23 @@ in `lib/app/panel.c`:
   negative); a row that does not apply is not drawn and the cursor steps
   over it. `PANEL_NEED_AJACK` is the same idea at the page level (the current
   functions' own page).
-- The rail holds five keys and **BACK** takes the last, so four rows fit
-  beside it. When a rail has more than four shared items, the first three
-  stay on the rail and **MORE** on the fourth key opens the rest on a second
-  level (up to four rows and BACK): `more_rows[]` and `current_more_rows[]`
-  in `panel.c`, reached by `PANEL_PAGE` rows (`PAGE_MORE2`,
-  `PAGE_CURRENT2`). Give an opening `PANEL_PAGE` row its text in `slot`
-  (`PANEL_PAGE_VALUE_MORE` for the rail count, `PANEL_PAGE_VALUE_ALARM` for the
-  alarm state, `NONE` for blank) - never a ">" glyph. The MORE count follows
-  only `PANEL_PAGE_VALUE_MORE` rows (`page_more_walk`, `page_more_text` in
-  `panel.c`), so a page reached by its own row (the alarm rail) is not counted. Available rows compact
-  to F1 (`rail_row_index`), and a row whose target page has no content is
-  hidden (`page_has_content`). A long list of settings belongs on a full page
+- The rail holds five keys: **OPTIONS EXIT** takes F5 and **PAGE** is
+  fixed on F4, so three content rows fit on F1-F3. When a rail has more
+  than three shared items, the first three stay on F1-F3 and **PAGE** on F4
+  cycles to the rest on page 2/2 (`more_rows[]` and `current_more_rows[]`
+  in `panel.c`, linked from `PAGE_MORE2` / `PAGE_CURRENT2`): give the PAGE
+  row `PANEL_PAGE_VALUE_MORE` and `page_more_walk` / `page_more_list` /
+  `page_more_text` count and order the chain; pressing it calls
+  `panel_page_cycle()` (wrapping 2/2 -> 1/2). Give an opening `PANEL_PAGE`
+  row its text in `slot` (`PANEL_PAGE_VALUE_MORE` for the page count,
+  `PANEL_PAGE_VALUE_ALARM` for the alarm state, `NONE` for blank) - never a
+  ">" glyph. The count follows only `PANEL_PAGE_VALUE_MORE` rows, so a page
+  reached by its own row (the alarm rail) is not counted. Available content
+  rows compact to F1 (`rail_row_index`), leaving F2/F3 blank as needed
+  while PAGE stays on F4, and a row whose target page has no content is
+  hidden (`page_has_content`). An Options page's last row is a `PANEL_EXIT`
+  labelled OPTIONS (its value reads EXIT); a nested rail's is `PANEL_BACK`
+  (BACK). A long list of settings belongs on a full page
   (`default_pages[]`, `PANEL_VIEW_FULL`, up to `PANEL_MAXROWS` = 12 rows).
 
 **b. A row that is not a setting.** `panel_row_t.kind`:
@@ -337,8 +346,8 @@ in `lib/app/panel.c`:
 | `PANEL_CHOICE` | one of the row's `choices[]` (name + value) | the choice table and a record-map field descriptor |
 | `PANEL_NUM` | min..max, a step per press | a record-map field descriptor |
 | `PANEL_HOOK` | the meter's own state (the input jack) | three cases: `panel_hook_choices/value/set` |
-| `PANEL_PAGE` | opens another page; `slot` is a `panel_page_value_t` for its text (`NONE` blank, `MORE` the rail count, `ALARM` OFF/threshold with ± when both signs) | nothing |
-| `PANEL_BACK`, `PANEL_EXIT`, `PANEL_INFO` | navigation, read-only | nothing |
+| `PANEL_PAGE` | opens another page, or cycles the Options pages for `MORE`; `slot` is a `panel_page_value_t` for its text (`NONE` blank, `MORE` the page count, `ALARM` OFF/threshold with ± when both signs) | nothing |
+| `PANEL_BACK`, `PANEL_EXIT`, `PANEL_INFO` | navigation (`PANEL_EXIT`'s value reads EXIT), read-only | nothing |
 
 `PANEL_CHOICE` and `PANEL_NUM` name a field descriptor from the record map
 in their `field` member (the generated `REC_FIELD_<NAME>` index into

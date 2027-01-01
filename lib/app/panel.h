@@ -45,16 +45,18 @@ typedef enum {
     PANEL_SETTING,     /* a Utility setting: the row names it (uivalue.h) */
     PANEL_HOOK,        /* the meter's own state (a hook) */
     PANEL_INFO,        /* read-only: the row's own text */
-    PANEL_PAGE,        /* opens another page: a second or third level */
+    PANEL_PAGE,        /* opens another page (a second or third level), or,
+                        * for PANEL_PAGE_VALUE_MORE, cycles to the next
+                        * Options page */
     PANEL_BACK,        /* back one level */
-    PANEL_EXIT         /* close the panel */
+    PANEL_EXIT         /* close the panel (its value text reads "EXIT") */
 } panel_kind_t;
 
 /* What a PANEL_PAGE row shows as its value (its `slot` field): the page
  * itself, or a status of what is behind it. Never a ">" glyph. */
 typedef enum {
     PANEL_PAGE_VALUE_NONE = 0,  /* blank */
-    PANEL_PAGE_VALUE_MORE,      /* the rail's place in the MORE chain ("1/2") */
+    PANEL_PAGE_VALUE_MORE,      /* the Options page chain ("1/2", "2/2"); a press cycles */
     PANEL_PAGE_VALUE_ALARM      /* the screen's alarm: OFF or its threshold ("±5.0V") */
 } panel_page_value_t;
 

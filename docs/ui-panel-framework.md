@@ -58,9 +58,9 @@ A row is a label, a kind, and where its value lives.
 | `PANEL_NUM` | a number, `min`..`max`, `step` a press, in a record-map field | steps, and stops at the ends |
 | `PANEL_HOOK` | the meter's own state (the input jack) | a case in `panel_hook_set` |
 | `PANEL_INFO` | the row's own text | read-only |
-| `PANEL_PAGE` | the rail's place in the MORE chain ("1/2"), or the alarm's state ("OFF" / "4.5V" / "±4.5V"), or blank - `slot` = a `panel_page_value_t` | opens another page: a second or third level |
+| `PANEL_PAGE` | the rail's place in the Options page chain ("1/2", "2/2"), or the alarm's state ("OFF" / "4.5V" / "±4.5V"), or blank - `slot` = a `panel_page_value_t` | opens another page, or - for a PAGE row - cycles to the next Options page |
 | `PANEL_BACK` | - | back one level |
-| `PANEL_EXIT` | - | closes the panel |
+| `PANEL_EXIT` | the text "EXIT" (the OPTIONS over EXIT key) | closes the panel |
 
 The **generic** kinds cost no code at all: `PANEL_SETTING` names a row of
 the settings table (`lib/app/uivalue.c`), and `PANEL_CHOICE` / `PANEL_NUM`
@@ -77,24 +77,33 @@ code - keep them few.
 for the dBm reference): a row that does not apply is not drawn, and the
 cursor steps over it, the same as an empty row.
 
-**The rail compacts.** The rows that are there fill the soft keys from F1,
-in order, and BACK/EXIT keeps F5: an absent or empty row leaves no gap. On
-frequency and ohms, where the dBm reference is absent, ALARM moves to F1.
+**The rail compacts.** The content rows that are there fill F1..F3 in
+order, PAGE is fixed on F4 and EXIT/BACK keeps F5, so an absent content row
+leaves no gap among F1..F3. On frequency and ohms, where the dBm reference
+is absent, ALARM moves to F1 (F2 and F3 stay blank, PAGE stays on F4). A
+rail with no PAGE row fills F1..F4 and keeps BACK/EXIT on F5.
 
 **A page row to nothing is not drawn.** A `PANEL_PAGE` row whose target
-page is unavailable or has no content (only blank rows, BACK or EXIT) is
-unavailable itself (`page_has_content`), so continuity and diode show no
-MORE row at all. A page row's `slot` says what its value shows
-(`PANEL_PAGE_VALUE_NONE` blank, `PANEL_PAGE_VALUE_MORE` the rail count,
-`PANEL_PAGE_VALUE_ALARM` the alarm's **OFF** or threshold, prefixed with
-**±** when the alarm watches both signs); buttons never show a ">" arrow.
-The MORE count is the current rail's index in the chain of rails linked by
-MORE (`page_more_walk`, `page_more_text`): the walk follows only
-`PANEL_PAGE` rows whose slot is `PANEL_PAGE_VALUE_MORE`. On DC volts the
-chain is the first level and its second level, so the first level's MORE
-shows **1/2**; the alarm's own rail is opened by the ALARM row, not by
-MORE, and is not counted. The last rail has no MORE, so its number
-(**2/2**) never appears.
+page is unavailable or has no content (only blank rows, BACK, EXIT or a
+PAGE row) is unavailable itself (`page_has_content`), so continuity and
+diode show no PAGE row at all. A page row's `slot` says what its value
+shows (`PANEL_PAGE_VALUE_NONE` blank, `PANEL_PAGE_VALUE_MORE` the page
+count, `PANEL_PAGE_VALUE_ALARM` the alarm's **OFF** or threshold, prefixed
+with **±** when the alarm watches both signs); buttons never show a ">"
+arrow. The PAGE count is the current rail's index in the chain of Options
+pages (`page_more_walk`, `page_more_list`, `page_more_text`): the walk
+follows only `PANEL_PAGE` rows whose slot is `PANEL_PAGE_VALUE_MORE`. On DC
+volts the chain is page 1/2 and page 2/2, so the first page's PAGE shows
+**1/2** and the second's shows **2/2**; pressing PAGE cycles to the next
+page (`panel_page_cycle`), wrapping from 2/2 to 1/2. The alarm's own rail
+is opened by the ALARM row, not by PAGE, and is not counted. The Options
+pages end with **OPTIONS** over **EXIT** (`PANEL_EXIT`), which closes the
+whole panel from either page; a nested rail (the alarm's) keeps **BACK**,
+which goes back one level. On the screen itself, the F5 key reads
+**OPTIONS** over **EDIT**; inside the menu the same key reads **OPTIONS**
+over **EXIT**, so the entry point becomes the exit. The PAGE row is fixed
+on the fourth key (`rail_row_index`): content rows fill F1..F3 only, and
+PAGE stays on F4 on every Options page even where fewer rows are present.
 
 ### The settings
 
@@ -131,7 +140,7 @@ The keys are the Utility menu's, so the meter's two menus feel the same:
 | RIGHT / F3 | the row's own key: open its box, or step it (+1) | the row under the cursor, as its own key |
 | LEFT (the Range key) | the row's own key, the same as F3 | the row under the cursor, as its own key |
 | F4 | change the row (-1) | the fourth soft key's row |
-| F5 | back: out of the box, then out of the sub-page, then out of the panel | the fifth soft key's row (often BACK) |
+| F5 | back: out of the box, then out of the sub-page, then out of the panel | the fifth soft key's row (OPTIONS EXIT on the Options pages, BACK in a nested rail) |
 | any other key | the panel closes and the key does its usual job | the same |
 
 The rail shows its rows in the soft keys, one per key (F1..F5), the one under
@@ -149,7 +158,7 @@ A page is shown in one of two ways, and the page says which:
 | | The screen | The rows |
 | --- | --- | --- |
 | `PANEL_VIEW_FULL` | the page replaces the measurement | a list of rows with a cursor |
-| `PANEL_VIEW_RAIL` | **the measurement stays**, and keeps updating | the softkeys: F1..F5, one row each (the last one is usually BACK) |
+| `PANEL_VIEW_RAIL` | **the measurement stays**, and keeps updating | the softkeys: F1..F5, one row each (the last is OPTIONS EXIT on the Options pages, BACK in a nested rail) |
 
 The rail is the one to use when the point of the menu is to change something
 *while watching the reading*: the output is live behind the buttons, so you
@@ -167,22 +176,23 @@ nothing, which is how a row is reserved before it is written.
 
 Because the rows are laid out in the soft keys in order, the last key can be
 a row like any other, so a page can end with **BACK** (back one level),
-**EXIT** (close the panel) or **MORE** (open the next rail). A rail holds
-five rows; a full page holds as many as fit on the screen (about twelve).
-So the choice is: a short menu of things you adjust while measuring (rail),
-or a long list of settings (full page).
+**OPTIONS EXIT** (close the panel) or **PAGE 1/2** / **PAGE 2/2** (cycle
+the Options pages). A rail holds five rows; a full page holds as many as
+fit on the screen (about twelve). So the choice is: a short menu of things
+you adjust while measuring (rail), or a long list of settings (full page).
 
 A tree of rails falls out of this:
 
 ```
-Rail2 (DC volts)     SPEED  THEME  ALARM  EXIT  MORE
-  -> AlarmRail       ALARM  THRES  STEP  SIGN  BACK
-  -> Rail3           SETTLE  LOGIC  (blank)  EXIT  (blank)
+Options page 1/2     SPEED  BEEPER  THEME  PAGE 1/2  OPTIONS EXIT
+  -> page 2/2        dBm REF  ALARM  (blank)  PAGE 2/2  OPTIONS EXIT
+    -> AlarmRail     ALARM  THRES  STEP  SIGN  BACK
 ```
 
 Each rail is a page; each page is a table; the soft keys are the rows in
-order; **MORE** is a row that opens a page, **BACK** goes back a level, and
-**EXIT** closes the panel.
+order; **PAGE** cycles the Options pages, the **ALARM** row opens its own
+rail (where **BACK** goes back a level), and **OPTIONS EXIT** closes the
+panel.
 
 ### The picker (the modal)
 
@@ -228,33 +238,41 @@ The framework is in `main` (0.2.6-rc1 and on). Three rails ship today, and
 F5 is always **Options**:
 
 - **The common page** (`OPTIONS`, F5 on every screen): **Speed**, **Beeper**,
-  **Theme**, **MORE** and **Back**. **MORE** on the fourth key shows its
-  rail count (**1/2**) and opens the second level: the **dBm reference**
-  (volts screens only: the dBm maths is volts only), **ALARM** (screens with
-  a threshold alarm; its button shows **OFF** or the threshold, with **±**
-  when the alarm watches both signs), and **Back**. Each row names a
-  setting; the reading stays on screen and keeps updating.
+  **Theme**, **PAGE 1/2** and **OPTIONS EXIT**. **PAGE 1/2** on the fourth
+  key shows its place among the Options pages and cycles to page 2/2:
+  there the **dBm reference** (volts screens only: the dBm maths is volts
+  only) and **ALARM** (screens with a threshold alarm; its button shows
+  **OFF** or the threshold, with **±** when the alarm watches both signs)
+  sit on F1 and F2, with F3 blank, **PAGE 2/2** fixed on F4 and
+  **OPTIONS EXIT** on F5. Each row names a setting; the reading stays on
+  screen and keeps updating.
 - **The current functions' own rail** (DC and AC current, on a board with the
-  A jack): **INPUT** (the mA/A jack), **Speed**, **Theme**, **MORE** and
-  **Back**. Its **MORE** (**1/2**) opens **Beeper**, **ALARM** and **Back**.
-  A board with no A jack gets the common page instead.
-- **The alarm's own rail** (`ALARM` on the second level): **ALARM** (the
-  switch; shows **OFF**/**ON**), **THRES**, **STEP**, **SIGN** (screens that
-  read negative) and **Back**.
+  A jack): **INPUT** (the mA/A jack), **Speed**, **Theme**, **PAGE 1/2** and
+  **OPTIONS EXIT**. Its page 2/2 is **Beeper** and **ALARM** on F1/F2, F3
+  blank, **PAGE 2/2** on F4 and **OPTIONS EXIT** on F5. A board with no A
+  jack gets the common page instead.
+- **The alarm's own rail** (`ALARM` on page 2/2): **ALARM** (the switch;
+  shows **OFF**/**ON**), **THRES**, **STEP**, **SIGN** (screens that read
+  negative) and **Back**.
 - **F5 is always "Options"**: every screen opens a page, and the reading
-  stays on screen behind it. The Utility menu's **F5 key** setting is gone,
-  and **SAVE KEY** with it: a reading is saved from the saved-readings
-  screen (**RECORD** twice, then **F1**). The alarm's power-up preference is
-  Utility's **ALARM ARMED AT POWER UP** row, not an Options row.
+  stays on screen behind it. On the measurement screen the key reads
+  **OPTIONS** over **EDIT**; inside the menu it reads **OPTIONS** over
+  **EXIT**. The Utility menu's **F5 key** setting is gone, and **SAVE KEY**
+  with it: a reading is saved from the saved-readings screen (**RECORD**
+  twice, then **F1**). The alarm's power-up preference is Utility's **ALARM
+  ARMED AT POWER UP** row, not an Options row.
 
-**The overflow rule** (decisions.md, 2026-12-29): a rail holds five keys and
-**BACK** takes the last, so four rows fit beside it. When a rail has more
-than four shared items, the first three stay on the rail and **MORE** on the
-fourth key opens the rest on a second level. The dBm reference moved to the
-second level with the alarm, so the three most-used shared rows stay one
-press away. **Rows compact** (absent rows leave no gap, so ALARM is on F1
-outside volts) and a **MORE** that would open an empty second level is not
-shown (continuity, diode).
+**The overflow rule** (decisions.md, 2026-12-31): a rail holds five keys,
+**OPTIONS EXIT** takes F5 and **PAGE** is fixed on F4, so three content
+rows fit on F1-F3. When a rail has more than three shared items, the first
+three stay on F1-F3 and **PAGE** on F4 cycles to the rest on page 2/2 (the
+same layout, even where F2/F3 stay blank). The dBm reference moved to the
+second page with the alarm, so the three most-used shared rows stay one
+press away. **Content rows compact** (absent rows leave no gap on F1-F3, so
+ALARM is on F1 outside volts) while **PAGE stays on F4**; a **PAGE** whose
+second page would be empty is not shown (continuity, diode). **PAGE** cycles
+and the Options pages end in **OPTIONS EXIT**, which closes the whole menu;
+nested rails keep **BACK**.
 
 <img src="screens/panel-dc-current.png" width="480" alt="The DC current rail">
 
@@ -308,9 +326,9 @@ framework needs, and one step short of the feature that tests it:
 
 **The plan's common page was to carry a SAVE row**, so that saving a reading
 is a row and F5 keeps no job of its own. The rail holds five keys and
-**BACK** takes one of them, so the page has room for four: the Speed,
-Beeper, Theme and MORE rows, and the dBm reference moved to the second
-level with the alarm. Saving a reading is on the **saved screen's F1**
+**OPTIONS EXIT** takes one of them, so the page has room for four: the
+Speed, Beeper, Theme and PAGE 1/2 rows, and the dBm reference moved to
+page 2/2 with the alarm. Saving a reading is on the **saved screen's F1**
 instead (docs/features.md), which is where it is on the meter today.
 
 **Stage 7 - the threshold alarm - is now on the engine.** `lib/app/alarm.[ch]`
@@ -330,19 +348,20 @@ screen list.
 ## The common page
 
 Every function gets a page of its own or the **common page**: **Speed**,
-**Beeper** and **Theme** on the first three keys, **MORE** on the fourth
-and **Back** on the last. **MORE** (showing **1/2**) opens the second
-level: the **dBm reference** (volts screens only: the dBm maths is volts
-only), **ALARM** (screens with a threshold alarm; **OFF**, or the
-threshold with **±** when both signs are watched), and **Back**. The
-reading stays on screen and keeps updating.
+**Beeper** and **Theme** on the first three keys, **PAGE 1/2** on the
+fourth and **OPTIONS EXIT** on the last. **PAGE 1/2** cycles to page 2/2:
+the **dBm reference** (volts screens only: the dBm maths is volts only) and
+**ALARM** (screens with a threshold alarm; **OFF**, or the threshold with
+**±** when both signs are watched) on F1/F2, F3 blank, **PAGE 2/2** fixed
+on F4 and **OPTIONS EXIT** on F5. The reading stays on screen and keeps
+updating.
 
 A row can need something of the board to mean anything (`PANEL_NEED_VOLTS`
 for the dBm reference, `PANEL_NEED_ALARM` for the alarm rows,
 `PANEL_NEED_BIPOLAR` for the sign row): a row that does not apply is not
-drawn, the rest close up (`rail_row_index`), and the cursor steps over
-empty keys. A page row whose target would have no content is not drawn
-(`page_has_content`), so continuity and diode lose their MORE row.
+drawn, the rest close up on F1..F3 (`rail_row_index`), and the cursor steps
+over empty keys. A page row whose target would have no content is not drawn
+(`page_has_content`), so continuity and diode lose their PAGE row.
 
 Each of those rows *names a setting* (uivalue.h), so the page is data: a
 setting on it is a row of a table and no code at all. That is what makes
@@ -358,9 +377,9 @@ saved from the saved-readings screen (**RECORD** twice, then **F1**).
 These are the decisions the framework needs before more functions use it.
 
 1. ~~**What happens to the F5 shortcut?**~~ **Answered:** F5 is always
-   **Options**, the common page carries SPEED, BEEPER, THEME and MORE
-   (dBm reference and alarm on the second level), and the Utility → F5 key
-   setting is gone.
+   **Options**, the common page carries SPEED, BEEPER, THEME and PAGE 1/2
+   (dBm reference and alarm on page 2/2), and the Utility → F5 key setting
+   is gone.
 2. ~~**SAVE KEY and F5 both want the key.**~~ **Answered:** F5 does not
    save, so SAVE KEY is gone; a reading is saved from the saved-readings
    screen (RECORD twice, then F1).
@@ -380,12 +399,12 @@ These are the decisions the framework needs before more functions use it.
    bytes). `scripts/record-map.py --check` guards overlaps, bounds and the
    old 232-byte shelf layout.
 5. ~~**How deep do the levels go?**~~ **Answered:** three is enough: the
-   alarm's rail is the third level (F5 Options -> MORE -> ALARM) and its
+   alarm's rail is the third level (F5 Options -> PAGE 2/2 -> ALARM) and its
    threshold, step and sign boxes sit on top of it.
 6. ~~**The alarm feature's bespoke screens.**~~ **Answered:** they are on the
    framework now, as the alarm's rows and rail (`alarm.c`, `PAGE_ALARM`);
    its threshold's step grid and step ladder are `uivalue_choices()` and
-   the box. The overflow rule (MORE on the fourth key) was added for it.
+   the box. The overflow rule (PAGE on the fourth key) was added for it.
 7. ~~**The rail's empty rows.**~~ **Answered:** SPEED, BEEPER and THEME are
    `PANEL_SETTING` rows - the settings table (`lib/app/uivalue.c`) numbers
    the value, prints it and steps it - so they cost no hook at all.

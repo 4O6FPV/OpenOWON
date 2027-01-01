@@ -3,6 +3,91 @@
 Decisions worth keeping, with the reason. One entry each: what was decided,
 why, and what it costs. The code is the truth; this is the why.
 
+## 2026-12-31: the Options key reads EDIT/EXIT, and PAGE stays on F4 (hardware review)
+
+**Decision.** After seeing the Options changes on the meter, the owner revised
+two of them (this entry supersedes the inset key, the page-2 PAGE placement
+and the dropping of the last page's PAGE button in the entry below):
+
+- **The inset background is gone.** The colour difference read as too
+  jarring on hardware. The F5 **OPTIONS** key looks like the other soft
+  keys again; its state is carried by its value text instead: **OPTIONS**
+  over **EDIT** on the measurement screen, and **OPTIONS** over **EXIT**
+  while the Options menu is open (`panel_value` gives "EXIT" for
+  `PANEL_EXIT`). The same key opens the menu and closes it from either
+  page; nested rails keep **BACK**.
+- **PAGE is fixed on the fourth key (F4) on every Options page.** The PAGE
+  row on page 2/2 is no longer omitted: it reads **PAGE 2/2** on F4 and
+  cycles back to 1/2. `rail_row_index` scans for the last control row and
+  the page-count row first, computes `page_slot = PANEL_RAIL_ROWS - 2`
+  (F4), lets content rows fill only slots before it (F1-F3), and returns
+  the PAGE row at F4 and the control row at F5. A rail without a PAGE row
+  still fills F1-F4 with BACK/EXIT on F5. On page 2/2 the dBm reference and
+  the alarm sit on F1/F2 with F3 blank; where only the alarm applies it
+  sits on F1 and F2/F3 stay blank; current's page 2/2 has the beeper and
+  the alarm on F1/F2 with F3 blank. Continuity and diode still show no PAGE
+  row because their second page would have no content.
+
+**Why.** The inset background made sense on paper but was jarring on the
+real panel; labelling the key by state (Options/Edit outside, Options/Exit
+inside) tells the user what the key does without changing its colours. A
+PAGE button that moved to F3/F2 on page 2/2 broke the owner's muscle memory;
+keeping it at F4, with blank keys filling the gap and content rows still
+compacting within F1-F3, makes every Options page the same shape.
+
+**Cost.** No settings-record change. The uncommitted inset plumbing
+(`softkey_t.inset`, `app_view_t.key_inset`, `keys[].inset`) is removed;
+`rail_row_index` gains a two-pass scan to pin PAGE. Tests updated in
+`test_ui` (the inset test removed), `test_panel` (F4 PAGE on every page,
+empty F3, cycling via F4, alarm rail's BACK unchanged) and `test_app`
+(main-screen OPTIONS/EDIT, in-menu OPTIONS/EXIT); scenarios, docs and
+`screens/` refreshed.
+
+## 2026-12-31: PAGE cycles the Options pages, OPTIONS EXIT leaves Options, and the Options key is inset
+
+**Decision.** After using the Options menu on the meter, the owner set three
+changes (they supersede the 2026-12-29/30 rules that MORE opened a second
+level and that the last rail showed no number):
+
+- **MORE becomes PAGE, and it cycles.** The fourth key on the first Options
+  page reads **PAGE** over **1/2**; the second page now also carries the
+  key, reading **PAGE** over **2/2**, instead of omitting it. Pressing it
+  moves to the next page in the chain, wrapping from 2/2 back to 1/2
+  (`panel_page_cycle`). `page_more_walk` still builds the chain and
+  `page_more_list` returns it; the first page stays on the stack's root, so
+  a nested rail (the alarm's) still backs out to the page it came from and
+  the count reads 1/2 or 2/2 correctly. A page whose only rows would be
+  PAGE and the exit (page_has_content ignores the PAGE row) still shows
+  no PAGE row: continuity and diode keep one page.
+- **BACK becomes OPTIONS EXIT on the Options pages.** The fifth key on the
+  Options pages is a `PANEL_EXIT` labelled **OPTIONS** whose value text is
+  **EXIT** (`panel_value` gives "EXIT"), and it closes the whole Options
+  menu from either page rather than stepping back one page. A nested rail
+  keeps **BACK** (`PANEL_BACK`), which goes back a level (the alarm rail to
+  the Options page it came from).
+- **The Options key is drawn inset.** The F5 **OPTIONS** key on the screen
+  (when no panel is open) uses the value boxes' colours - `th->bg` fill and
+  `th->grid` frame instead of `th->panel` / `th->dim` - so it stands apart
+  from the ordinary soft keys. `softkey_t.inset` carries it, set from
+  `app_view_t.key_inset` in `app_build_view`.
+
+**Why.** "MORE 1/2" with no button on the second page left the user
+hunting for a way back; a numbered page button that cycles and an explicit
+Options exit make the two-page menu symmetric and the exit clear from
+anywhere. The second page's rows pack from F1, so the PAGE button sits on
+F3/F2 there rather than F4; every Options page still ends in the exit key.
+The owner suggested the inner box's background for the Options key; using
+the value box's own fill and frame makes the entry point look like a box
+without adding a theme field.
+
+**Cost.** No settings-record change. `page_more_walk` gains an optional
+id-list output and `panel_page_cycle` adds a small helper; tests updated in
+`test_panel` (PAGE counts 1/2 and 2/2, cycling both ways, OPTIONS EXIT
+closing from either page, the alarm rail's BACK staying nested), `test_app`
+and `test_ui` (the inset key's colours). Docs: features, comparison,
+ui-panel-framework, developer-guide.
+
+
 ## 2026-12-30: the settings record map replaces the shelves; the alarm is its first consumer
 
 **Decision.** `feature/alarm` takes `main`'s settings-record architecture:
