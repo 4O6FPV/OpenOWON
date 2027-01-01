@@ -28,6 +28,9 @@ static struct {
     int      die_after_pack;     /* stop answering after this pack (power cut) */
     uint8_t  area;
     int      count, packs;
+    bool     early_end;          /* the last announced pack ends after its first byte (r6 = 1) */
+    size_t   pn;                 /* bytes of the pack being received */
+    uint32_t last_rx;
     uint8_t  img[200000];
     size_t   got;
     bool     exited, area2;
@@ -53,6 +56,14 @@ static void boot_wake(void)
 {
     mt.st = M_BOOT;
     emit("\x00\x01\x00", 3);                  /* the factory bytes at power-on */
+}
+
+static void end_pack(void)
+{
+    mt.packs++;
+    mt.pn = 0;
+    if (mt.die_after_pack && mt.packs == mt.die_after_pack) { mt.st = M_DEAD; return; }
+    ack(mt.packs + 1);
 }
 
 static void meter_write(void *ctx, const uint8_t *b, size_t n)
@@ -89,6 +100,7 @@ static void meter_write(void *ctx, const uint8_t *b, size_t n)
         TEST_ASSERT_EQUAL_size_t_MESSAGE(1, n, "area must be one byte");
         if (b[0] == 0x02) { mt.area2 = true; TEST_FAIL_MESSAGE("AREA 2 SENT: this would rewrite calibration"); }
         mt.area = b[0];
+        memset(mt.img, 0xFF, sizeof mt.img);      /* the erase */
         mt.st = M_COUNT;
         if (mt.drop_ack != 0) mt.held_until = now + mt.erase_ms;
         return;
@@ -101,18 +113,18 @@ static void meter_write(void *ctx, const uint8_t *b, size_t n)
         return;
     }
     if (mt.st == M_DATA) {
+        mt.last_rx = now;
         for (size_t i = 0; i < n; i++) {
-            mt.img[mt.got++] = b[i];
-            if (mt.got % MUPD_PACK == 0) {
-                mt.packs++;
-                if (mt.die_after_pack && mt.packs == mt.die_after_pack) { mt.st = M_DEAD; return; }
-                ack(mt.packs + 1);
-                if (mt.packs == mt.count) mt.st = M_EXIT;
-            }
+            if (mt.packs == mt.count) return;     /* the rest of a pack that ended early: lost */
+            mt.img[(size_t)mt.packs * MUPD_PACK + mt.pn++] = b[i];
+            mt.got++;
+            if (mt.packs < mt.count - 1 ? mt.pn == MUPD_PACK : mt.early_end) end_pack();
+            if (mt.st == M_DEAD) return;
         }
         return;
     }
     if (mt.st == M_EXIT) {
+        TEST_ASSERT_EQUAL_size_t(1, n);
         TEST_ASSERT_EQUAL_HEX8(0x14, b[0]);
         mt.exited = true;
         mt.st = M_APP;
@@ -156,6 +168,9 @@ static mupd_state_t run_until_done(uint32_t limit_ms)
 {
     for (uint32_t t = 0; t < limit_ms; t += 10) {
         if (mt.held_until && now >= mt.held_until) { mt.held_until = 0; emit("7", 1); }
+        /* the last announced pack ends when its length has stopped changing */
+        if (mt.st == M_DATA && mt.packs == mt.count - 1 && mt.pn && now - mt.last_rx >= 200) end_pack();
+        if (mt.st == M_DATA && mt.packs == mt.count) mt.st = M_EXIT;
         size_t k = 0;
         while (k < mt.on && mt.out_at[k] <= now) k++;
         if (k) {
@@ -191,10 +206,9 @@ static void assert_installed(const uint8_t *img, size_t len)
     size_t packs = (len + MUPD_PACK - 1) / MUPD_PACK;
     TEST_ASSERT_TRUE(mt.exited);
     TEST_ASSERT_EQUAL_HEX8(0x05, mt.area);
-    TEST_ASSERT_EQUAL_INT((int)packs, mt.count);
-    TEST_ASSERT_EQUAL_size_t(packs * MUPD_PACK, mt.got);
     TEST_ASSERT_EQUAL_MEMORY(img, mt.img, len);
-    for (size_t i = len; i < mt.got; i++) TEST_ASSERT_EQUAL_HEX8(0xFF, mt.img[i]);
+    for (size_t i = len; i < sizeof mt.img; i++) TEST_ASSERT_EQUAL_HEX8(0xFF, mt.img[i]);
+    TEST_ASSERT_EQUAL_INT((int)packs + 1, mt.count);                 /* + the tail */
     TEST_ASSERT_FALSE(mt.area2);
 }
 
@@ -209,6 +223,50 @@ static void test_full_install_via_diag_reset(void)
     TEST_ASSERT_EQUAL_INT(MUPD_DONE, run_until_done(60000));
     assert_installed(img, 78212);
     TEST_ASSERT_FALSE(pulsed);                 /* no wire needed */
+}
+
+/* As the real bootloader can after DIAG:RESET: every pack is acknowledged,
+ * but the last announced one is written from its first byte only. */
+static void test_the_image_survives_an_early_end_of_the_last_pack(void)
+{
+    mt.st = M_OURS;
+    mt.knows_reset = true;
+    mt.early_end = true;
+    const uint8_t *img = image(32000);
+    mupd_start(&u, &io, img, 32000, false, MUPD_ENTRY_DIAG_RESET);
+    TEST_ASSERT_EQUAL_INT(MUPD_DONE, run_until_done(60000));
+    assert_installed(img, 32000);
+    TEST_ASSERT_EQUAL_INT(4, u.npacks);        /* the page counts the image's packs */
+    TEST_ASSERT_EQUAL_INT(4, u.pack);
+}
+
+/* Around a full pack, and the largest image there is */
+static void test_sizes_at_the_edge_of_a_pack(void)
+{
+    static const size_t sizes[] = { 3 * MUPD_PACK - 1, 3 * MUPD_PACK, 3 * MUPD_PACK + 1, 18 * MUPD_PACK - 1, 18 * MUPD_PACK };
+    for (size_t i = 0; i < 2 * sizeof sizes / sizeof sizes[0]; i++) {
+        setUp();
+        mt.st = M_OURS;
+        mt.knows_reset = true;
+        mt.early_end = i % 2;
+        size_t len = sizes[i / 2];
+        const uint8_t *img = image(len);
+        mupd_start(&u, &io, img, len, false, MUPD_ENTRY_DIAG_RESET);
+        TEST_ASSERT_EQUAL_INT(MUPD_DONE, run_until_done(60000));
+        assert_installed(img, len);
+    }
+}
+
+static void test_missing_ack_to_the_tail_stops(void)
+{
+    mt.st = M_OURS;
+    mt.knows_reset = true;
+    mt.drop_ack = 6;                           /* 4 packs, then the tail */
+    const uint8_t *img = image(40000);
+    mupd_start(&u, &io, img, 40000, false, MUPD_ENTRY_DIAG_RESET);
+    TEST_ASSERT_EQUAL_INT(MUPD_FAILED, run_until_done(60000));
+    TEST_ASSERT_NOT_NULL(strstr(mupd_error(&u), "the tail"));
+    TEST_ASSERT_FALSE(mt.exited);
 }
 
 static void test_install_via_wire(void)
@@ -344,6 +402,22 @@ static void test_restore_limit(void)
     /* stock may reach its own log at 0x0803D800: 23.2 packs, 23 fit */
     TEST_ASSERT_EQUAL_INT(23, mupd_check(image(23 * MUPD_PACK), 23 * MUPD_PACK, true, why, sizeof why));
     TEST_ASSERT_EQUAL_INT(-1, mupd_check(image(23 * MUPD_PACK + 1), 23 * MUPD_PACK + 1, true, why, sizeof why));
+}
+
+/* Whatever the limits are, an image that passes leaves room for the tail
+ * after its last pack, and a pack count that fits the signed byte */
+static void test_an_image_that_passes_leaves_room_for_the_tail(void)
+{
+    static const uint32_t limit[] = { MUPD_OUR_LIMIT, MUPD_STOCK_LIMIT };
+    for (int restore = 0; restore < 2; restore++) {
+        for (uint32_t packs = 1; packs <= 23; packs++) {
+            char why[128];
+            int n = mupd_check(image(packs * MUPD_PACK), packs * MUPD_PACK, restore, why, sizeof why);
+            if (n < 0) continue;
+            TEST_ASSERT_TRUE(MUPD_APP_BASE + n * MUPD_PACK + 2 <= limit[restore]);
+            TEST_ASSERT_TRUE(n + 1 <= 127);
+        }
+    }
 }
 
 static uint8_t *load(const char *path, size_t *n)
@@ -501,6 +575,9 @@ int main(void)
 {
     UNITY_BEGIN();
     RUN_TEST(test_full_install_via_diag_reset);
+    RUN_TEST(test_the_image_survives_an_early_end_of_the_last_pack);
+    RUN_TEST(test_sizes_at_the_edge_of_a_pack);
+    RUN_TEST(test_missing_ack_to_the_tail_stops);
     RUN_TEST(test_install_via_wire);
     RUN_TEST(test_wire_entry_needs_the_wire);
     RUN_TEST(test_diag_reset_refused_by_stock);
@@ -513,6 +590,7 @@ int main(void)
     RUN_TEST(test_refuse_linked_at_flash_base);
     RUN_TEST(test_refuse_past_our_log);
     RUN_TEST(test_restore_limit);
+    RUN_TEST(test_an_image_that_passes_leaves_room_for_the_tail);
     RUN_TEST(test_refuse_v212);
     RUN_TEST(test_stock_way_back_hash);
     RUN_TEST(test_way_back_gate);

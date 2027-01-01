@@ -25,6 +25,8 @@ static const uint8_t V491[32] = {
 
 static uint32_t le32(const uint8_t *p) { return (uint32_t)p[0] | (uint32_t)p[1] << 8 | (uint32_t)p[2] << 16 | (uint32_t)p[3] << 24; }
 
+#define TAIL_LEN 2u              /* the pack after the image's last: send_pack() */
+
 int mupd_check(const uint8_t *img, size_t len, bool restore, char *why, size_t cap)
 {
     uint32_t limit = restore ? MUPD_STOCK_LIMIT : MUPD_OUR_LIMIT;
@@ -54,12 +56,12 @@ int mupd_check(const uint8_t *img, size_t len, bool restore, char *why, size_t c
     }
     size_t packs = (len + MUPD_PACK - 1) / MUPD_PACK;
     uint32_t reach = MUPD_APP_BASE + (uint32_t)(packs * MUPD_PACK);
-    if (reach > limit) {
+    if (reach + TAIL_LEN > limit) {              /* the tail lands right after the last pack */
         snprintf(why, cap, "%u packs would write up to 0x%08lX, past 0x%08lX", (unsigned)packs,
                  (unsigned long)reach, (unsigned long)limit);
         return -1;
     }
-    if (packs > 127) { snprintf(why, cap, "more than 127 packs"); return -1; }
+    if (packs + 1 > 127) { snprintf(why, cap, "more than 127 packs with the tail"); return -1; }
     return (int)packs;
 }
 
@@ -111,6 +113,10 @@ static void go(mupd_t *u, mupd_state_t st, uint32_t timeout)
     clear(u);
 }
 
+/* Pack npacks is the tail: FF FF, after the image. The bootloader ends the
+ * last announced pack by comparing its length with a register it never
+ * sets, and can end it after one byte (serial-update.py's TAIL has the
+ * details). With the tail last, every pack of the image arrives whole. */
 static void send_pack(mupd_t *u, int i)
 {
     static const uint8_t ff[64] = {
@@ -118,6 +124,7 @@ static void send_pack(mupd_t *u, int i)
         0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff,
         0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff,
         0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff };
+    if (i == u->npacks) { put(u, ff, TAIL_LEN); return; }
     size_t off = (size_t)i * MUPD_PACK, n = u->len - off < MUPD_PACK ? u->len - off : MUPD_PACK;
     put(u, u->img + off, n);
     for (size_t pad = MUPD_PACK - n; pad; ) {     /* erased flash */
@@ -233,7 +240,7 @@ void mupd_tick(mupd_t *u)
         if (ack(u)) {
             u->erase_ms = t - u->area_at;
             go(u, MUPD_COUNT, AREA_TIMEOUT_MS);
-            const uint8_t count = (uint8_t)u->npacks;
+            const uint8_t count = (uint8_t)(u->npacks + 1);   /* + the tail */
             put(u, &count, 1);
         } else if (late) fail(u, "no acknowledgement to the area byte within 30 s");
         break;
@@ -245,8 +252,8 @@ void mupd_tick(mupd_t *u)
         break;
     case MUPD_PACKS:
         if (ack(u)) {
-            u->pack++;
             if (u->pack < u->npacks) {
+                u->pack++;
                 go(u, MUPD_PACKS, PACK_TIMEOUT_MS);
                 send_pack(u, u->pack);
             } else {
@@ -256,7 +263,8 @@ void mupd_tick(mupd_t *u)
                 say(u, "Done: the bootloader is starting the new firmware.");
             }
         } else if (late) {
-            snprintf(m, sizeof m, "no acknowledgement to pack %d/%d within 10 s", u->pack + 1, u->npacks);
+            if (u->pack == u->npacks) snprintf(m, sizeof m, "no acknowledgement to the tail after the image within 10 s");
+            else snprintf(m, sizeof m, "no acknowledgement to pack %d/%d within 10 s", u->pack + 1, u->npacks);
             fail(u, m);
         }
         break;
