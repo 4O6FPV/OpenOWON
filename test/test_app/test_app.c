@@ -3625,6 +3625,55 @@ static void test_continuity_keeps_the_short_queue(void)
     TEST_ASSERT_EQUAL_UINT8(4, app.npend);
 }
 
+/* A 15 ms recording keeps its rate while the panel dims, wakes and a setting
+ * changes: its readings are timed as 15 ms apart. A new SPEED counts from the
+ * end of the recording. */
+static uint32_t recorded_in(uint32_t ms)
+{
+    uint32_t n = app.log.count;
+    sim_board_run(&app, ms);
+    return app.log.count - n;
+}
+static void test_fast_recording_keeps_its_rate(void)
+{
+    ask("SYST:SETT dim,1", 50);                                /* after 1 minute */
+    ask("LOG:INT 0.015", 50);
+    sim_board_press(KEY_F4);                                   /* clears the statistics */
+    sim_board_run(&app, 50);
+    ask("LOG:STAR", 50);
+    TEST_ASSERT_UINT32_WITHIN(25, 315, recorded_in(5000));
+    sim_board_run(&app, 56000);
+    TEST_ASSERT_TRUE(app.dimmed);
+    TEST_ASSERT_UINT32_WITHIN_MESSAGE(25, 315, recorded_in(5000), "dimmed");
+    sim_board_press(KEY_F4);
+    sim_board_run(&app, 50);
+    TEST_ASSERT_FALSE(app.dimmed);
+    TEST_ASSERT_UINT32_WITHIN_MESSAGE(25, 315, recorded_in(5000), "awake again");
+    ask("SYST:SETT backlight,80", 50);
+    TEST_ASSERT_UINT32_WITHIN_MESSAGE(25, 315, recorded_in(5000), "a setting changed");
+    ask("RATE F", 50);
+    TEST_ASSERT_UINT32_WITHIN_MESSAGE(25, 315, recorded_in(5000), "another SPEED");
+    ask("LOG:STOP", 50);
+    TEST_ASSERT_INT_WITHIN(4, 80, dcv_samples_in(5000));       /* SPEED high */
+}
+
+/* The log full ends a 15 ms recording as LOG:STOP does: SPEED's rate is back,
+ * and the next recording takes a reading each interval, not every conversion. */
+static void test_fast_recording_ends_when_full(void)
+{
+    ask("LOG:INT 0.015", 50);
+    ask("LOG:STAR", 50);
+    for (int i = 0; i < 300 && app.log.active; i++) sim_board_run(&app, 1000);
+    TEST_ASSERT_FALSE(app.log.active);
+    TEST_ASSERT_EQUAL_UINT32(dlog_capacity(&app.log), app.log.count);
+    TEST_ASSERT_FALSE(app.rec_fast);
+    ask("LOG:INT 1", 50);
+    ask("LOG:STAR", 50);
+    TEST_ASSERT_UINT32_WITHIN(1, 10, recorded_in(10000));
+    ask("LOG:STOP", 50);
+    TEST_ASSERT_EQUAL_INT(18, dcv_samples_in(5000));           /* SPEED low */
+}
+
 /* ---- persistence ---------------------------------------------------------- */
 
 static void reboot(void)
@@ -7928,6 +7977,8 @@ int main(void)
     RUN_TEST(test_record_plot_drawn_in_pieces);
     RUN_TEST(test_continuity_keeps_the_short_queue);
     RUN_TEST(test_record_settings_greyed_while_recording);
+    RUN_TEST(test_fast_recording_keeps_its_rate);
+    RUN_TEST(test_fast_recording_ends_when_full);
     RUN_TEST(test_capacitance_is_counted_quietly);
     RUN_TEST(test_capacitance_with_a_stuck_interrupt_line);
     RUN_TEST(test_capacitance_with_a_lost_flag);

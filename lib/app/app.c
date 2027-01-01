@@ -197,7 +197,7 @@ void app_apply_prefs(app_t *a)
     }
     if (p->backlight) p->backlight(a->dimmed && a->backlight_pct > APP_DIM_PCT ? APP_DIM_PCT
                                                                              : a->backlight_pct);
-    if (p->afe_rate && a->rate_set != a->rate + 1) {   /* B11: only on change */
+    if (p->afe_rate && !a->rec_fast && a->rate_set != a->rate + 1) {   /* B11: only on change, B24: not while recording at 15 ms */
         a->rate_set = (uint8_t)(a->rate + 1);
         p->afe_rate(app_ad1_rate(a));                     /* VLO, ULO: LOW's rate (issue #70) */
         app_restart(a);                               /* reconfigure at the new speed */
@@ -1134,7 +1134,7 @@ static void sample(app_t *a, const acq_sample_t *s)
         if (a->log.fn != (uint8_t)a->fn || a->log.tag != app_rec_tag(a)) app_rec_stop(a);
         else {
             bool over = s->overrange || readout_overload(a->fn, a->range[a->fn], s->value);
-            if (dlog_append(&a->log, over ? DLOG_OVERLOAD : (float)s->value)) app_rec_stop(a);
+            if (dlog_append(&a->log, over ? DLOG_OVERLOAD : (float)s->value) || !a->log.active) app_rec_stop(a);   /* failed, or full */
             a->dirty = true;
         }
     }
