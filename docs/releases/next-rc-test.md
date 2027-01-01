@@ -65,6 +65,20 @@ Not yet on a meter.
 - R10's step 2 and R16 now follow the Options layout of R20: first page
   SPEED, BEEPER, THEME, PAGE 1/2, OPTIONS EXIT; dBm REF and ALARM on page 2.
 
+## RC4: 0.2.6-rc4 (built 2027-01-01, public pre-release; the candidate for 0.2.6)
+
+RC3 plus #99 (bobbillybrown: the time at a 15 ms recording's cursor follows
+the front end's clock, 16.3 ms a reading at 4 MHz, 13.3 at 4.9152 MHz). No
+other change, so RC3's results stand for every other row. `make check`
+passes (666 host tests).
+
+- Meter: `OpenOWON-0.2.6-rc4-xdm1241.bin` 134,024 B (**14 packs**, 50,296 B
+  free), SHA-256 `d706ea0e…4a4b3e07`; `*IDN?` reports `OpenOWON-0.2.6-rc4`.
+- Link: `link-0.2.6-rc4` (only the version string changed since RC3).
+- Install it over RC3 through the Link (RC3 resets with r6 at 0, and
+  `link-0.2.6-rc3` sends the tail: safe either way), then play what's left of
+  the card, and R24.
+
 ## Setup (once, ~5 min)
 
 0. **RC3: the Link first.** Owner's OK, then the page's ⚙ → Firmware with
@@ -106,6 +120,7 @@ Not yet on a meter.
 | R21 | The settings record map: the unused per-function shelves are gone; new settings get explicit fields from one map (`lib/app/settings_record.map`, `scripts/record-map.py`); R10's "56 → 232 bytes" no longer holds (EverlastEngineering) | [#103](https://github.com/halucinatedhex/OpenOWON/pull/103) | [#74](https://github.com/halucinatedhex/OpenOWON/issues/74), [#97](https://github.com/halucinatedhex/OpenOWON/issues/97) | GitHub | in RC3; host tests |
 | R22 | HOLD keeps autoranging live; the held value keeps its range; HOLD on "-----" stays "-----", an overload stays one, `MEAS:SHOW?` answers the held reading (aurelj, fixes by bobbillybrown); continuity's bar updates in HOLD (aurelj) | [#89](https://github.com/halucinatedhex/OpenOWON/pull/89) [#108](https://github.com/halucinatedhex/OpenOWON/pull/108) | | GitHub | in RC3; on aurelj's XDM1041 |
 | R23 | After a 15 ms recording fills the log, the next recording keeps its own rate (main stored 1,545 readings in 20 s at 1 s); dimming no longer slows a 15 ms recording (bobbillybrown) | [#106](https://github.com/halucinatedhex/OpenOWON/pull/106) | | GitHub | in RC3; pass on bobbillybrown's XDM1241 |
+| R24 | The time at a 15 ms recording's cursor follows the front end's clock: 65,280 ticks a reading, 16.3 ms at 4 MHz (our meter: 16.34 measured), 13.3 ms at 4.9152 MHz; before, it counted 15 ms, 2:10 showed as 2:21 on a 4.9152 MHz meter (bobbillybrown) | [#99](https://github.com/halucinatedhex/OpenOWON/pull/99) | | GitHub | in RC4; pass on bobbillybrown's XDM1241 (4.9152 MHz); the 4 MHz time from ours (2027-01-01) |
 
 ## Tests (in order of play; ~45 min for R1-R10, ~30 min more for R11-R16, ~25 min for R17-R23)
 
@@ -288,6 +303,13 @@ DC volts. F5, PAGE (2/2), ALARM: the alarm's rail opens.
 
 RECORD, 15 ms, F1; wait for FULL (about 2.5 min). Then 1 s, F1, for 20 s.
 **Pass:** about 20 readings stored, not ~1,500.
+
+### R24: the time at a 15 ms recording's cursor (~3 min, nothing needed)
+
+RECORD, 15 ms, F1, and a stopwatch (or the Link page's clock) for 2 min;
+F1 to stop. Cursor on the last reading. **Pass:** it shows within ~5 s of
+the 2:00 that passed (RC3 would show about 1:50 at 4 MHz: 15 ms counted for
+each 16.3 ms reading).
 
 ### R4: start-up with the Link talking (~3 min)
 
