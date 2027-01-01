@@ -299,3 +299,6 @@ page reconnects.
 
 | # | Date | Meter | Result |
 | --- | --- | --- | --- |
+| Setup | 2027-01-01 | ours (XDM1241, 4 MHz) | RC3 installed from 0.2.5 through the Link (`link-0.2.5`): `*IDN?` `OpenOWON-0.2.6-rc3` after ~20 s; DC volts reads (-0.175 mV, leads open); `CAL:FACT:LIST?` 35 of 35 OK |
+| Setup 0 | 2027-01-01 | ours | Link updated from the page to `link-0.2.6-rc3+b296127e` (`/api/ota`), boot state valid; it found the meter on RC3 |
+| R15, R17 | 2027-01-01 | ours | **pass**: RC3 installed over RC3 through `link-0.2.6-rc3`: the Link's log `done`, pack 14 of 14 (the tail after the image's 14), area erase 2,353 ms; `*IDN?` `OpenOWON-0.2.6-rc3`, DC volts reads, calibration 35 of 35 OK. First run of #107 on a Link |
