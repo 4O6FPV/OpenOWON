@@ -6950,6 +6950,21 @@ static void test_bar_runs_in_hold(void)
     TEST_ASSERT_FALSE(app.hold);
     sim_board_run(&app, 600);
     TEST_ASSERT_FLOAT_WITHIN(0.002f, 0.44f, app.view.bar_frac);
+
+    app_key(&app, KEY_OHM);
+    app_key(&app, KEY_OHM);                                  /* continuity */
+    w->ohm = 1e9;
+    sim_board_run(&app, 600);
+    app_key(&app, KEY_RUNSTOP);                              /* Hold */
+    TEST_ASSERT_TRUE(app.hold);
+    sim_board_run(&app, 300);
+    TEST_ASSERT_TRUE(app.view.bar);
+    TEST_ASSERT_FLOAT_WITHIN(0.002f, 1.1f, app.view.bar_frac);
+    w->ohm = 10.0;
+    sim_board_run(&app, 6000);
+    READS("Open");
+    TEST_ASSERT_TRUE(app.view.bar);
+    TEST_ASSERT_FLOAT_WITHIN(0.002f, 0.01f, app.view.bar_frac);
 }
 
 /* The bar follows each sample on the range shown; an overloaded sample is

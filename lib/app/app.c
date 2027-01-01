@@ -1877,7 +1877,7 @@ void app_build_view(app_t *a)
                     : a->fn == MEAS_DCV || a->fn == MEAS_DCI || a->rel ? UI_BAR_CENTRE : UI_BAR_LEFT;
         double bv = shown;
         bool bo = over;
-        if (a->bar_range == r && a->fn != MEAS_CONT) {
+        if (a->bar_range == r && (a->fn != MEAS_CONT || a->hold)) {
             bv = rel_volts(a) ? a->bar_val - a->rel_value : a->bar_val;
             bo = a->bar_over;
             if ((a->fn == MEAS_ACV || a->fn == MEAS_ACI || a->fn == MEAS_CAP) &&
