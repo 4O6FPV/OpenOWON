@@ -4,55 +4,91 @@
 
 # OpenOWON
 
-Open-source replacement firmware for the OWON XDM1241 and XDM1041 bench
-multimeters. It does everything the stock firmware does, faster, and adds
-live graphs, a large data log, power measurement and more.
+**Your OWON bench meter, set free.** OpenOWON is open-source firmware for
+the OWON XDM1241 and XDM1041 that does everything the stock firmware does,
+faster, and adds what it never had: live graphs, a big data log, power
+measurement, a threshold alarm, Wi-Fi and more.
 
-It installs over USB with a desktop app, without opening the case, and you
-can go back to OWON's firmware at any time. Your meter's factory
-calibration is used as is and never modified.
+It installs over USB in a few clicks, without opening the case. Your
+meter's factory calibration is used as it is and never touched, and OWON's
+own firmware is always one click away.
 
 <p align="center">
 <img src="docs/screens/on-the-meter.gif" width="80%" alt="OpenOWON on an XDM1241: probing a 1.5 kΩ resistor, autoranging from overload to the reading">
 </p>
 
+## Why OpenOWON
+
+- ⚡ **Fast.** Autoranging lands on the right range in under a second, and
+  readings come up to 16 times a second. Stock manages 1 to 3.
+- 📈 **It shows you more.** A live trend graph, a histogram and statistics
+  right on the meter, under the reading or full screen.
+- 💾 **It remembers more.** 10,668 logged readings instead of 1,000, taken
+  every 15 ms to every 5 minutes, and they survive a power cut.
+- 🔔 **It watches for you.** Set a threshold and the meter beeps when the
+  reading crosses it, so your eyes can stay on the probes.
+- 📶 **It talks.** SCPI over USB, a live view in your browser, and with
+  the OpenOWON Link, the whole meter on your Wi-Fi.
+- 🛡️ **It's safe to try.** Calibration is never written, and going back to
+  stock takes one click.
+
 ## Features
 
-- **Fast autoranging:** goes straight to the right range, typically in
-  under a second (stock takes several).
-- **Up to 16 readings a second** (stock: 1–3), or as calm as one
-  averaged reading every two seconds (SPEED VLO and ULO), and a continuity
-  beeper that reacts within tens of milliseconds.
-- **Graphs and statistics:** a live trend graph and histogram, full screen
-  or under the reading; min, max, average and standard deviation.
-- **Data logging:** 10,668 readings (stock: 1,000), from every 15 ms to
-  every 5 minutes, kept through power cuts, browsable on screen and
-  downloadable over USB.
-- **Saved readings:** press **RECORD** twice to open the saved list and
-  **F1** to save the reading on screen: a list of 169, each in its own unit
-  (volts, then amps, then ohms...), with its time; reviewed on the meter as
-  a list or downloaded over USB.
-- **Power and energy:** watts, Wh and Ah from current and voltage on one
+### Measure faster
+- **Autoranging that doesn't hunt:** straight to the right range, typically
+  in under a second. Stock takes several.
+- **0.5 to 16 readings a second,** your choice. Even the calmest setting is
+  faster than stock's fastest, and VLO and ULO give you one steady,
+  averaged reading every second or two.
+- **A continuity beeper that keeps up:** it sounds within tens of
+  milliseconds of the probes touching.
+- **Readings you can trust:** no wrong first value when you connect a
+  source, and capacitance up to 500 µF that reads like OWON's latest stock
+  firmware (V4.9.1), on to 50 mF.
+
+### See more
+- **Live graphs:** a trend graph and a histogram, full screen or under the
+  reading, with min, max, average and standard deviation.
+- **A bar graph with a real scale:** 44 segments and a ruler, and it keeps
+  following the input while HOLD keeps the digits.
+- **Steady digits:** the decimal point and digits stay put as the reading
+  changes, so your eye doesn't have to chase them.
+- **Nine colour themes,** from OWON's own yellow and cyan to amber, paper,
+  phosphor-green and sage, with labels set in Fira Mono.
+
+### Record more
+- **A data log of 10,668 readings:** every 15 ms to every 5 minutes, kept
+  through power cuts, browsed on the meter, downloaded over USB.
+- **169 saved readings,** each with its unit and time: press RECORD twice,
+  then F1.
+- **Power and energy:** watts, Wh and Ah from one current and voltage
   connection.
-- **More measurement tools:** auto-hold, a bar graph, AC + DC on one
-  input, PT1000 sensors, an extra DC volts digit (HI-RES), a threshold
-  alarm with its own threshold and unit on every measuring screen (its armed
-  state shows as a green ringing bell in the top bar), and a duty-cycle warning for
-  the 10 A input.
-- **A nicer meter to use:** eight colour themes, steady digits that don't
-  shift as the reading changes, an adjustable beeper with its own key-click
-  volume, an **Options** menu on F5, and a backlight that dims without whining.
-  It switches itself off after an idle time or on an empty battery.
-  Every setting is remembered.
-- **Standard SCPI remote control** over USB, compatible with stock's reply
-  formats.
+
+### Work smarter
+- **A threshold alarm on every measuring screen,** each with its own
+  threshold and unit; a green bell in the top bar shows it's armed.
+- **HOLD that holds:** HOLD and auto-hold, shown in red while a value is
+  held, with autoranging carrying on behind them.
+- **More tools:** AC + DC on one input, PT1000 sensors, an extra DC volts
+  digit (HI-RES), and a duty-cycle warning for the 10 A input.
+- **Options on F5:** the meter's settings in the soft keys, with the
+  reading still on screen and updating.
+- **A nicer meter to live with:** an adjustable beeper and key click, a
+  backlight that dims without whining, auto power-off, and every setting
+  remembered.
+
+### Connect it
+- **SCPI remote control** over USB, with stock's reply formats, so
+  existing scripts keep working.
 - **Live view in your browser** from the installer app: a big reading,
-  scientific plots, statistics and a histogram over any stretch, and every
-  control, over the USB cable (from OpenOWON 0.2.0).
+  scientific plots, statistics and every control, over the USB cable.
 - **OpenOWON Link (optional):** an ESP32-C3 board in place of the meter's
-  USB board puts the same page on your Wi-Fi, from a phone or any computer,
-  keeps USB working, and takes SCPI over the network on port 5025 for
-  sigrok and other instrument software ([build it](docs/link.md)).
+  USB board puts the same page on your Wi-Fi, for a phone or any computer.
+  It keeps USB working, serves SCPI on port 5025 for sigrok and other
+  instrument software, and installs updates itself
+  ([build it](docs/link.md)).
+- **One-click updates:** the installer app tells you when a new release is
+  out, the Link checks when you ask, and either installs it for you.
 
 <p align="center">
 <img src="docs/screens/hero-mini-trend.png" width="32%" alt="The reading with its trend underneath, synthwave theme">
@@ -60,26 +96,25 @@ calibration is used as is and never modified.
 <img src="docs/screens/hero-mini-hist.png" width="32%" alt="The reading with its histogram underneath, amber theme">
 </p>
 
-See [OpenOWON compared with stock](docs/comparison.md) for the full list.
+Every feature, side by side with stock: [OpenOWON compared with
+stock](docs/comparison.md). How to use them: the [user
+guide](docs/features.md).
 
 ## Supported meters
 
-| Meter | Status |
-| --- | --- |
-| OWON XDM1241 with a GD32F303 chip | Supported |
-| OWON XDM1041 with a GD32F303 chip | Reported working |
-| XDM1041 / XDM1241 with an STM32F103 chip (an older board) | Not supported |
-| OWON XDM2041 | Not supported |
+| Meter | Supported |
+| --- | :---: |
+| OWON XDM1241 | ✓ |
+| OWON XDM1041 | ✓ |
+| XDM1241 / XDM1041 with the older STM32F103 board | not yet |
+| OWON XDM2041 | not yet |
+| [OpenOWON Link](docs/link.md) (XDM1241 and XDM1041) | ✓ |
 
-The [OpenOWON Link](docs/link.md) is tested on the XDM1241 and reported
-working in an XDM1041 (forum #348).
-
-The chip on the digital board decides, not the stock firmware version.
-So far, meters that came with stock V3.x or V4.x have the GD32F303 and
-V2.x meters the STM32F103; V1.x meters are less clear. How to tell which
-chip yours has, what is unknown for V1.x, the early RS232 interface
-board, and every meter reported so far with its board and stock version
-are in the [install guide](docs/install.md#which-meters-it-runs-on).
+OpenOWON runs on the digital board with the GD32F303 chip. Meters that
+came with stock V3.x or V4.x have it so far; V2.x meters have the older
+STM32F103, and V1.x is less clear. The [install
+guide](docs/install.md#which-meters-it-runs-on) shows how to check yours
+and lists every meter reported so far.
 
 ## Installing
 

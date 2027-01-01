@@ -71,9 +71,10 @@ and GitHub.
 | XDM1241 | not stated | not stated | works | forum #312 |
 | XDM1241 | not stated | V4.3.0 | works (OpenOWON version not stated) | forum #342 |
 | XDM1241 | not stated | V4.2.0 | works (0.2.2, 0.2.3 and the 0.2.5 RCs) | forum #343, #361, #368, #387, #390 |
-| XDM1241 | not stated | V4.5.0 | works (0.2.3 and the 0.2.4 RCs); its front end runs at 4.9152 MHz, read right from 0.2.4 | GitHub issues #6, #12, #17; PR #19 |
-| XDM1241 | not stated | V4.4.0 | works; ohms 100 Ω to 1 MΩ within 0.05% of reference resistors, as close as stock was | GitHub issue #13 |
+| XDM1241 | not stated | V4.5.0 | works (0.2.3, the 0.2.4 RCs and the 0.2.6 RCs behind 0.3.0); its front end runs at 4.9152 MHz, read right from 0.2.4 | GitHub issues #6, #12, #17; PRs #19, #81-#109 |
+| XDM1241 | not stated | V4.4.0 | works; ohms 100 Ω to 1 MΩ within 0.05% of reference resistors, as close as stock was; the 0.2.6 RCs' alarm and new look on it too | GitHub issue #13, PRs #90, #113 |
 | XDM1041 | not stated | V4.2 | works; installed with the Windows app on Windows 11; 0.2.1, 0.2.2 and 0.2.5-rc4 work too | GitHub issue #1, forum #313, #326, #345, #359, #395 |
+| XDM1041 | not stated | not stated | works (the 0.2.6 RCs behind 0.3.0) | GitHub PRs #79, #80, #89, #93, #108 (aurelj) |
 | XDM1041 | XDM1041_dig V1.5 | V3.7.0 | installed and running | forum #322 |
 | XDM1041 | XDM1041_dig V1.3 | V3.3.0 | works; installed with the installer app | forum #334 |
 | XDM1041 | XDM1041_dig V1.1 | V3.01 | works with 0.2.x, after choosing the right file | forum #339-#341 |

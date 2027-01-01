@@ -33,7 +33,8 @@ the table below.
 | `feature/alarm` (feedback: Options, button values, Options rail counts, ON/OFF alarm rail row, signed ALARM link, top-bar A, Utility power-up, rail compaction) | 129,656 | 54,664 |
 | `feature/alarm` (merged with `main` 0.2.6-rc2; settings record map replaces the shelves, compact alarm fields) | 131,016 | 53,304 |
 | `main` at 0.2.6-rc3 (#90, #103, #113, #114, #89, #108, #106, #107, #109; 14 packs) | 133,940 | 50,380 |
-| `main` at 0.2.6-rc4 (#99: the cursor on the chip's clock, +80) | **134,020** | **50,300** |
+| `main` at 0.2.6-rc4 (#99: the cursor on the chip's clock, +80) | 134,020 | 50,300 |
+| `main` at 0.3.0 (0.2.6-rc4 with the version string) | **134,016** | **50,304** |
 
 **The cap is now the region's maximum.** `scripts/flash-size.py` used to carry
 the image's own size as its cap, so every change that grew the image had to
@@ -255,8 +256,8 @@ size, which meant every change that grew the image had to raise it, with a
 reason in the message - a way of making growth visible. Now the free bytes
 are printed by `make size`, and the table above is the history.
 
-Growth is still worth watching, because the region is not endless: **50,300
-bytes free** on `main` at 0.2.6-rc4 (59,988 at 0.2.6-rc2). The levers below are what buys more. The panel
+Growth is still worth watching, because the region is not endless: **50,304
+bytes free** on `main` at 0.3.0 (59,988 at 0.2.6-rc2). The levers below are what buys more. The panel
 framework's own history is the example of a cost worth paying: **2,600
 bytes**, and it was worth it only because it was going to carry a dozen
 menus.
